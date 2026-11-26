@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+from .repositories.station_labware import station_labware_root
 from .repositories.environment import FileHamiltonEnvironmentArtifactRepository
 from .interactors.environment_configuration_interactor import HamiltonEnvironmentConfigurationInteractor
 from .interactors.head96_reference_interactor import HamiltonHead96TipCycleInteractor, HamiltonHead96ReferenceMethodInteractor
@@ -65,7 +66,7 @@ def build_layout_exporter(labware_root: Path):
 
 def build_configuration_profile():
     from .interactors.configuration_profile_interactor import HamiltonConfigurationProfileInteractor
-    root = os.environ.get('CULSMA_HAMILTON_LABWARE_ROOT')
+    root = station_labware_root() if os.name == 'nt' or os.environ.get('CULSMA_HAMILTON_PRIVATE_LABWARE') else None
     from .interactors.layout_import_interactor import HamiltonLayoutImportInteractor
     from .interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
     exporter = build_layout_exporter(Path(root)) if root else None
@@ -77,6 +78,6 @@ def build_configuration_profile():
 def build_program_bundle_preparer(pipetting_backend="venus_sdk"):
     from .interactors.bundle_layout_interactor import HamiltonBundleLayoutInteractor
     from .interactors.program_bundle_interactor import HamiltonProgramBundleInteractor
-    root = os.environ['CULSMA_HAMILTON_LABWARE_ROOT']
+    root = station_labware_root()
     return HamiltonProgramBundleInteractor(HamiltonBundleLayoutInteractor(build_layout_exporter(Path(root))),
                                            build_transfer_compiler(pipetting_backend))

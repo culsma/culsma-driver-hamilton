@@ -11,6 +11,6 @@ Culsma-authored code and driver profiles use the Apache License, Version 2.0. Th
 | Corning 24-well definition | Culsma-authored VENUS encoding of published geometry. Coordinate data was checked against the Apache-2.0 Opentrons shared-data definition. |
 | Fault mapping | Culsma-defined diagnostic codes and responses map numeric instrument feedback to OS status. |
 
-VENUS, labware libraries, commissioning layouts, instrument COM servers, DLLs and device interfaces are installed separately on the workstation. X96 clearance definitions are derived locally from the identified version of the installed ABgene rack and container.
+VENUS, labware libraries, commissioning layouts, instrument COM servers, DLLs and device interfaces are installed separately on the workstation. Station-supplied labware assets and locally generated execution copies stay on the workstation and are excluded from the driver distributions. Their original license terms apply.
 
 [Hamilton SDK license](https://github.com/hamilton-software/venus-python-sdk/blob/842145551fbea9bb3dfebf7d71a2380fae155532/LICENSE)

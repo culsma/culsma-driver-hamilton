@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from ..models import VenusExecutionError
+from .labware import ExecutionLabware
 
 
 class SimulationArtifactRepository:
@@ -22,7 +23,7 @@ class SimulationArtifactRepository:
         directory.mkdir(parents=True, exist_ok=False)
         self.copy_method_files(directory,method)
         (directory / 'request.json').write_text(json.dumps(asdict(request)), encoding='utf-8')
-        return str((directory / method.entrypoint).resolve())
+        return str(ExecutionLabware.prepare(directory, method).resolve())
 
     def copy_method_files(self, directory, method):
         for name, digest in method.files:

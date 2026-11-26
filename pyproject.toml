@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "culsma-driver-hamilton"
-version = "0.1.0"
+version = "0.1.1"
 description = "Culsma Hamilton VENUS driver for pipetting, transport and peripheral instruments"
 readme = "README.md"
 license = "Apache-2.0 AND MIT"
@@ -13,6 +13,7 @@ requires-python = ">=3.11"
 dependencies = ["culsma>=1.0.8"]
 
 [project.scripts]
+culsma-hamilton-import-labware = "culsma_driver_hamilton.repositories.import_labware:main"
 culsma-hamilton-dependencies = "culsma_driver_hamilton.venus.dependencies:main"
 culsma-hamilton-profiles = "culsma_driver_hamilton.profile_bundle_cli:main"
 

@@ -2,6 +2,7 @@
 from importlib.resources import files
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
+from .station_labware import definition_path
 from .clearance_labware import SOURCES, mounted_definition
 from ..models import MethodPreparationError
 
@@ -15,12 +16,10 @@ class FileHamiltonLabwareRepository:
         self.root, self.max_bytes = Path(root).resolve(), max_bytes
 
     def read(self, relative_path: str) -> bytes:
-        path = PureWindowsPath(relative_path)
-        if path.is_absolute() or path.drive or ".." in path.parts:
-            raise MethodPreparationError("HAM_LAYOUT_DEFINITION_PATH", "Relative vendor definition required")
-        target = self.root.joinpath(*path.parts).resolve()
-        if not target.is_relative_to(self.root):
-            raise MethodPreparationError("HAM_LAYOUT_DEFINITION_PATH", "Definition escapes labware directory")
+        try:
+            target = definition_path(self.root, relative_path)
+        except ValueError as error:
+            raise MethodPreparationError("HAM_LAYOUT_DEFINITION_PATH", str(error)) from error
         try:
             with target.open("rb") as stream:
                 content = stream.read(self.max_bytes + 1)

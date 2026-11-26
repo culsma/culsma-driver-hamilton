@@ -19,3 +19,16 @@ Use `culsma-hamilton-dependencies METHOD.hsl --library-root DIRECTORY --venus-bi
 The CULS examples specify the operations. Assign their devices, containers, tips and quantities through the OS preparation flow. For Head96 engineering methods, pass the commissioned layout to `python -m culsma_driver_hamilton --method ID --environment vantage-1910-venus-6.0.2 --layout FILE --output-dir NEW_DIRECTORY`. The driver checks the file identity before producing the method. A site can also set `CULSMA_HAMILTON_HEAD96_LAYOUT_DIR` once.
 
 The SDK source revision, native resources and notices are listed in THIRD_PARTY_NOTICES.md. Local compiler and simulation checks establish generated commands and modeled behavior. Separate Windows VENUS results and equipment commissioning establish compatibility with a particular installation.
+
+
+### Station labware
+
+Windows keeps the commissioned catalogue in
+`%LOCALAPPDATA%\CulsmaOS\windows-preview\hamilton\Labware`. During setup,
+supply a directory of labware assets you have permission to use with
+`Install.ps1 -LabwareSource <directory>`. The import validates and installs
+the tube revision on the private copy. Repeating an identical import is supported.
+The installer and resident never discover a catalogue under Program Files.
+The VENUS runner keeps the reviewed input layout and writes a per-attempt
+execution layout with private rack and container paths. Its geometry hashes
+are in `execution-labware.json` in the attempt directory.

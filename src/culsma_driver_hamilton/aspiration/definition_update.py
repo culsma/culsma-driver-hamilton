@@ -1,7 +1,7 @@
 """Apply profile-declared native container settings with exact source verification."""
 from hashlib import sha256
-from pathlib import Path, PureWindowsPath
-import os
+from pathlib import Path
+from ..repositories.station_labware import definition_path, station_labware_root
 import struct
 
 from ..interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
@@ -35,41 +35,18 @@ def update_container_definition(content, source_digest, minimum_height_mm):
 
 
 def install_container_definition(root, profile):
-    """Idempotent explicit installation; preserve the original and atomically replace."""
-    root = Path(root).resolve()
-    relative = PureWindowsPath(profile['container_path'])
-    if relative.is_absolute() or '..' in relative.parts:
-        raise ValueError('Relative container path required')
-    target = root.joinpath(*relative.parts).resolve()
-    if not target.is_relative_to(root):
-        raise ValueError('Container path escapes labware directory')
-    original = target.read_bytes()
+    """Verify a provisioned definition. Only the private importer writes geometry."""
+    if Path(root).resolve() != station_labware_root():
+        raise ValueError('Private station labware directory required')
+    target = definition_path(station_labware_root(), profile['container_path'])
     expected = profile['container_sha256']
-    if sha256(original).hexdigest() == expected:
-        return {'path': str(target), 'sha256': expected, 'status': 'already_applied'}
-    update = profile['definition_update']
-    replacement = update_container_definition(original, update['source_sha256'], update['minimum_height_mm'])
-    if sha256(replacement).hexdigest() != expected:
-        raise ValueError('Updated container hash differs from profile')
-    backup = target.with_name(target.name + '.' + update['source_sha256'] + '.original')
-    if backup.exists():
-        if backup.read_bytes() != original:
-            raise ValueError('Original definition backup differs')
-    else:
-        with backup.open('xb') as stream:
-            stream.write(original)
-    temporary = target.with_name(target.name + '.culsma-updating')
-    with temporary.open('xb') as stream:
-        stream.write(replacement)
-    try:
-        os.replace(temporary, target)
-    finally:
-        temporary.unlink(missing_ok=True)
-    return {'path': str(target), 'sha256': expected, 'status': 'applied', 'backup': str(backup)}
+    if sha256(target.read_bytes()).hexdigest() != expected:
+        raise ValueError('Container definition hash mismatch; provision the private station catalogue')
+    return {'path': str(target), 'sha256': expected, 'status': 'already_applied'}
 
 
 def install(root):
-    """Install all native container updates declared by the current profile bundle."""
+    """Verify all native container updates declared by the current profile bundle."""
     from ..repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
     return [install_container_definition(root, record)
             for _, record in FileHamiltonHardwareProfileRepository().family_records('aspiration')
@@ -80,7 +57,7 @@ def main():
     import argparse
     import json
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--labware-root', type=Path, required=True)
+    parser.add_argument('--labware-root', type=Path, default=station_labware_root())
     args = parser.parse_args()
     print(json.dumps(install(args.labware_root), indent=2))
 
