@@ -1,0 +1,55 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_reagent_rgt_200ml_a00_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    32,
+    32,
+    0
+  ],
+  "clearance_mm": 95,
+  "container": {
+    "depth_mm": 59.5,
+    "floor_mm": 1,
+    "base_mm": 1.5,
+    "search_start_mm": 90,
+    "detect_liquid": 1,
+    "segments": [
+      {
+        "shape": 1,
+        "dimensions_mm": [
+          13,
+          33,
+          16.5
+        ],
+        "extent_mm": [
+          5,
+          59.5
+        ],
+        "volume_coefficients": [
+          429,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 3,
+        "dimensions_mm": [
+          32,
+          7,
+          0
+        ],
+        "extent_mm": [
+          0,
+          5
+        ],
+        "volume_coefficients": [
+          339.5538,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

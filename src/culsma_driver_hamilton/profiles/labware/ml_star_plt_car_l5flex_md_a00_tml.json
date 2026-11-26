@@ -1,0 +1,91 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_plt_car_l5flex_md_a00_tml",
+  "revision": 1,
+  "kind": "carrier",
+  "dimensions_mm": [
+    157.5,
+    497,
+    130
+  ],
+  "interface_properties": {
+    "MlStarCarBCOrientation": 1,
+    "MlStarCarBCReadWidth": 300,
+    "MlStarCarCountOfBCPos": 5,
+    "MlStarCarFirstBCPos": 616,
+    "MlStarCarIsAutoLoad": 1,
+    "MlStarCarIsLoadable": 1,
+    "MlStarCarIsRecognizable": 1,
+    "MlStarCarLabelName": "PLT_CAR_L5FLEX_A00",
+    "MlStarCarPosAreRecognizable": 0,
+    "MlStarCarRasterWidth": 960,
+    "MlStarCarWidthAsT": 7
+  },
+  "sites": [
+    {
+      "id": "3",
+      "origin_mm": [
+        15.25,
+        200.5,
+        115.8
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 0
+    },
+    {
+      "id": "4",
+      "origin_mm": [
+        15.25,
+        104.5,
+        115.8
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 0
+    },
+    {
+      "id": "5",
+      "origin_mm": [
+        15.25,
+        8.5,
+        115.8
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 0
+    },
+    {
+      "id": "1",
+      "origin_mm": [
+        15.25,
+        392.5,
+        115.8
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 0
+    },
+    {
+      "id": "2",
+      "origin_mm": [
+        15.25,
+        296.5,
+        115.8
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 0
+    }
+  ]
+}

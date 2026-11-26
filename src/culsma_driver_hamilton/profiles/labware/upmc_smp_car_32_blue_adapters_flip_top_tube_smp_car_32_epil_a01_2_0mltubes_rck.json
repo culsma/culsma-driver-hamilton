@@ -1,0 +1,77 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "upmc_smp_car_32_blue_adapters_flip_top_tube_smp_car_32_epil_a01_2_0mltubes_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    22.5,
+    497,
+    75
+  ],
+  "clearance_mm": 140,
+  "interface_properties": {
+    "MlStarCarBCOrientation": 0,
+    "MlStarCarBCReadWidth": 90,
+    "MlStarCarCountOfBCPos": 0,
+    "MlStarCarFirstBCPos": 175,
+    "MlStarCarIsAutoLoad": 1,
+    "MlStarCarIsLoadable": 1,
+    "MlStarCarIsRecognizable": 1,
+    "MlStarCarLabelName": "SMP_CAR_32_A00",
+    "MlStarCarPosAreRecognizable": 1,
+    "MlStarCarRasterWidth": 150,
+    "MlStarCarWidthAsT": 1
+  },
+  "rack": {
+    "boundary_mm": [
+      13.6,
+      14.5
+    ],
+    "stack_height_mm": 0,
+    "stagger": 0,
+    "indexing": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      9.3,
+      9.3,
+      9.3
+    ],
+    "containers": [
+      {
+        "model": "upmc_smp_car_32_blue_adapters_flip_top_tube_2_0ml_epil_ctr",
+        "base_mm": 35,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        32,
+        1
+      ],
+      "pitch_mm": [
+        0,
+        15
+      ]
+    },
+    "outline_mm": {
+      "x": [
+        [
+          22.5,
+          140,
+          22.5
+        ]
+      ],
+      "y": []
+    }
+  }
+}

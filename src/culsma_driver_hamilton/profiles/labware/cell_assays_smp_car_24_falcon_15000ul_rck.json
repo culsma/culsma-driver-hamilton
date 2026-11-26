@@ -1,0 +1,77 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_smp_car_24_falcon_15000ul_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    22.5,
+    497,
+    140
+  ],
+  "clearance_mm": 140,
+  "interface_properties": {
+    "MlStarCarBCOrientation": 0,
+    "MlStarCarBCReadWidth": 140,
+    "MlStarCarCountOfBCPos": 24,
+    "MlStarCarFirstBCPos": 200,
+    "MlStarCarIsAutoLoad": 1,
+    "MlStarCarIsLoadable": 1,
+    "MlStarCarIsRecognizable": 1,
+    "MlStarCarLabelName": "SMP_CAR_24_A00",
+    "MlStarCarPosAreRecognizable": 1,
+    "MlStarCarRasterWidth": 200,
+    "MlStarCarWidthAsT": 1
+  },
+  "rack": {
+    "boundary_mm": [
+      12,
+      17
+    ],
+    "stack_height_mm": 0,
+    "stagger": 9,
+    "indexing": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      0,
+      0,
+      14.3
+    ],
+    "containers": [
+      {
+        "model": "cell_assays_falcon_15000ul_ctr",
+        "base_mm": 10,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        24,
+        1
+      ],
+      "pitch_mm": [
+        0,
+        20
+      ]
+    },
+    "outline_mm": {
+      "x": [
+        [
+          22.5,
+          140,
+          22.5
+        ]
+      ],
+      "y": []
+    }
+  }
+}

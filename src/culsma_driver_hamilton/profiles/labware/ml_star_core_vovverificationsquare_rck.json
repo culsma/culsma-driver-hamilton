@@ -1,0 +1,58 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_core_vovverificationsquare_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    18,
+    18,
+    10
+  ],
+  "clearance_mm": 12,
+  "rack": {
+    "boundary_mm": [
+      9,
+      9
+    ],
+    "stack_height_mm": 0,
+    "stagger": 0,
+    "indexing": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 1,
+    "hole_dimensions_mm": [
+      18,
+      18,
+      18
+    ],
+    "containers": [
+      {
+        "model": "ml_star_core_vovverificationsquare_ctr",
+        "base_mm": 0,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        1,
+        1
+      ],
+      "pitch_mm": [
+        0,
+        0
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

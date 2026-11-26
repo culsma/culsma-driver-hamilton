@@ -1,9 +1,9 @@
-"""Bounded reads of locally installed/provided vendor definitions, never a saved LAY."""
+"""Product-owned geometry. Explicit file reads are only for import/debug tools."""
 from importlib.resources import files
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
 from .station_labware import definition_path
-from .clearance_labware import SOURCES, mounted_definition
+from ..labware_profiles.catalogue import LabwareProfiles
 from ..models import MethodPreparationError
 
 
@@ -31,21 +31,28 @@ class FileHamiltonLabwareRepository:
 
 
 class BundledHamiltonLabwareRepository:
-    """Own-definition overlay; all vendor paths still use the configured repository."""
+    """Resolve profiles without falling back to any installed vendor directory."""
     definitions = {
         str(PureWindowsPath(group.name, entry.name)): entry
         for group in files('culsma_driver_hamilton').joinpath('labware').iterdir() if group.is_dir()
         for entry in group.iterdir() if entry.name.endswith(('.rck', '.ctr'))
     }
-    paths = frozenset(definitions) | SOURCES.keys()
+    paths = frozenset(definitions) | LabwareProfiles().index['legacy_aliases'].keys()
 
-    def __init__(self, vendor: HamiltonLabwareRepositoryPort):
-        self.vendor = vendor
+    def __init__(self, vendor=None):
+        # Retained argument for callers migrating from the old overlay API.
+        # It is deliberately never read, even for unknown model identities.
+        self.profiles = LabwareProfiles()
 
     def read(self, relative_path):
-        if relative_path in SOURCES:
-            return mounted_definition(relative_path, self.vendor.read(SOURCES[relative_path][0]))
         entry = self.definitions.get(relative_path)
         if entry is None:
-            return self.vendor.read(relative_path)
+            try:
+                return self.profiles.read(relative_path)
+            except KeyError as error:
+                raise MethodPreparationError('HAM_LAYOUT_DEFINITION_MISSING',
+                    f'No product geometry profile: {relative_path}') from error
         return entry.read_bytes()
+
+    def matches(self, path, actual, expected):
+        return self.profiles.matches(path, actual, expected)

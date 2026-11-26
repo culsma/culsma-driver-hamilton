@@ -1,0 +1,75 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_car_4hhs_tml",
+  "revision": 1,
+  "kind": "carrier",
+  "dimensions_mm": [
+    157.5,
+    497,
+    8
+  ],
+  "clearance_mm": 13,
+  "interface_properties": {
+    "MlStarCarCountOfBCPos": 0,
+    "MlStarCarIsAutoLoad": 0,
+    "MlStarCarIsLoadable": 0,
+    "MlStarCarIsRecognizable": 0,
+    "MlStarCarNoReadBarcode": 1,
+    "MlStarCarPosAreRecognizable": 0,
+    "MlStarCarWidthAsT": 7
+  },
+  "sites": [
+    {
+      "id": "1",
+      "origin_mm": [
+        15.25,
+        373.5,
+        83
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    },
+    {
+      "id": "2",
+      "origin_mm": [
+        15.25,
+        253.5,
+        83
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    },
+    {
+      "id": "3",
+      "origin_mm": [
+        15.25,
+        133.5,
+        83
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    },
+    {
+      "id": "4",
+      "origin_mm": [
+        15.25,
+        13.5,
+        83
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    }
+  ]
+}

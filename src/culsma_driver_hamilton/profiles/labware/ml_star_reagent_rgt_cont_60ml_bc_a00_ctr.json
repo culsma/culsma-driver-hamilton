@@ -1,0 +1,56 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_reagent_rgt_cont_60ml_bc_a00_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    16,
+    16,
+    0
+  ],
+  "clearance_mm": 65,
+  "container": {
+    "depth_mm": 62.72,
+    "floor_mm": 1,
+    "base_mm": 2,
+    "search_start_mm": 60,
+    "detect_liquid": 1,
+    "detection_sensitivity": 4,
+    "segments": [
+      {
+        "shape": 1,
+        "dimensions_mm": [
+          18,
+          9.475,
+          0
+        ],
+        "extent_mm": [
+          6.72,
+          62.72
+        ],
+        "volume_coefficients": [
+          170.55,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 5,
+        "dimensions_mm": [
+          0,
+          0,
+          16
+        ],
+        "extent_mm": [
+          0,
+          6.72
+        ],
+        "volume_coefficients": [
+          67.0206,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

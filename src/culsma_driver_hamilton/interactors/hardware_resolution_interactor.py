@@ -9,6 +9,7 @@ from ..hardware_profile_models import HamiltonHardwareProfileRef, HamiltonResolv
 from ..repositories.handoff_profiles import bundle_store, load_geometry, load_traverse
 from ..layout_models import HamiltonLayoutCatalogue
 from ..models import MethodPreparationError
+from ..labware_profiles.catalogue import LabwareProfiles
 from ..repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
 
 
@@ -111,7 +112,7 @@ class HamiltonHardwareResolutionInteractor:
             geometry.model_id if geometry else None, selection['bundle_sha256'] if geometry else None, traverse)
 
     def require_definition(self, layout, path, digest):
-        if not any(row['path'].casefold() == path.casefold() and row['sha256'] == digest
+        if not any(row['path'].casefold() == path.casefold() and LabwareProfiles().matches(path, row['sha256'], digest)
                    for row in layout['definitions']):
             raise MethodPreparationError('HAM_HARDWARE_DEFINITION_CHANGED', path)
 
@@ -144,12 +145,12 @@ class HamiltonHardwareResolutionInteractor:
     def rack_geometry(self, snapshot, path, rack_digest, container_digest):
         """Verify both links of the native rack/container definition pair."""
         rack = snapshot.repository.read(path)
-        if sha256(rack).hexdigest() != rack_digest:
+        if not LabwareProfiles().matches(path, sha256(rack).hexdigest(), rack_digest):
             raise MethodPreparationError('HAM_HARDWARE_DEFINITION_CHANGED', path)
         fields = snapshot.archive.definition(rack, 'RECTRACK,default')
         container_path = fields['Cntr.1.file']
         raw = snapshot.repository.read(container_path)
-        if sha256(raw).hexdigest() != container_digest:
+        if not LabwareProfiles().matches(container_path, sha256(raw).hexdigest(), container_digest):
             raise MethodPreparationError('HAM_HARDWARE_DEFINITION_CHANGED', container_path)
         return snapshot.archive.definition(raw, 'CONTAINER,default')
 

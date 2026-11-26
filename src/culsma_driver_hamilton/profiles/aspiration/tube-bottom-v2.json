@@ -1,0 +1,15 @@
+{
+  "id": "epi_2ml_bottom_reach",
+  "revision": 2,
+  "model": "SMP_CAR_32_EPIL_A01_2.0mLTubes.rck",
+  "rack_sha256": "f9d5bfaf68c911de05e5cb3a6b048680cb956054547db60b44360caf4f04d089",
+  "container_sha256": "eb40baafc3265e0c37c7b9e152c14f48c528795e9ce4e4d795db30049fe0f0c0",
+  "container_path": "UPMC\\SMP_CAR_32_Blue_Adapters_Flip_Top_Tube\\2.0ml-epil.ctr",
+  "fixed": {
+    "min_immersion_mm": 0
+  },
+  "capacitive": {
+    "bottom_gap_mm": 1
+  },
+  "description": "Fixed-height planning requires the opening below the terminal surface including z error, without an additional immersion allowance. Preserve 0.1 mm bottom gap and 0.1 mm z uncertainty from the channel profile. Automatic detection retains the former 1 mm search floor. Quantitative physical validation pending."
+}

@@ -1,0 +1,93 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_car_5dwp_tml",
+  "revision": 1,
+  "kind": "carrier",
+  "dimensions_mm": [
+    135,
+    497,
+    18
+  ],
+  "clearance_mm": 23,
+  "interface_properties": {
+    "MlStarCarBCOrientation": 1,
+    "MlStarCarBCReadWidth": 300,
+    "MlStarCarCountOfBCPos": 5,
+    "MlStarCarFirstBCPos": 615,
+    "MlStarCarIsAutoLoad": 1,
+    "MlStarCarIsLoadable": 1,
+    "MlStarCarIsRecognizable": 1,
+    "MlStarCarLabelName": "MFX_Carrier",
+    "MlStarCarNoReadBarcode": 0,
+    "MlStarCarPosAreRecognizable": 0,
+    "MlStarCarRasterWidth": 960,
+    "MlStarCarWidthAsT": 6
+  },
+  "sites": [
+    {
+      "id": "1",
+      "origin_mm": [
+        4,
+        392.5,
+        78.5
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    },
+    {
+      "id": "2",
+      "origin_mm": [
+        4,
+        296.5,
+        78.5
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    },
+    {
+      "id": "3",
+      "origin_mm": [
+        4,
+        200.5,
+        78.5
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    },
+    {
+      "id": "4",
+      "origin_mm": [
+        4,
+        104.5,
+        78.5
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    },
+    {
+      "id": "5",
+      "origin_mm": [
+        4,
+        8.5,
+        78.5
+      ],
+      "dimensions_mm": [
+        127,
+        86
+      ],
+      "snap_base": 1
+    }
+  ]
+}

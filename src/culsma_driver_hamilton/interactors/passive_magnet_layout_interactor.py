@@ -5,6 +5,7 @@ This exporter does not establish physical compatibility or collision clearance.
 """
 from dataclasses import asdict, replace
 from hashlib import sha256
+from ..labware_profiles.catalogue import LabwareProfiles
 import json
 
 from ..layout_models import HamiltonLayoutPlacement, HamiltonNativeSection
@@ -46,7 +47,7 @@ class HamiltonPassiveMagnetLayoutInteractor:
         if {self.support_id, self.dock_id} & set(indexed):
             raise MethodPreparationError('HAM_MAGNETIC_ID_RESERVED', 'Magnet endpoint identifiers are driver-owned')
         raw = exporter.repository.read(self.definition)
-        if sha256(raw).hexdigest() != self.definition_sha256:
+        if not LabwareProfiles().matches(self.definition, sha256(raw).hexdigest(), self.definition_sha256):
             raise MethodPreparationError('HAM_MAGNETIC_DEFINITION_CHANGED', 'Review the official Alpaqua MagEx definition')
         magnet = exporter.archive.definition(raw, 'TEMPLATE,default')
         definitions[self.model] = magnet

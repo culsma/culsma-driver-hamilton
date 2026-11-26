@@ -1,0 +1,39 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_ham_dw_rgt_96_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    9,
+    9,
+    0
+  ],
+  "clearance_mm": 40.7,
+  "container": {
+    "depth_mm": 40,
+    "floor_mm": 0.5,
+    "base_mm": 2.5,
+    "search_start_mm": 42,
+    "detect_liquid": 1,
+    "detection_sensitivity": 4,
+    "segments": [
+      {
+        "shape": 1,
+        "dimensions_mm": [
+          9,
+          9,
+          0
+        ],
+        "extent_mm": [
+          0,
+          40
+        ],
+        "volume_coefficients": [
+          81,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

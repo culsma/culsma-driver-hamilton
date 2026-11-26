@@ -1,0 +1,58 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_mfxcreation_rack_heating_module_lid_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    127,
+    86,
+    6
+  ],
+  "clearance_mm": 6,
+  "rack": {
+    "boundary_mm": [
+      63.5,
+      43
+    ],
+    "stack_height_mm": 0,
+    "stagger": 9,
+    "indexing": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      0,
+      0,
+      1
+    ],
+    "containers": [
+      {
+        "model": "ml_star_mfxcreation_container_heating_cooling_and_lid_park_modules_ctr",
+        "base_mm": 3.5,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        1,
+        1
+      ],
+      "pitch_mm": [
+        9,
+        9
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

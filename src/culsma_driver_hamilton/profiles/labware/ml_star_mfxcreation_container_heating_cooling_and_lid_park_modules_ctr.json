@@ -1,0 +1,37 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_mfxcreation_container_heating_cooling_and_lid_park_modules_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    1,
+    1,
+    0
+  ],
+  "clearance_mm": 6,
+  "container": {
+    "depth_mm": 1.5,
+    "floor_mm": 0,
+    "base_mm": 0,
+    "detect_liquid": 0,
+    "segments": [
+      {
+        "shape": 0,
+        "dimensions_mm": [
+          0,
+          0,
+          1
+        ],
+        "extent_mm": [
+          0,
+          1.5
+        ],
+        "volume_coefficients": [
+          0.7854,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

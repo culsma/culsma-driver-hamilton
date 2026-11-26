@@ -1,0 +1,67 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_core_vstarwaste_8pos_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    12,
+    99.5,
+    33
+  ],
+  "clearance_mm": 33,
+  "interface_properties": {
+    "MagPipXShiftDirection": 1,
+    "MagPipXShiftDistance": 350,
+    "MlStarDefaultWasteVolume": 999000000,
+    "MlStarIsDefaultWasteRack": 1,
+    "MlStarIsMagWasteRack": 1,
+    "MlStarIsWasteRack": 1,
+    "MlStarIsXLWasteRack": 1
+  },
+  "rack": {
+    "boundary_mm": [
+      6,
+      6
+    ],
+    "stack_height_mm": 0,
+    "stagger": 0,
+    "indexing": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      20,
+      20,
+      20
+    ],
+    "containers": [
+      {
+        "model": "ml_star_core_waste_ctr",
+        "base_mm": 0,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        8,
+        1
+      ],
+      "pitch_mm": [
+        0,
+        12.5
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

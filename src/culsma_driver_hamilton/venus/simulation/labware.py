@@ -1,4 +1,4 @@
-"""Bind native layout geometry to the same private catalogue used for planning."""
+"""Bind generated geometry to each execution attempt without external file inputs."""
 from dataclasses import replace
 from hashlib import sha256
 import json
@@ -8,8 +8,8 @@ import shutil
 import struct
 
 from ...interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
-from ...repositories.labware import BundledHamiltonLabwareRepository, FileHamiltonLabwareRepository
-from ...repositories.station_labware import definition_path, station_labware_root
+from ...repositories.labware import BundledHamiltonLabwareRepository
+from ...labware_profiles.catalogue import path_key
 
 
 class ExecutionLabware:
@@ -17,9 +17,9 @@ class ExecutionLabware:
     graphics = {'bitmap': 'BitmapRel', '3dmodel': '3DModelRel', 'image3d': 'ImageRel'}
 
     def __init__(self, catalogue, destination):
-        self.catalogue = catalogue.resolve()
+        # catalogue is an ignored compatibility argument; geometry comes from profiles.
         self.destination = destination.resolve()
-        self.repository = BundledHamiltonLabwareRepository(FileHamiltonLabwareRepository(self.catalogue))
+        self.repository = BundledHamiltonLabwareRepository()
         self.codec = HamiltonNativeArchiveInteractor()
         self.files = {}
         self.pending = set()
@@ -44,26 +44,15 @@ class ExecutionLabware:
                     fields[key] = str(path)
                     if key + 'Rel' in fields:
                         fields[key + 'Rel'] = os.path.relpath(path, owner.parent) if owner else str(path)
-                elif key.lower() in self.graphics and owner:
-                    # Both native spellings resolve within the station's private asset set.
-                    rel_key = self.graphics[key.lower()]
-                    asset = definition_path(self.catalogue, value)
-                    if not asset.is_file() and fields.get(rel_key):
-                        relative = PureWindowsPath(fields[rel_key])
-                        if relative.anchor or ':' in str(relative):
-                            raise ValueError('Unexpected absolute labware image path')
-                        candidate = source_directory.joinpath(*relative.parts).resolve()
-                        if candidate.is_relative_to(self.catalogue) and candidate.is_file():
-                            asset = candidate
-                    fields[key] = str(asset)
-                    if rel_key in fields:
-                        fields[rel_key] = os.path.relpath(asset, owner.parent)
+                elif key.lower() in self.graphics and value:
+                    raise ValueError('Generated geometry cannot depend on external graphics')
             parts.append(self.codec.write_section(replace(section, fields=tuple(fields.items()))))
         footer = content.index(b'\r\n* $$author=', offset)
         return self.codec.wrap(b''.join(parts) + content[offset:footer])
 
     def materialize(self, name):
-        source = definition_path(self.catalogue, name)
+        path_key(name)
+        source = PureWindowsPath(name)
         identity = sha256(str(PureWindowsPath(name)).casefold().encode()).hexdigest()[:32]
         target = self.destination / (identity + source.suffix.lower())
         if target in self.pending:
@@ -72,7 +61,7 @@ class ExecutionLabware:
             self.pending.add(target)
             try:
                 original = self.repository.read(name)
-                native = self.rewrite(original, target, source.parent)
+                native = self.rewrite(original, target)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with target.open('xb') as out:
                     out.write(native)
@@ -89,7 +78,7 @@ class ExecutionLabware:
         # Keep original, hash-verified inputs for cancellation, evidence and cover recovery.
         execution = directory / 'execution'
         execution.mkdir()
-        catalog = cls(station_labware_root(), directory / 'labware')
+        catalog = cls(None, directory / 'labware')
         for name, _ in method.files:
             source, target = directory / name, execution / name
             target.parent.mkdir(parents=True, exist_ok=True)

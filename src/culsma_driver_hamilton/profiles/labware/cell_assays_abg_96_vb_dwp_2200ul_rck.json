@@ -1,0 +1,80 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_abg_96_vb_dwp_2200ul_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    127,
+    86,
+    42.5
+  ],
+  "clearance_mm": 43,
+  "rack": {
+    "boundary_mm": [
+      14,
+      11.5
+    ],
+    "stack_height_mm": 41,
+    "stagger": 9,
+    "indexing": [
+      1,
+      0,
+      1,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 1,
+    "hole_shape": 1,
+    "hole_dimensions_mm": [
+      7.85,
+      7.85,
+      0
+    ],
+    "containers": [
+      {
+        "model": "cell_assays_abg_96_vb_dwp_2200ul_ctr",
+        "base_mm": 2.6,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        8,
+        12
+      ],
+      "pitch_mm": [
+        9,
+        9
+      ]
+    },
+    "outline_mm": {
+      "x": [
+        [
+          124.8,
+          39.5,
+          123.4
+        ],
+        [
+          127.7,
+          3,
+          127.7
+        ]
+      ],
+      "y": [
+        [
+          82.4,
+          39.5,
+          81
+        ],
+        [
+          85,
+          3,
+          85
+        ]
+      ]
+    }
+  }
+}

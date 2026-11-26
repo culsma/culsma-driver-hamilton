@@ -1,0 +1,38 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_core_waste_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    20,
+    20,
+    0
+  ],
+  "clearance_mm": 49,
+  "container": {
+    "depth_mm": 37,
+    "floor_mm": 0,
+    "base_mm": 1,
+    "search_start_mm": 4,
+    "detect_liquid": 1,
+    "segments": [
+      {
+        "shape": 0,
+        "dimensions_mm": [
+          0,
+          0,
+          20
+        ],
+        "extent_mm": [
+          0,
+          37
+        ],
+        "volume_coefficients": [
+          314.1593,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

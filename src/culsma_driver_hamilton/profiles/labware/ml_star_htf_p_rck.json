@@ -1,0 +1,63 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_htf_p_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    82.6,
+    122.4,
+    20
+  ],
+  "interface_properties": {
+    "MlStarIsWasteRack": 1,
+    "MlStarTipRack": 5,
+    "hasDefaultSequence": 0,
+    "managedSequenceName": "MlStar1000ulHighVolumeTipWithFilter"
+  },
+  "rack": {
+    "boundary_mm": [
+      9.8,
+      11.7
+    ],
+    "stack_height_mm": 0,
+    "stagger": 0,
+    "indexing": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      6.8,
+      6.8,
+      6.8
+    ],
+    "containers": [
+      {
+        "model": "ml_star_ht_ctr",
+        "base_mm": -83.5,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        12,
+        8
+      ],
+      "pitch_mm": [
+        9,
+        9
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_lid_lid",
+  "revision": 1,
+  "kind": "cover",
+  "dimensions_mm": [
+    128.3,
+    85,
+    9
+  ],
+  "cover": {
+    "thickness_mm": 2.04,
+    "covered_stack_mm": 15.8,
+    "base_mm": 7.28,
+    "stack_mm": 8.5,
+    "x_extent_mm": 127,
+    "y_extent_mm": 86
+  }
+}

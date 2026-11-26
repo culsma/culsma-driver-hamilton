@@ -12,7 +12,7 @@ Build with `python -m build` and install the resulting wheel in the OS Python en
 | HiG centrifuge | BioNex HiG HSL library, its Dependencies library, registered BioNex COM server and installed adapter |
 | Cytomat incubator | ThermoScientific Cytomat Interface, Hamilton DriverTools, SerialInterface, ASW helpers and the configured device port |
 | Hamilton heater-shaker | HamiltonHeaterShaker3G library, its ASW helpers and registered HSL driver COM server |
-| Mounted magnet | Installed plate and support, matching commissioned dimensions and ABgene definition identity |
+| Mounted magnet | Installed plate and support matching the Culsma geometry profiles |
 
 Use `culsma-hamilton-dependencies METHOD.hsl --library-root DIRECTORY --venus-bits 32` to trace literal HSL includes and COM registrations without starting hardware. Select the bitness of the installed VENUS process. On Windows, check the returned library hashes, COM registry view and separately the selected serial port and instrument identity.
 
@@ -23,12 +23,19 @@ The SDK source revision, native resources and notices are listed in THIRD_PARTY_
 
 ### Station labware
 
-Windows keeps the commissioned catalogue in
-`%LOCALAPPDATA%\CulsmaOS\windows-preview\hamilton\Labware`. During setup,
-supply a directory of labware assets you have permission to use with
-`Install.ps1 -LabwareSource <directory>`. The import validates and installs
-the tube revision on the private copy. Repeating an identical import is supported.
-The installer and resident never discover a catalogue under Program Files.
-The VENUS runner keeps the reviewed input layout and writes a per-attempt
-execution layout with private rack and container paths. Its geometry hashes
-are in `execution-labware.json` in the attempt directory.
+Geometry lives in the existing profile catalogue, under `profiles/labware/`.
+It contains dimensions, sites, grids, container shapes and numeric volume curves.
+The aspiration planner reads these records directly. The VENUS adapter generates
+rack, carrier and container files from the same records for each execution attempt.
+No installed labware directory, image or native template is read or modified.
+
+`profiles/labware-aliases.json` recognizes previously saved model names and pinned
+fingerprints. Those names are lookup keys only, never filesystem locations. A
+legacy fingerprint is accepted only for its explicitly matched geometry revision.
+Unknown models require an additional profile; they never fall back to Program Files.
+
+Use `culsma-hamilton-export-labware --output DIRECTORY` to inspect generated files.
+The runner preserves the reviewed input layout, generates its execution copy, and
+records the actual geometry hashes in `execution-labware.json`. Geometry conversion
+is not a new physical calibration; the Windows simulator and installed instruments
+still require acceptance for the release.

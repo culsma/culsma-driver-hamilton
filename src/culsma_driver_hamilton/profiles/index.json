@@ -1,8 +1,15 @@
 {
   "epi_2ml_bottom_reach": {
-    "path": "aspiration/tube-bottom-v1.json",
-    "revision": 1,
-    "sha256": "83ef01831d84077989dc8a7388e3a3f000a5c8848a18e2493db0401134789582"
+    "path": "aspiration/tube-bottom-v2.json",
+    "revision": 2,
+    "sha256": "72914c78195936d99e2e3109a34aa1de8810f0d06d727462df73305239911349",
+    "previous": [
+      {
+        "path": "aspiration/tube-bottom-v1.json",
+        "revision": 1,
+        "sha256": "83ef01831d84077989dc8a7388e3a3f000a5c8848a18e2493db0401134789582"
+      }
+    ]
   },
   "abgene_2200_ipg_short": {
     "path": "handling/abgene_2200_ipg_short_v2.json",
@@ -124,5 +131,285 @@
     "path": "aspiration/independent_channel_aspiration-v1.json",
     "revision": 1,
     "sha256": "fe71a41ea7559219ed144c00209325b053b48a901339e24b2314c70cae2f9e57"
+  },
+  "alpaqua_alpaqua_magex_tml": {
+    "path": "labware/alpaqua_alpaqua_magex_tml.json",
+    "revision": 1,
+    "sha256": "08eb95863e39beb304f60d0caef56eda5e44960e44bd879256b1e581d105763c"
+  },
+  "cell_assays_abg_96_vb_dwp_2200ul_ctr": {
+    "path": "labware/cell_assays_abg_96_vb_dwp_2200ul_ctr.json",
+    "revision": 1,
+    "sha256": "41765c9e38b7d1cfd319a53d5b4417029c9fe8ce81161827c3b442b10df60f78"
+  },
+  "cell_assays_abg_96_vb_dwp_2200ul_rck": {
+    "path": "labware/cell_assays_abg_96_vb_dwp_2200ul_rck.json",
+    "revision": 1,
+    "sha256": "72faa9481e240968b3b268657f3097dd3bfe0df7593c5bbcf30efedbf56df477"
+  },
+  "cell_assays_car_4hhs_tml": {
+    "path": "labware/cell_assays_car_4hhs_tml.json",
+    "revision": 1,
+    "sha256": "28fb15116078884e2cb3f943c1ac2a80a08dfec98036e07ff7e91652410983c4"
+  },
+  "cell_assays_car_5dwp_tml": {
+    "path": "labware/cell_assays_car_5dwp_tml.json",
+    "revision": 1,
+    "sha256": "7bb01570503abd9afa34dcf4b39844e0e39d86a326f5752720cd75135e28ca48"
+  },
+  "cell_assays_car_5stack_tml": {
+    "path": "labware/cell_assays_car_5stack_tml.json",
+    "revision": 1,
+    "sha256": "57046847ee178b4ca1f19efea8964977c06e27de6cbaa895babbd5796c1deaec"
+  },
+  "cell_assays_car_5tip_tml": {
+    "path": "labware/cell_assays_car_5tip_tml.json",
+    "revision": 1,
+    "sha256": "01a4692cd6ffe90d8fa06cdd9feb4a4b6c0c2f1eb53ff76e334ab6da4ebe1a53"
+  },
+  "cell_assays_car_hhs_3dwp_tml": {
+    "path": "labware/cell_assays_car_hhs_3dwp_tml.json",
+    "revision": 1,
+    "sha256": "2f64cd6b6eb22eef2e9761e001ec2b9d105384ab18f452053dc2e8d1bfd29f9f"
+  },
+  "cell_assays_car_lid_2hcm_tml": {
+    "path": "labware/cell_assays_car_lid_2hcm_tml.json",
+    "revision": 1,
+    "sha256": "169b5639380ed9be347e9a588511ac4d6012ce0fa0a188c7a5c66d133354105a"
+  },
+  "cell_assays_falcon_15000ul_ctr": {
+    "path": "labware/cell_assays_falcon_15000ul_ctr.json",
+    "revision": 1,
+    "sha256": "179ad790775aeb286e8d22302ebdc3b5d56d6a8fdbb1f1f130b4d5e17955b10f"
+  },
+  "cell_assays_ham_dw_rgt_96_ctr": {
+    "path": "labware/cell_assays_ham_dw_rgt_96_ctr.json",
+    "revision": 1,
+    "sha256": "a7d6cf088d7bb1a73ff64267f5d58863ad20f9a73ce3d91ab295a6ad7c2366c5"
+  },
+  "cell_assays_ham_dw_rgt_96_l_rck": {
+    "path": "labware/cell_assays_ham_dw_rgt_96_l_rck.json",
+    "revision": 1,
+    "sha256": "b9eb4a60ef3ed3304459bcd4f3e344ce0c7018751218d96e6944b7ebfae20273"
+  },
+  "cell_assays_lid_lid": {
+    "path": "labware/cell_assays_lid_lid.json",
+    "revision": 1,
+    "sha256": "3c98094fce5221fd64a61fd33ea412fcfeb78fcb42755c32a04337fd7d8527e6"
+  },
+  "cell_assays_smp_car_24_falcon_15000ul_rck": {
+    "path": "labware/cell_assays_smp_car_24_falcon_15000ul_rck.json",
+    "revision": 1,
+    "sha256": "671a8991da1ba551d5e1bd2ddb2f94a46d73d581fd66f14d715583702830d1c9"
+  },
+  "ml_star_co_re_grip_vstarcoregrip_ctr": {
+    "path": "labware/ml_star_co_re_grip_vstarcoregrip_ctr.json",
+    "revision": 1,
+    "sha256": "815bada6629141ca21ba6bf3065a215dcb4fbe62c57bc6e3d6bf08d7c6be964a"
+  },
+  "ml_star_co_re_grip_vstarcoregriptool_rck": {
+    "path": "labware/ml_star_co_re_grip_vstarcoregriptool_rck.json",
+    "revision": 1,
+    "sha256": "716870f27f97b166bd86c34c83a48746bd20225541a50e5929bd8c842142f2ad"
+  },
+  "ml_star_core_starpluscore384waste_ctr": {
+    "path": "labware/ml_star_core_starpluscore384waste_ctr.json",
+    "revision": 1,
+    "sha256": "01053b7263efad73f8c099dd789d6d0711b341e330a8fe8151fadeb7caf89aef"
+  },
+  "ml_star_core_starpluscore384waste_rck": {
+    "path": "labware/ml_star_core_starpluscore384waste_rck.json",
+    "revision": 1,
+    "sha256": "4fa7dbde8ef7086d54b9fc62444b8663eeb2ac9448fe896a7221f0e3c1fe5899"
+  },
+  "ml_star_core_starpluscore96waste_ctr": {
+    "path": "labware/ml_star_core_starpluscore96waste_ctr.json",
+    "revision": 1,
+    "sha256": "0839aa417f5e8bccd617f8ee3a0aa08033232b0b97f2a04af001bf0016cbef3a"
+  },
+  "ml_star_core_starpluscore96waste_rck": {
+    "path": "labware/ml_star_core_starpluscore96waste_rck.json",
+    "revision": 1,
+    "sha256": "ca776ab237366d62d8e072e99e1aaa542508f3c8b934d33f808720a74ee8d869"
+  },
+  "ml_star_core_teachingneedleblock_ctr": {
+    "path": "labware/ml_star_core_teachingneedleblock_ctr.json",
+    "revision": 1,
+    "sha256": "a5b34ab3f3dab0d71a522873a4226cb64e8d7fa330b95dae9ec3c930919c2ea3"
+  },
+  "ml_star_core_teachingneedleblock_vstar_4_rck": {
+    "path": "labware/ml_star_core_teachingneedleblock_vstar_4_rck.json",
+    "revision": 1,
+    "sha256": "5b73da1cd655d13ad6565c4cce3e423717bcad94a45663cfe644902109c294b5"
+  },
+  "ml_star_core_vovverificationsquare_ctr": {
+    "path": "labware/ml_star_core_vovverificationsquare_ctr.json",
+    "revision": 1,
+    "sha256": "fa0912fa1487b98f32a0dcf78d5d9db62eac834ab37ec5434bb80aec57096a48"
+  },
+  "ml_star_core_vovverificationsquare_rck": {
+    "path": "labware/ml_star_core_vovverificationsquare_rck.json",
+    "revision": 1,
+    "sha256": "48d2dc2306e4570a360ba097acb705e05d0760f563e6396fdabdda99ac86d5e0"
+  },
+  "ml_star_core_vstarwaste_16pos_rck": {
+    "path": "labware/ml_star_core_vstarwaste_16pos_rck.json",
+    "revision": 1,
+    "sha256": "86e7903bae7cfe6719629cd3c7cbd99e546de75006c1ae03058337efe5fc252e"
+  },
+  "ml_star_core_vstarwaste_8pos_rck": {
+    "path": "labware/ml_star_core_vstarwaste_8pos_rck.json",
+    "revision": 1,
+    "sha256": "72cb31fa4528f17f97c49ed3c28f10388536b7b4d0b6aad7db30e0e8a59fc838"
+  },
+  "ml_star_core_vstarwasteblock_config_tml": {
+    "path": "labware/ml_star_core_vstarwasteblock_config_tml.json",
+    "revision": 1,
+    "sha256": "e99eafce4b0bb156a44d6ffba9bb54c0261de1c4a9ef812458173c3c375849e8"
+  },
+  "ml_star_core_waste_ctr": {
+    "path": "labware/ml_star_core_waste_ctr.json",
+    "revision": 1,
+    "sha256": "fd1d044f330676d1f293cfe2c6a8afc55140d772ef16f29dc6ae376626b135ad"
+  },
+  "ml_star_epil_ctr": {
+    "path": "labware/ml_star_epil_ctr.json",
+    "revision": 1,
+    "sha256": "9ab24e39a17fdedc9bcd7221ee3d2bb2a8b5cabf95be41d904099e65ad164053"
+  },
+  "ml_star_ht_ctr": {
+    "path": "labware/ml_star_ht_ctr.json",
+    "revision": 1,
+    "sha256": "829197b78dab4b8a9f5b876b7e84b7747dd05216a5f11dde253dd98f3da84dfe"
+  },
+  "ml_star_ht_l_rck": {
+    "path": "labware/ml_star_ht_l_rck.json",
+    "revision": 1,
+    "sha256": "e83fb2edb49b4aec2e2c3aaf9d55f8487c89c928433bcb41ffd64d761df98b9e"
+  },
+  "ml_star_htf_l_rck": {
+    "path": "labware/ml_star_htf_l_rck.json",
+    "revision": 1,
+    "sha256": "a0b58d1ff20c313ec7c720a33d8af052de83da4a3aa8ba1ec831de489a23e18b"
+  },
+  "ml_star_htf_p_rck": {
+    "path": "labware/ml_star_htf_p_rck.json",
+    "revision": 1,
+    "sha256": "a81ae459796375d2e5246b8afaf2decda5e93f9ea277df60aa6f30b8b792fdd4"
+  },
+  "ml_star_mfxcreation_container_heating_cooling_and_lid_park_modules_ctr": {
+    "path": "labware/ml_star_mfxcreation_container_heating_cooling_and_lid_park_modules_ctr.json",
+    "revision": 1,
+    "sha256": "028b7eb44052e58b70232c2e4d1984fb54383ac0544c8a65786628073bec197d"
+  },
+  "ml_star_mfxcreation_rack_heating_module_lid_rck": {
+    "path": "labware/ml_star_mfxcreation_rack_heating_module_lid_rck.json",
+    "revision": 1,
+    "sha256": "5c1bf4744dc5e439f511bb062aaa0f8ce039563191d57bd8717fd90ea10e1edb"
+  },
+  "ml_star_mfxcreation_rack_lid_park_module_lid_rck": {
+    "path": "labware/ml_star_mfxcreation_rack_lid_park_module_lid_rck.json",
+    "revision": 1,
+    "sha256": "94eb1762784062a78aebff285fa99116a3037ee52e172e916b43969e304be745"
+  },
+  "ml_star_plt_car_l5flex_md_a00_tml": {
+    "path": "labware/ml_star_plt_car_l5flex_md_a00_tml.json",
+    "revision": 1,
+    "sha256": "7cb6292a03c508a9d24ed460c70d0d0eeb301468345110f01375998e4f302fe2"
+  },
+  "ml_star_reagent_rgt_200ml_a00_ctr": {
+    "path": "labware/ml_star_reagent_rgt_200ml_a00_ctr.json",
+    "revision": 1,
+    "sha256": "91e42e34c237afbf831a6b96dc34f15c6755edc1a1e0b36234ba85b5cc398f78"
+  },
+  "ml_star_reagent_rgt_200ml_a00_rck": {
+    "path": "labware/ml_star_reagent_rgt_200ml_a00_rck.json",
+    "revision": 1,
+    "sha256": "e57c99105ec8a6dcecfa7b7dbf29c217fc5c5122edf9bb05fccc4a485590e544"
+  },
+  "ml_star_reagent_rgt_car_4r200_a00_tml": {
+    "path": "labware/ml_star_reagent_rgt_car_4r200_a00_tml.json",
+    "revision": 1,
+    "sha256": "6c830d9c924d4391ffac0153385b7428d561a71b9067c8af9e25378fbebd1845"
+  },
+  "ml_star_reagent_rgt_car_5r60_a00_tml": {
+    "path": "labware/ml_star_reagent_rgt_car_5r60_a00_tml.json",
+    "revision": 1,
+    "sha256": "81775527ab06447b238db5087f1a62f14a607011433089821a9059362d4c7e83"
+  },
+  "ml_star_reagent_rgt_cont_60ml_bc_a00_ctr": {
+    "path": "labware/ml_star_reagent_rgt_cont_60ml_bc_a00_ctr.json",
+    "revision": 1,
+    "sha256": "84a6c8a5069fcfb9bbfe15570083e053437254aa46c2c67d21ccf36ec265f53c"
+  },
+  "ml_star_reagent_rgt_cont_60ml_bc_a00_rck": {
+    "path": "labware/ml_star_reagent_rgt_cont_60ml_bc_a00_rck.json",
+    "revision": 1,
+    "sha256": "1decc39a08f4e206ca19cf325cac28317f0d0a1a20e585d8a443f49bc051f6bd"
+  },
+  "ml_star_smp_car_32_a00_rck": {
+    "path": "labware/ml_star_smp_car_32_a00_rck.json",
+    "revision": 1,
+    "sha256": "a5e8111dce26d54ef8a2fbec04189d886f81e5698a567c55efd367cd24d97214"
+  },
+  "ml_star_smp_car_32_epil_a00_rck": {
+    "path": "labware/ml_star_smp_car_32_epil_a00_rck.json",
+    "revision": 1,
+    "sha256": "302e0cee6d430455e195fccea1653b440a892ab7d49ede10fe805c488761bb6a"
+  },
+  "ml_star_st_ctr": {
+    "path": "labware/ml_star_st_ctr.json",
+    "revision": 1,
+    "sha256": "edcf6ae34b16adc5eafa23897941f50bc037a1d389d3891051e187ca4a4951e9"
+  },
+  "ml_star_st_l_rck": {
+    "path": "labware/ml_star_st_l_rck.json",
+    "revision": 1,
+    "sha256": "6913e706e964cdb94de45e32c31d247ee5a0bc63239a656d04b52cb0cab3a9b2"
+  },
+  "ml_star_stf_l_rck": {
+    "path": "labware/ml_star_stf_l_rck.json",
+    "revision": 1,
+    "sha256": "2f3eb4b4763b4780b20d8e9345ce02361c2d1cdc1af8a463708fc1a6afad435c"
+  },
+  "ml_star_tip_50ul_ctr": {
+    "path": "labware/ml_star_tip_50ul_ctr.json",
+    "revision": 1,
+    "sha256": "63ab88dcc908c1c213011819fa7cd33557cba121cc812bdf84e876092073ddd4"
+  },
+  "ml_star_tip_50ul_l_rck": {
+    "path": "labware/ml_star_tip_50ul_l_rck.json",
+    "revision": 1,
+    "sha256": "5c54cd4d63197da567c312297e74c940bd2d93956ea8f48cf20d2fd6c34242d4"
+  },
+  "ml_star_tip_car_288_htf_b00_tml": {
+    "path": "labware/ml_star_tip_car_288_htf_b00_tml.json",
+    "revision": 1,
+    "sha256": "745c6c31f185c25abd1dc6ece97c69dfc611a5ba7e54e5bb5bf9a04396fecd5b"
+  },
+  "ml_star_tip_car_288_htf_c00_tml": {
+    "path": "labware/ml_star_tip_car_288_htf_c00_tml.json",
+    "revision": 1,
+    "sha256": "f6930ee5742169641481ce7b7f7dea34aa69d873374d602f5add3361a4266a85"
+  },
+  "upmc_smp_car_32_blue_adapters_flip_top_tube_2_0ml_epil_ctr": {
+    "path": "labware/upmc_smp_car_32_blue_adapters_flip_top_tube_2_0ml_epil_ctr.json",
+    "revision": 1,
+    "sha256": "a828987a7bbf80be98f08d578c14aa111e69b839ff7de34777b07d2f6fbf237a"
+  },
+  "upmc_smp_car_32_blue_adapters_flip_top_tube_smp_car_32_epil_a01_2_0mltubes_rck": {
+    "path": "labware/upmc_smp_car_32_blue_adapters_flip_top_tube_smp_car_32_epil_a01_2_0mltubes_rck.json",
+    "revision": 1,
+    "sha256": "6affb8433cba46b2acc8e3c86f5e9eeb3d05d330583a7f658a3dfcd6b7fdde91"
+  },
+  "cell_assays_abg_96_vb_dwp_2200ul_rck_x96_clearance": {
+    "path": "labware/cell_assays_abg_96_vb_dwp_2200ul_rck_x96_clearance.json",
+    "revision": 1,
+    "sha256": "a8bda1b7ffe0ca9e63d9769cc899d3f04e4215dde4629e913a706578682b60d1"
+  },
+  "cell_assays_abg_96_vb_dwp_2200ul_ctr_x96_clearance": {
+    "path": "labware/cell_assays_abg_96_vb_dwp_2200ul_ctr_x96_clearance.json",
+    "revision": 1,
+    "sha256": "195ea3a03b76a294ca78c6101a9d1cc332c4db7f04607faeec07fe9b9e870503"
   }
 }

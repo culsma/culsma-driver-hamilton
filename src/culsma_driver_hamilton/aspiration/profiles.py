@@ -3,7 +3,8 @@ from copy import deepcopy
 from hashlib import sha256
 
 from .geometry import Geometry
-from .native_geometry import native_container, native_tip
+from ..labware_profiles.catalogue import LabwareProfiles
+from ..labware_profiles.aspiration import container_record, vessel_geometry, nozzle_geometry
 from .selection import assess_methods
 from ..interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
 from ..hardware_profile_models import HamiltonHardwareProfileRef
@@ -26,6 +27,7 @@ class AspirationProfiles:
             records = layout['sections'][0]['fields']['Labware']
             self.native_files = {row['Id']: row['File'] for index, row in records.items() if index != 'Cnt'}
         self.exporter = profile.exporter
+        self.geometry_profiles = LabwareProfiles()
         profiles = FileHamiltonHardwareProfileRepository()
         self.repository = profiles
         installs = (configuration.get('hardware_profiles') or {}).get('installations', {})
@@ -59,18 +61,6 @@ class AspirationProfiles:
     def support_for(self, labware, on_magnet):
         return self.magnet_id if on_magnet and labware in self.magnetic_sites else 'home'
 
-    def native_fields(self, instance, rack_digest, container_digest, definition=None):
-        definition = definition or self.native_files.get(instance) or HamiltonDeviceLayoutInteractor.models[
-            self.placements[instance]['model']].definition
-        rack = self.exporter.repository.read(definition)
-        if sha256(rack).hexdigest() != rack_digest:
-            raise ValueError('Installed rack does not match geometry revision')
-        fields = self.exporter.archive.definition(rack, 'RECTRACK,default')
-        raw = self.exporter.repository.read(fields['Cntr.1.file'])
-        if sha256(raw).hexdigest() != container_digest:
-            raise ValueError('Installed container does not match geometry revision')
-        return self.exporter.archive.definition(raw, 'CONTAINER,default')
-
     def resolve(self, labware, tip_rack, channel, liquid_class, support):
         model = self.placements.get(labware, {}).get('model')
         tip_model = self.placements.get(tip_rack, {}).get('model')
@@ -94,17 +84,23 @@ class AspirationProfiles:
                     support_model=self.support_model, tip_model=tip_model)
                 active_container = self.repository.read(clearance)
                 definition = active_container['rack_path']
-            fields = self.native_fields(labware, active_container['rack_sha256'],
-                                        active_container['container_sha256'], definition)
-            vessel = native_container(fields, HamiltonDeviceLayoutInteractor.positions(model))
-            nozzle = native_tip(self.native_fields(tip_rack, *tip))
+            definition = definition or self.native_files.get(labware) or HamiltonDeviceLayoutInteractor.models[model].definition
+            tip_path = self.native_files.get(tip_rack) or HamiltonDeviceLayoutInteractor.models[tip_model].definition
+            self.geometry_profiles.require_model(definition,
+                active_container.get('rack_path', HamiltonDeviceLayoutInteractor.models[model].definition))
+            self.geometry_profiles.require_model(tip_path, HamiltonDeviceLayoutInteractor.models[tip_model].definition)
+            vessel = vessel_geometry(container_record(self.geometry_profiles, definition),
+                                     HamiltonDeviceLayoutInteractor.positions(model))
+            nozzle = nozzle_geometry(container_record(self.geometry_profiles, tip_path))
             geometry = Geometry.from_records(vessel, nozzle)
             limits = dict(channel_profile['limits'], fixed={**channel_profile.get('fixed', {}), **container.get('fixed', {})},
                           max_height_mm=str(geometry.wall[-1][0]))
             if (tip_model, channel, liquid_class) in self.capacitive_classes:
                 limits['capacitive'] = {**channel_profile.get('capacitive', {}), 'follow_depth_mm': monitoring.get(
                     'submerge_depth_mm', channel_profile['default_follow_depth_mm']), **container.get('capacitive', {})}
-            evidence = '/'.join([self.repository.index_sha256, active_container['container_sha256'], tip[1], support])
+            evidence = '/'.join([self.repository.index_sha256,
+                sha256(self.geometry_profiles.read(definition)).hexdigest(),
+                sha256(self.geometry_profiles.read(tip_path)).hexdigest(), support])
             return dict(container=vessel, tip=nozzle, limits=limits, evidence=evidence)
         except (KeyError, TypeError, ArithmeticError, ValueError) as exc:
             raise MethodPreparationError('HAM_ASPIRATION_PROFILE_INVALID', f'{labware}: {exc}') from exc

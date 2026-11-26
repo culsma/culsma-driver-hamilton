@@ -1,0 +1,56 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_abg_96_vb_dwp_2200ul_ctr_x96_clearance",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    7.8,
+    7.8,
+    0
+  ],
+  "clearance_mm": 45.0,
+  "container": {
+    "depth_mm": 38.5,
+    "floor_mm": 0,
+    "base_mm": 0.6,
+    "search_start_mm": 39,
+    "detect_liquid": 1,
+    "detection_sensitivity": 2,
+    "segments": [
+      {
+        "shape": 1,
+        "dimensions_mm": [
+          7.8,
+          7.8,
+          0
+        ],
+        "extent_mm": [
+          4.5,
+          38.5
+        ],
+        "volume_coefficients": [
+          60.84,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 3,
+        "dimensions_mm": [
+          7.8,
+          3.3,
+          0
+        ],
+        "extent_mm": [
+          0,
+          4.5
+        ],
+        "volume_coefficients": [
+          25.5176,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_core_teachingneedleblock_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    6.8,
+    6.8,
+    0
+  ],
+  "clearance_mm": 65,
+  "container": {
+    "depth_mm": 59.9,
+    "floor_mm": 52,
+    "base_mm": 0,
+    "search_start_mm": 62,
+    "detect_liquid": 1,
+    "segments": [
+      {
+        "shape": 0,
+        "dimensions_mm": [
+          0,
+          0,
+          6.8
+        ],
+        "extent_mm": [
+          51.6,
+          59.9
+        ],
+        "volume_coefficients": [
+          36.3168,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 0,
+        "dimensions_mm": [
+          0,
+          0,
+          3.5
+        ],
+        "extent_mm": [
+          16.7,
+          51.6
+        ],
+        "volume_coefficients": [
+          9.6211,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 3,
+        "dimensions_mm": [
+          3.5,
+          0.4,
+          0
+        ],
+        "extent_mm": [
+          5,
+          16.7
+        ],
+        "volume_coefficients": [
+          3.6154,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 0,
+        "dimensions_mm": [
+          0,
+          0,
+          0.4
+        ],
+        "extent_mm": [
+          0,
+          5
+        ],
+        "volume_coefficients": [
+          0.1257,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

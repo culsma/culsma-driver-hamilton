@@ -346,13 +346,25 @@ class HamiltonLayoutSnapshotInteractor:
                       'carriers': sorted(carriers, key=lambda item: item['start'])},
             'groups': groups}
 
+    def match_definitions(self, recorded, generated):
+        if len(recorded) != len(generated):
+            return False
+        matches = getattr(self.repository, 'matches', None)
+        for expected, actual in zip(recorded, generated):
+            if expected['path'] != actual['path']:
+                return False
+            if expected['sha256'] != actual['sha256'] and not (
+                    matches and matches(actual['path'], actual['sha256'], expected['sha256'])):
+                return False
+        return True
+
     def validate(self, configuration):
         if (not isinstance(configuration, dict) or set(configuration) != {'schema', 'deck_model', 'sections', 'definitions', 'layout'}
                 or configuration['schema'] != self.schema or configuration['deck_model'] != 'STAR-54'
                 or len(json.dumps(configuration, allow_nan=False).encode()) > 1024 * 1024):
             raise MethodPreparationError('HAM_LAYOUT_SNAPSHOT_INVALID', 'Invalid instance configuration')
         objects, dependencies = self.inspect(configuration)
-        if configuration['definitions'] != dependencies:
+        if not self.match_definitions(configuration['definitions'], dependencies):
             raise MethodPreparationError('HAM_LAYOUT_SNAPSHOT_DEFINITIONS', 'Installed definitions changed or are not hash-bound')
         expected_view = self.view(objects)
         # Previously saved instance configurations had a coordinate-only view.

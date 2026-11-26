@@ -1,0 +1,62 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_co_re_grip_vstarcoregriptool_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    38.9,
+    85.8,
+    120.9
+  ],
+  "clearance_mm": 122,
+  "interface_properties": {
+    "MlStarIsWasteRack": 1,
+    "MlStarTipRack": 14
+  },
+  "rack": {
+    "boundary_mm": [
+      19.45,
+      24.9
+    ],
+    "stack_height_mm": 0,
+    "stagger": 0,
+    "indexing": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      9,
+      9,
+      9
+    ],
+    "containers": [
+      {
+        "model": "ml_star_co_re_grip_vstarcoregrip_ctr",
+        "base_mm": 0,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        2,
+        1
+      ],
+      "pitch_mm": [
+        0,
+        18
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

@@ -19,3 +19,4 @@ include examples/os-peripheral-validation/03-magnet-water.culs
 include examples/magnetic-comparisons/pbs-volume.culs
 include examples/magnetic-comparisons/beads-paired.culs
 include tests/test_station_labware.py
+include tests/test_labware_profiles.py

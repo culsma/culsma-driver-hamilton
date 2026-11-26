@@ -1,0 +1,69 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_tip_car_288_htf_c00_tml",
+  "revision": 1,
+  "kind": "carrier",
+  "dimensions_mm": [
+    90,
+    497,
+    130
+  ],
+  "interface_properties": {
+    "MlStarCarBCOrientation": 0,
+    "MlStarCarBCReadWidth": 700,
+    "MlStarCarCountOfBCPos": 3,
+    "MlStarCarFirstBCPos": 1075,
+    "MlStarCarIsAutoLoad": 1,
+    "MlStarCarIsLoadable": 1,
+    "MlStarCarIsRecognizable": 1,
+    "MlStarCarLabelName": "TIP_CAR_288_C00",
+    "MlStarCarNoReadBarcode": 1,
+    "MlStarCarPosAreRecognizable": 0,
+    "MlStarCarRasterWidth": 1460,
+    "MlStarCarWidthAsT": 4
+  },
+  "sites": [
+    {
+      "id": "3",
+      "origin_mm": [
+        3.7,
+        36.3,
+        114.7
+      ],
+      "dimensions_mm": [
+        82.6,
+        122.4
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_htf_p_rck"
+    },
+    {
+      "id": "1",
+      "origin_mm": [
+        3.7,
+        328.3,
+        114.7
+      ],
+      "dimensions_mm": [
+        82.6,
+        122.4
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_htf_p_rck"
+    },
+    {
+      "id": "2",
+      "origin_mm": [
+        3.7,
+        182.3,
+        114.7
+      ],
+      "dimensions_mm": [
+        82.6,
+        122.4
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_htf_p_rck"
+    }
+  ]
+}

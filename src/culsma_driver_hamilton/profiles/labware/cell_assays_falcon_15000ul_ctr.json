@@ -1,0 +1,56 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_falcon_15000ul_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    14.3,
+    14.3,
+    0
+  ],
+  "clearance_mm": 110,
+  "container": {
+    "depth_mm": 98.8,
+    "floor_mm": 1,
+    "base_mm": 1.1,
+    "search_start_mm": 105,
+    "detect_liquid": 1,
+    "detection_sensitivity": 4,
+    "segments": [
+      {
+        "shape": 3,
+        "dimensions_mm": [
+          14.3,
+          13.9,
+          0
+        ],
+        "extent_mm": [
+          6.95,
+          98.8
+        ],
+        "volume_coefficients": [
+          156.1555,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 4,
+        "dimensions_mm": [
+          0,
+          0,
+          13.9
+        ],
+        "extent_mm": [
+          0,
+          6.95
+        ],
+        "volume_coefficients": [
+          0,
+          21.8341,
+          -1.0472
+        ]
+      }
+    ]
+  }
+}

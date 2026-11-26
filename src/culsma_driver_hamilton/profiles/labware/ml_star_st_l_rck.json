@@ -1,0 +1,65 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_st_l_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    122.4,
+    82.6,
+    20
+  ],
+  "interface_properties": {
+    "MlStarCore96TipRack": 0,
+    "MlStarIsCore96WasteRack": 1,
+    "MlStarIsWasteRack": 1,
+    "MlStarTipRack": 0,
+    "hasDefaultSequence": 0,
+    "managedSequenceName": "MlStar300ulStandardVolumeTip"
+  },
+  "rack": {
+    "boundary_mm": [
+      11.7,
+      9.8
+    ],
+    "stack_height_mm": 15.5,
+    "stagger": 0,
+    "indexing": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "connected_containers": 0,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      6.8,
+      6.8,
+      6.8
+    ],
+    "containers": [
+      {
+        "model": "ml_star_st_ctr",
+        "base_mm": -50.5,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        8,
+        12
+      ],
+      "pitch_mm": [
+        9,
+        9
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

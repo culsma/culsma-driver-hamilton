@@ -1,0 +1,57 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_reagent_rgt_200ml_a00_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    37.5,
+    117.5,
+    110
+  ],
+  "rack": {
+    "boundary_mm": [
+      18.75,
+      16.75
+    ],
+    "stack_height_mm": 0,
+    "stagger": 0,
+    "indexing": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "connected_containers": 1,
+    "data_type": 2,
+    "hole_shape": 0,
+    "hole_dimensions_mm": [
+      32,
+      32,
+      33
+    ],
+    "containers": [
+      {
+        "model": "ml_star_reagent_rgt_200ml_a00_ctr",
+        "base_mm": 1.3,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        8,
+        1
+      ],
+      "pitch_mm": [
+        0,
+        12
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

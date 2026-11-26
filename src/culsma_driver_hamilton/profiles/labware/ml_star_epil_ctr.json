@@ -1,0 +1,55 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_epil_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    10,
+    10,
+    0
+  ],
+  "clearance_mm": 70,
+  "container": {
+    "depth_mm": 32,
+    "floor_mm": 1,
+    "base_mm": 1,
+    "search_start_mm": 40,
+    "detect_liquid": 1,
+    "segments": [
+      {
+        "shape": 0,
+        "dimensions_mm": [
+          0,
+          0,
+          10
+        ],
+        "extent_mm": [
+          12,
+          32
+        ],
+        "volume_coefficients": [
+          78.5398,
+          0,
+          0
+        ]
+      },
+      {
+        "shape": 5,
+        "dimensions_mm": [
+          0,
+          0,
+          10
+        ],
+        "extent_mm": [
+          0,
+          12
+        ],
+        "volume_coefficients": [
+          26.1799,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

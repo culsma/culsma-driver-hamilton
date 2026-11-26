@@ -1,0 +1,39 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_core_vovverificationsquare_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    18,
+    18,
+    0
+  ],
+  "clearance_mm": 10,
+  "container": {
+    "depth_mm": 10,
+    "floor_mm": 0,
+    "base_mm": 0,
+    "search_start_mm": 8,
+    "detect_liquid": 1,
+    "detection_sensitivity": 1,
+    "segments": [
+      {
+        "shape": 1,
+        "dimensions_mm": [
+          18,
+          18,
+          0
+        ],
+        "extent_mm": [
+          0,
+          10
+        ],
+        "volume_coefficients": [
+          324,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

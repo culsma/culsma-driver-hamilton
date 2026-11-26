@@ -1,0 +1,39 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_co_re_grip_vstarcoregrip_ctr",
+  "revision": 1,
+  "kind": "container",
+  "dimensions_mm": [
+    9,
+    9,
+    0
+  ],
+  "clearance_mm": 122,
+  "container": {
+    "depth_mm": 120.9,
+    "floor_mm": 51.7,
+    "base_mm": 0,
+    "search_start_mm": 113.3,
+    "detect_liquid": 1,
+    "detection_sensitivity": 1,
+    "segments": [
+      {
+        "shape": 0,
+        "dimensions_mm": [
+          0,
+          0,
+          9
+        ],
+        "extent_mm": [
+          0,
+          120.9
+        ],
+        "volume_coefficients": [
+          63.6173,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}

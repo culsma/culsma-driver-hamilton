@@ -1,0 +1,58 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "cell_assays_ham_dw_rgt_96_l_rck",
+  "revision": 1,
+  "kind": "rack",
+  "dimensions_mm": [
+    127,
+    86,
+    42.5
+  ],
+  "clearance_mm": 43,
+  "rack": {
+    "boundary_mm": [
+      13,
+      11.5
+    ],
+    "stack_height_mm": 0,
+    "stagger": 9,
+    "indexing": [
+      1,
+      1,
+      0,
+      0
+    ],
+    "connected_containers": 1,
+    "data_type": 2,
+    "hole_shape": 1,
+    "hole_dimensions_mm": [
+      9,
+      9,
+      9
+    ],
+    "containers": [
+      {
+        "model": "cell_assays_ham_dw_rgt_96_ctr",
+        "base_mm": 0,
+        "offset_mm": [
+          0,
+          0
+        ]
+      }
+    ],
+    "grid": {
+      "size": [
+        8,
+        12
+      ],
+      "pitch_mm": [
+        9,
+        9
+      ]
+    },
+    "outline_mm": {
+      "x": [],
+      "y": []
+    }
+  }
+}

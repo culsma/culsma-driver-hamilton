@@ -1,0 +1,97 @@
+{
+  "schema": "culsma_labware_geometry_v1",
+  "id": "ml_star_reagent_rgt_car_5r60_a00_tml",
+  "revision": 1,
+  "kind": "carrier",
+  "dimensions_mm": [
+    22.5,
+    497,
+    93
+  ],
+  "interface_properties": {
+    "MlStarCarBCOrientation": 1,
+    "MlStarCarBCReadWidth": 70,
+    "MlStarCarCountOfBCPos": 5,
+    "MlStarCarFirstBCPos": 603,
+    "MlStarCarIsAutoLoad": 1,
+    "MlStarCarIsLoadable": 1,
+    "MlStarCarIsRecognizable": 1,
+    "MlStarCarLabelName": "RGT_CAR_5R60_A00",
+    "MlStarCarNoReadBarcode": 0,
+    "MlStarCarPosAreRecognizable": 0,
+    "MlStarCarRasterWidth": 960,
+    "MlStarCarWidthAsT": 1
+  },
+  "sites": [
+    {
+      "id": "3",
+      "origin_mm": [
+        1.25,
+        198.5,
+        63.2
+      ],
+      "dimensions_mm": [
+        20,
+        89.9
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_reagent_rgt_cont_60ml_bc_a00_rck"
+    },
+    {
+      "id": "4",
+      "origin_mm": [
+        1.25,
+        102.5,
+        63.2
+      ],
+      "dimensions_mm": [
+        20,
+        89.9
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_reagent_rgt_cont_60ml_bc_a00_rck"
+    },
+    {
+      "id": "5",
+      "origin_mm": [
+        1.25,
+        6.5,
+        63.2
+      ],
+      "dimensions_mm": [
+        20,
+        89.9
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_reagent_rgt_cont_60ml_bc_a00_rck"
+    },
+    {
+      "id": "1",
+      "origin_mm": [
+        1.25,
+        390.5,
+        63.2
+      ],
+      "dimensions_mm": [
+        20,
+        89.9
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_reagent_rgt_cont_60ml_bc_a00_rck"
+    },
+    {
+      "id": "2",
+      "origin_mm": [
+        1.25,
+        294.5,
+        63.2
+      ],
+      "dimensions_mm": [
+        20,
+        89.9
+      ],
+      "snap_base": 1,
+      "default_model": "ml_star_reagent_rgt_cont_60ml_bc_a00_rck"
+    }
+  ]
+}
