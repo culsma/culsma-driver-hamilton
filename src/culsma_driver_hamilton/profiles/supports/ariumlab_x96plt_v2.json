@@ -1,0 +1,8 @@
+{
+  "id": "ariumlab_x96plt",
+  "revision": 2,
+  "model": "Ariumlab_X_96PLT",
+  "carrier_model": "CAR_HHS_3DWP",
+  "plate_model": "ABg_96_VB_DWP_2200ul",
+  "plate_definition_sha256": "70e6d3f355ad1ce8550e80dd41bac659a486f0c46fdbeeb26bedadba73b5a188"
+}

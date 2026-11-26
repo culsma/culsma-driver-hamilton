@@ -1,0 +1,20 @@
+{
+  "id": "independent_channel_aspiration",
+  "revision": 1,
+  "kind": "channel",
+  "channel": "independent-channel-1",
+  "limits": {
+    "grid_mm": 0.1,
+    "z_error_mm": 0.1,
+    "side_gap_mm": 0.1,
+    "bottom_gap_mm": 0.1
+  },
+  "default_follow_depth_mm": 2,
+  "description": "Software method policy in mm. Automatic and fixed-height immersion are independent. Values are planning assumptions pending quantitative acceptance; installed container MaxDepth remains a separate definition bound.",
+  "capacitive": {
+    "min_immersion_mm": 0.5
+  },
+  "fixed": {
+    "min_immersion_mm": 0.5
+  }
+}

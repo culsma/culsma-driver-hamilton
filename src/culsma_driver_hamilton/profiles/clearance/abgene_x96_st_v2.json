@@ -1,0 +1,15 @@
+{
+  "id": "abgene_x96_st",
+  "revision": 2,
+  "plate_model": "ABg_96_VB_DWP_2200ul",
+  "support_model": "Ariumlab_X_96PLT",
+  "tip_model": [
+    "ST_L.rck"
+  ],
+  "rack_path": "Cell Assays\\Culsma_TestA_X96_E3_clearance_r1.rck",
+  "rack_sha256": "d6d0d7bba5e26ccd4bcffbffc65677070f27f1fbb1b18ff4618459ee5232a982",
+  "container_sha256": "78a7510ed5a28912b95353883b17f71f0aa7b5b19e8430da01c625215f6d2d01",
+  "native_tip_depth_mm": [
+    60
+  ]
+}

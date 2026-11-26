@@ -1,0 +1,5 @@
+// Separate HHS thermal command/feedback test, E4 -> E1 -> E4.
+// 30 s hold does not establish sample temperature equilibration.
+let plate1=plate(label="Test A - empty",format="96well",capacity=2000uL);
+let sample=plate1[A1];
+with env(thermal=37C,duration=30s) { hold(sample=sample[0]); }

@@ -1,0 +1,25 @@
+// Ordinary and mounted plate comparison using fresh source C2.
+let pbs=tube(label="PBS",capacity=2mL,load=[content(kind=ContentKind.FORMULATION,type=ContentType.BUFFER,code="PBS"):1150uL]);
+let plate1=plate(label="Test A",format="96well",capacity=2mL);
+let source_group=plate1[C2];
+let source=source_group[0];
+let normal=plate1[A4:A6];
+let mounted=plate1[B4:B6];
+source << [pbs:250uL];
+source << [pbs:250uL];
+source << [pbs:200uL];
+normal[0] << [source:150uL];
+normal[1] << [source:150uL];
+normal[2] << [source:150uL];
+source << [pbs:225uL];
+source << [pbs:225uL];
+let all_wells=plate1[A1:H12];
+with env(field=magnetic_rack) {
+  hold(sample=all_wells);
+  // Brief field exposure for the mounted PBS control. PBS stays in the liquid phase.
+  sep(sample=source,program=magnetic_program(duration=1s));
+  mounted[0] << [source.contents[1]:150uL];
+  mounted[1] << [source.contents[1]:150uL];
+  mounted[2] << [source.contents[1]:150uL];
+}
+return plate1;

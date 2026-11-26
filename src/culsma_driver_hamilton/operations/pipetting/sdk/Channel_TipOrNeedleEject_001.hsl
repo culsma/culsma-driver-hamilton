@@ -1,0 +1,11 @@
+// Culsma adapter for the Hamilton VENUS SDK STAR 1 mL native record.
+function Channel_TipOrNeedleEject_001(device ML_STAR, sequence& wasteSequence, variable channelVariable, variable sequenceCounting, variable channelUse, variable useDefaultWaste) variable[]
+{
+variable result[];
+sequence l_seqTips;
+variable l_strChPattern(channelVariable);
+l_seqTips = wasteSequence;
+result = ML_STAR._541143FC_7FA2_11D3_AD85_0004ACB1DCB2("6eafca68_ef45_4711_a2f6fb62e41eb710");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=0578f3df$$length=085$$

@@ -1,0 +1,50 @@
+// Culsma adapter for the Hamilton VENUS SDK STAR 1 mL native record.
+function Channel_Aspirate_002(device ML_STAR, sequence& aspirateSequence, variable volumeArray[], variable channelVariable, variable liquidClass, variable sequenceCounting, variable channelUse, variable aspirateMode, variable capacitiveLLD, variable pressureLLD, variable liquidFollowing, variable mixCycles, variable touchOff, variable submergeDepth, variable liquidHeight, variable maxLLdDifference, variable mixPosition, variable mixVolume, variable airTransportRetractDist, variable aspPosAboveTouch) variable[]
+{
+variable result[];
+sequence l_seqPositions;
+variable l_blnADCEnable(0);
+variable l_blnMADEnabled(0);
+variable l_intThreshold(30);
+variable l_strChPattern(channelVariable);
+variable l_arrAspMode[];
+variable l_arrCLLD[];
+variable l_arrFixedHeight[];
+variable l_arrLiquidClass[];
+variable l_arrLiquidFollowing[];
+variable l_arrMaxHeightDifference[];
+variable l_arrMixCycles[];
+variable l_arrMixPosition[];
+variable l_arrMixVolume[];
+variable l_arrPLLD[];
+variable l_arrRetractDistance[];
+variable l_arrSubmergeDepth[];
+variable l_arrTouchOff[];
+variable l_arrTouchOffHeight[];
+variable l_arrVolumes[];
+variable index(0);
+l_seqPositions = aspirateSequence;
+#ifdef CULSMA_MAD_1000UL
+l_blnMADEnabled = 1;
+#endif
+for(index=0;index<volumeArray.GetSize();index++) {
+  l_arrAspMode.AddAsLast(aspirateMode);
+  l_arrCLLD.AddAsLast(capacitiveLLD);
+  l_arrFixedHeight.AddAsLast(liquidHeight);
+  l_arrLiquidClass.AddAsLast(liquidClass);
+  l_arrLiquidFollowing.AddAsLast(liquidFollowing);
+  l_arrMaxHeightDifference.AddAsLast(maxLLdDifference);
+  l_arrMixCycles.AddAsLast(mixCycles);
+  l_arrMixPosition.AddAsLast(mixPosition);
+  l_arrMixVolume.AddAsLast(mixVolume);
+  l_arrPLLD.AddAsLast(pressureLLD);
+  l_arrRetractDistance.AddAsLast(airTransportRetractDist);
+  l_arrSubmergeDepth.AddAsLast(submergeDepth);
+  l_arrTouchOff.AddAsLast(touchOff);
+  l_arrTouchOffHeight.AddAsLast(aspPosAboveTouch);
+  l_arrVolumes.AddAsLast(volumeArray.GetAt(index));
+}
+result = ML_STAR._541143F5_7FA2_11D3_AD85_0004ACB1DCB2("8a73d258_6ca0_436b_a63351b9d91b913a");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=8a5ac239$$length=085$$

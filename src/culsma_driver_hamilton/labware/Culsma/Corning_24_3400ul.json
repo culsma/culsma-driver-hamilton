@@ -1,0 +1,35 @@
+{
+  "model_id": "Culsma_Corning_24_3400ul",
+  "manufacturer": "Corning",
+  "catalogue_numbers": [
+    "3524",
+    "3526",
+    "3527"
+  ],
+  "definition_owner": "Culsma",
+  "definition_origin": "custom generated from published dimensions",
+  "geometry": {
+    "rows": 4,
+    "columns": 6,
+    "pitch_mm": 19.3,
+    "length_mm": 127.76,
+    "width_mm": 85.47,
+    "height_mm": 20.27,
+    "a1_x_mm": 17.46,
+    "a1_y_mm": 71.69,
+    "bottom_z_mm": 2.871,
+    "depth_mm": 17.399,
+    "top_diameter_mm": 16.256,
+    "bottom_diameter_mm": 15.62,
+    "capacity_uL": 3400
+  },
+  "position_order": "column-major, native 1..24; logical A1..D6",
+  "native_volume_equation": "Frustum from published bottom/top diameter and depth; not sensor calibration",
+  "nominal_capacity_uL": 3400,
+  "vendor_validation": "not_performed",
+  "physical_execution_supported": false,
+  "external_requirements": [
+    "Matching custom rack and container definitions must be installed in VENUS before official validation",
+    "Carrier seating, lid clearance, grasping and physical calibration remain unverified"
+  ]
+}

@@ -1,0 +1,242 @@
+"""Emit SDK pipetting calls as unvalidated HSL source; never execute the result."""
+
+from hashlib import sha256
+from dataclasses import replace
+from collections.abc import Mapping
+from .pipette_traverse import PipetteTraverse
+import re
+import zlib
+from .operations.pipetting.catalog import method_includes, method_libraries
+from .operations import TransferPlan
+from .compilation_models import (
+    HamiltonActionSourceMapping,
+    HamiltonCompilationResult,
+    HamiltonHslProfile,
+)
+from .compiler import validate_profile, validate_tip_lifecycle
+from .models import MethodArtifact, MethodPreparationError
+from .transfer_models import HamiltonDeviceContext, HamiltonTransferPayload
+from .translators.transfer import advance_context
+from .interactors.hsl_actions_interactor import (
+    HamiltonTransferFragmentInteractor,
+    HamiltonActionSerializationInteractor,
+    hsl_string,
+    hsl_number,
+)
+
+
+def make_hsl_artifact(
+    name: str,
+    lines: list[str],
+    *,
+    author: str = "Culsma",
+    generation_time: str = "2026-10-10 00:00",
+) -> MethodArtifact:
+    content = ("\r\n".join(lines) + "\r\n").encode("ascii")
+    if (
+        not isinstance(author, str)
+        or not author.isascii()
+        or not author.isalnum()
+        or not isinstance(generation_time, str)
+        or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}", generation_time
+        )
+    ):
+        raise MethodPreparationError(
+            "HAM_HSL_METADATA_INVALID",
+            "Explicit ASCII author and generation time required",
+        )
+    prefix = f"// $$author={author}$$valid=0$$time={generation_time}$$checksum=".encode(
+        "ascii"
+    )
+    footer = prefix + f"{zlib.crc32(content + prefix):08x}".encode() + b"$$length=000$$"
+    footer = footer.replace(b"length=000", f"length={len(footer) + 2:03d}".encode())
+    raw = content + footer
+    return MethodArtifact(name, "text/x-hsl", raw, sha256(raw).hexdigest())
+
+
+class HamiltonHslEmitter:
+    def __init__(
+        self,
+        fragments: HamiltonTransferFragmentInteractor,
+        serializer: HamiltonActionSerializationInteractor,
+    ):
+        self.fragments, self.serializer = fragments, serializer
+
+    def validate_traverses(self, plans, profile, traverses):
+        if traverses is None:
+            return {}
+        if not isinstance(traverses, Mapping) or set(traverses) - {plan.step_id for plan in plans}:
+            raise MethodPreparationError('HAM_TRAVERSE_INVALID', 'Unknown step in traverse configuration')
+        for value in traverses.values():
+            if not isinstance(value, PipetteTraverse):
+                raise MethodPreparationError('HAM_TRAVERSE_INVALID', 'Expected a pipette traverse')
+            if profile.pipette_traverse is not None and value != profile.pipette_traverse:
+                raise MethodPreparationError('HAM_TRAVERSE_INVALID', 'Traverse conflicts with the station requirement')
+            PipetteTraverse.from_json(vars(value))
+        return traverses
+
+    def emit(
+        self,
+        plans: tuple[TransferPlan[HamiltonTransferPayload], ...],
+        profile: HamiltonHslProfile,
+        libraries: tuple[MethodArtifact, ...],
+        final_context: HamiltonDeviceContext,
+        traverses: Mapping[str, PipetteTraverse] | None = None,
+    ) -> HamiltonCompilationResult:
+        if not plans:
+            raise MethodPreparationError(
+                "HAM_TRANSFER_INPUT_INVALID", "No plans to emit"
+            )
+        from .pipetting_monitoring import HamiltonPipettingMonitoringEmitter
+        from .monitoring_recovery import HamiltonMonitoringRecovery
+        monitoring = HamiltonPipettingMonitoringEmitter()
+        if profile.monitoring.enabled:
+            libraries = HamiltonMonitoringRecovery().libraries(libraries)
+        validate_tip_lifecycle(plans)
+        current = plans[0].payload.planning_context
+        validate_profile(current, profile)
+        traverses = self.validate_traverses(plans, profile, traverses)
+        for plan in plans:
+            if plan.payload.tip_policy not in ("fresh_per_stroke", "same_well_mix", "dispense_then_mix"):
+                raise MethodPreparationError(
+                    "HAM_TIP_POLICY_UNSUPPORTED",
+                    "Unknown Hamilton tip policy",
+                )
+            current = advance_context(current, plan)
+        if current != final_context:
+            raise MethodPreparationError(
+                "HAM_PLANNING_STATE_INVALID",
+                "Final resource state differs from plan sequence",
+            )
+        directory, _, entries = method_libraries(libraries)
+        functions = (
+            "Prep_Initialize_002",
+            "Channel_TipPickUp_001",
+            "Channel_Aspirate_002",
+            "Channel_Dispense_002",
+            "Channel_TipOrNeedleEject_001",
+        )
+        if any(f not in entries for f in functions):
+            raise MethodPreparationError(
+                "HAM_OEM_DEPENDENCY_MISSING", "Required SDK pipetting function missing"
+            )
+        lines = [
+            "// Generated Hamilton transfer method: REAL DEVICE CALLS; not VENUS validated or executed.",
+            "// Fixed-height single-channel profile. Validate layout, definitions, liquid class and recovery settings in VENUS.",
+            "#define INCLUDED_FROM_METHOD 1",
+        ]
+        if profile.monitoring.enabled:
+            lines += monitoring.headers()
+        for resource in profile.resources:
+            lines.append("#include " + hsl_string(resource.name))
+        lines.append(
+            "global device ML_STAR ("
+            + hsl_string(profile.layout.name)
+            + ', "ML_STAR", hslTrue);'
+        )
+        lines += method_includes(directory, (entries[name]["name"] for name in functions), profile.monitoring)
+        lines += ["variable stepResults[];", "variable resultIndex(0);"]
+        fragments = []
+        offset = 0
+        for plan in plans:
+            effective_profile = replace(profile, pipette_traverse=traverses[plan.step_id]) if plan.step_id in traverses else profile
+            fragment = self.fragments.execute(plan, effective_profile, offset)
+            fragments.append(fragment)
+            offset += len(plan.payload.strokes)
+        for fragment in fragments:
+            for volume_array in fragment.volume_arrays:
+                for binding in fragment.sequences:
+                    if binding.stroke_index == volume_array.stroke_index:
+                        lines.append(f"sequence {binding.symbol};")
+                lines.append(f"variable {volume_array.symbol}[];")
+        lines += [
+            "namespace _Method { method main() void {",
+            "onerror goto CulsmaFailure;",
+            'Trace("[CULSMA] BEGIN generated method; device outcome unknown");',
+            "stepResults = CulsmaPipetting::Prep_Initialize_002(ML_STAR, 0);",
+        ]
+        mapping = []
+        for fragment in fragments:
+            plan = fragment.plan
+            for volume_array in fragment.volume_arrays:
+                for binding in fragment.sequences:
+                    if binding.stroke_index == volume_array.stroke_index:
+                        position = binding.position
+                        lines += [
+                            f"{binding.symbol}.Add({hsl_string(position.labware_id)}, {hsl_string(position.position)});",
+                            f"{binding.symbol}.SetCurrentPosition(1);",
+                        ]
+                for value in volume_array.values_uL:
+                    lines.append(
+                        f"{volume_array.symbol}.AddAsLast({hsl_number(value)});"
+                    )
+                for device_action in fragment.actions:
+                    if device_action.stroke_index != volume_array.stroke_index:
+                        continue
+                    action, function, stroke = (
+                        device_action.native_action,
+                        device_action.function_name,
+                        device_action.stroke,
+                    )
+                    entry = entries[function]
+                    lines += monitoring.before(device_action, profile)
+                    lines.append(
+                        self.serializer.execute(
+                            device_action, tuple(entry["parameters"])
+                        )
+                    )
+                    mapping.append(
+                        HamiltonActionSourceMapping(
+                            plan.step_id,
+                            plan.span,
+                            stroke.aliquot_index,
+                            stroke.action_id,
+                            action,
+                            len(lines),
+                            function,
+                            directory + "/" + entry["name"],
+                            entry["record_guid"],
+                            stroke.volume_uL,
+                            stroke.tip_index,
+                        )
+                    )
+                    lines += monitoring.after(device_action, profile)
+                    lines += [
+                        "for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++) {",
+                        "Trace("
+                        + hsl_string(
+                            "[CULSMA] CALL_RETURNED " + stroke.action_id + " " + action
+                        )
+                        + ', " index=", resultIndex, " value=", stepResults.GetAt(resultIndex));',
+                        "}",
+                    ]
+        lines += [
+            'Trace("[CULSMA] BODY_RETURNED; cleanup and final device outcome unverified");',
+            "onerror goto 0;",
+            "return;",
+            "CulsmaFailure: {",
+            "onerror goto 0;",
+            'Trace("[CULSMA] BODY_ERROR; aborting; physical state unknown");',
+            "abort;",
+            "}",
+            "} }",
+        ]
+        entrypoint = "transfer_generated.hsl"
+        artifacts = (
+            make_hsl_artifact(entrypoint, lines),
+            profile.layout,
+            monitoring.contract(fragments, profile),
+            *profile.resources,
+            *libraries,
+        )
+        return HamiltonCompilationResult(
+            entrypoint,
+            profile.environment_id,
+            artifacts,
+            plans,
+            tuple(mapping),
+            final_context,
+            profile,
+            tuple(fragments),
+        )

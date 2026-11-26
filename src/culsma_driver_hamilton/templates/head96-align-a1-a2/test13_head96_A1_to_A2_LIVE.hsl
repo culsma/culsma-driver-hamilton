@@ -1,0 +1,73 @@
+// MIT License
+// 
+// Copyright (c) 2026 Hamilton Company
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+// LIVE CO-RE 96 head alignment. Deck sites are whole racks, not microplate wells.
+// Native Head96Move: sequence mode=2; Z-end mode=0 (Max height).
+// Initialization, traverse-height motion and VENUS cleanup may move Z and other components.
+// No tip pickup/ejection, liquid handling, plate grip or raw firmware commands.
+// Revision 1. Requires VENUS syntax check and an operator present for the first run.
+global device ML_STAR ("head96_testing_deck.lay", "ML_STAR", hslTrue);
+variable stepResults[];
+variable resultIndex(0);
+string resolvedLabware;
+namespace _Method { method main( ) void {
+Trace("[HEAD96_MOVE] BEGIN revision=1 route=A1->A2 LIVE CO-RE96");
+ML_STAR.seqTips50ul.SetCurrentPosition(1);
+ML_STAR.seqTips50ul.SetMax(ML_STAR.seqTips50ul.GetTotal());
+resolvedLabware=ML_STAR.seqTips50ul.GetLabwareId();
+if ((ML_STAR.seqTips50ul.GetTotal() < 96) || (resolvedLabware.Compare("TIP_50ul_L_0001") != 0))
+{
+    Trace("[HEAD96_MOVE] BLOCKED layout sequence mismatch for A1");
+    abort;
+}
+Trace("[HEAD96_MOVE] MAP A1 labware=", ML_STAR.seqTips50ul.GetLabwareId(), " position=", ML_STAR.seqTips50ul.GetPositionId());
+ML_STAR.seqTips1000ulFilter.SetCurrentPosition(1);
+ML_STAR.seqTips1000ulFilter.SetMax(ML_STAR.seqTips1000ulFilter.GetTotal());
+resolvedLabware=ML_STAR.seqTips1000ulFilter.GetLabwareId();
+if ((ML_STAR.seqTips1000ulFilter.GetTotal() < 96) || (resolvedLabware.Compare("HTF_L_0001") != 0))
+{
+    Trace("[HEAD96_MOVE] BLOCKED layout sequence mismatch for A2");
+    abort;
+}
+Trace("[HEAD96_MOVE] MAP A2 labware=", ML_STAR.seqTips1000ulFilter.GetLabwareId(), " position=", ML_STAR.seqTips1000ulFilter.GetPositionId());
+Trace("[HEAD96_MOVE] INITIALIZE_REQUEST possible multi-axis motion");
+stepResults=ML_STAR._1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2("e58642ff_bbee_4bb1_9972e7f41e3ce324");
+for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++)
+{ Trace("[HEAD96_MOVE] INITIALIZE_RESULT index=", resultIndex, " value=", stepResults.GetAt(resultIndex)); }
+ML_STAR.seqTips50ul.SetCurrentPosition(1);
+Trace("[HEAD96_MOVE] REQUEST site=A1 labware=", ML_STAR.seqTips50ul.GetLabwareId(), " position=", ML_STAR.seqTips50ul.GetPositionId(), " Z_END=MAX_HEIGHT");
+stepResults=ML_STAR._700BFFB5_1B7F_4b9d_85D9_08ED3AAF7E46("13960001_1000_4000_8000000000000001");
+for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++)
+{
+    Trace("[HEAD96_MOVE] RESULT site=A1 index=", resultIndex, " value=", stepResults.GetAt(resultIndex));
+}
+Trace("[HEAD96_MOVE] CALL_RETURNED site=A1");
+ML_STAR.seqTips1000ulFilter.SetCurrentPosition(1);
+Trace("[HEAD96_MOVE] REQUEST site=A2 labware=", ML_STAR.seqTips1000ulFilter.GetLabwareId(), " position=", ML_STAR.seqTips1000ulFilter.GetPositionId(), " Z_END=MAX_HEIGHT");
+stepResults=ML_STAR._700BFFB5_1B7F_4b9d_85D9_08ED3AAF7E46("13960001_1000_4000_8000000000000002");
+for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++)
+{
+    Trace("[HEAD96_MOVE] RESULT site=A2 index=", resultIndex, " value=", stepResults.GetAt(resultIndex));
+}
+Trace("[HEAD96_MOVE] CALL_RETURNED site=A2");
+Trace("[HEAD96_MOVE] END requested calls returned; inspect device results and alignment; VENUS cleanup follows");
+} }
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=2cddeb00$$length=085$$

@@ -1,0 +1,173 @@
+{
+  "head96-align-a1-a2": {
+    "environment_id": "vantage-1910-venus-6.0.2",
+    "entrypoint": "test13_head96_A1_to_A2_LIVE.hsl",
+    "artifacts": [
+      {
+        "name": "test13_head96_A1_to_A2_LIVE.hsl",
+        "sha256": "01b7fe183875263fb2a6f0a4e18fec8845517acb13099ebf93f9d153e2c172e2",
+        "media_type": "text/x-hamilton-hsl"
+      },
+      {
+        "name": "test13_head96_A1_to_A2_LIVE.stp",
+        "sha256": "2fa81923dfde0790f82b5cbca4d75f6c9f455bef9addcf14a564366fe974374a",
+        "media_type": "text/x-hamilton-stp"
+      },
+      {
+        "name": "head96_testing_deck.lay",
+        "sha256": "476adf25bc4765ea4751065178162229ea388a95e5f0f8415a7514a844e35f7a",
+        "media_type": "application/x-hamilton-layout"
+      }
+    ],
+    "actions": [
+      {
+        "action_id": "initialize",
+        "command_id": "1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2",
+        "record_guid": "e58642ff_bbee_4bb1_9972e7f41e3ce324"
+      },
+      {
+        "action_id": "align-a1",
+        "command_id": "700BFFB5_1B7F_4b9d_85D9_08ED3AAF7E46",
+        "record_guid": "13960001_1000_4000_8000000000000001"
+      },
+      {
+        "action_id": "align-a2",
+        "command_id": "700BFFB5_1B7F_4b9d_85D9_08ED3AAF7E46",
+        "record_guid": "13960001_1000_4000_8000000000000002"
+      }
+    ],
+    "external_requirements": [
+      "Hamilton Microlab VANTAGE, recorded instrument 1910 configuration",
+      "Installed VENUS 6.0.2 native device driver and matching labware/carrier definitions",
+      "Physical layout/loading matches the supplied LAY; template-specific preconditions apply"
+    ],
+    "prior_template_evidence": {
+      "observation": "Movement observed; two Head96Move completions reviewed",
+      "source": "Internal commissioning of the earlier method; the SDK-derived revision requires separate acceptance.",
+      "cleanup": "Front-cover unlock Process busy reported; lifecycle not fully successful"
+    },
+    "native_source": {
+      "sdk_commit": "842145551fbea9bb3dfebf7d71a2380fae155532",
+      "license": "MIT",
+      "source_records": [
+        "471cc477_5b38_4e6b_9bcf4bc64bc1cfe2",
+        "d134728b_41e4_46d1_895e0a479a21333c",
+        "d134728b_41e4_46d1_895e0a479a21333c"
+      ]
+    }
+  },
+  "head96-align-a2-c2": {
+    "environment_id": "vantage-1910-venus-6.0.2",
+    "entrypoint": "test13_head96_A2_to_C2_LIVE.hsl",
+    "artifacts": [
+      {
+        "name": "test13_head96_A2_to_C2_LIVE.hsl",
+        "sha256": "cb592accd229e96f489564a50dad7c74fa4899ff00a05a2b38f520a7d48889c2",
+        "media_type": "text/x-hamilton-hsl"
+      },
+      {
+        "name": "test13_head96_A2_to_C2_LIVE.stp",
+        "sha256": "57220c8db9006d4c912903282155188aec6d69835079b61aedb712ed663800d7",
+        "media_type": "text/x-hamilton-stp"
+      },
+      {
+        "name": "head96_testing_deck.lay",
+        "sha256": "476adf25bc4765ea4751065178162229ea388a95e5f0f8415a7514a844e35f7a",
+        "media_type": "application/x-hamilton-layout"
+      }
+    ],
+    "actions": [
+      {
+        "action_id": "initialize",
+        "command_id": "1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2",
+        "record_guid": "e58642ff_bbee_4bb1_9972e7f41e3ce324"
+      },
+      {
+        "action_id": "align-a2",
+        "command_id": "700BFFB5_1B7F_4b9d_85D9_08ED3AAF7E46",
+        "record_guid": "13960002_1000_4000_8000000000000001"
+      },
+      {
+        "action_id": "align-c2",
+        "command_id": "700BFFB5_1B7F_4b9d_85D9_08ED3AAF7E46",
+        "record_guid": "13960002_1000_4000_8000000000000002"
+      }
+    ],
+    "external_requirements": [
+      "Hamilton Microlab VANTAGE, recorded instrument 1910 configuration",
+      "Installed VENUS 6.0.2 native device driver and matching labware/carrier definitions",
+      "Physical layout/loading matches the supplied LAY; template-specific preconditions apply"
+    ],
+    "prior_template_evidence": {
+      "observation": "Movement observed; method ending reviewed without reported error in this run",
+      "source": "Internal commissioning of the earlier method; the SDK-derived revision requires separate acceptance.",
+      "cleanup": "No reported cleanup error in reviewed A2-to-C2 ending; not a general resolution"
+    },
+    "native_source": {
+      "sdk_commit": "842145551fbea9bb3dfebf7d71a2380fae155532",
+      "license": "MIT",
+      "source_records": [
+        "471cc477_5b38_4e6b_9bcf4bc64bc1cfe2",
+        "d134728b_41e4_46d1_895e0a479a21333c",
+        "d134728b_41e4_46d1_895e0a479a21333c"
+      ]
+    }
+  },
+  "head96-b4-pick-return": {
+    "environment_id": "vantage-1910-venus-6.0.2",
+    "entrypoint": "test14_head96_B4_pick_return.hsl",
+    "artifacts": [
+      {
+        "name": "test14_head96_B4_pick_return.hsl",
+        "sha256": "0e2bde4de516ee03327a2e6bf4a1513c2c9cea498cbd594817feecd7d62e7fd7",
+        "media_type": "text/x-hamilton-hsl"
+      },
+      {
+        "name": "test14_head96_B4_pick_return.stp",
+        "sha256": "0289c5f1c217752e4b136a9d256e409f809bb8feb69509865abea3e9fcffc8a6",
+        "media_type": "text/x-hamilton-stp"
+      },
+      {
+        "name": "test14_B4_tip_deck.lay",
+        "sha256": "2da5bba57a0c680aab95626f4ccf9f76ff07179541d3f9f855a7a5e338d394c2",
+        "media_type": "application/x-hamilton-layout"
+      }
+    ],
+    "actions": [
+      {
+        "action_id": "initialize",
+        "command_id": "1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2",
+        "record_guid": "e58642ff_bbee_4bb1_9972e7f41e3ce324"
+      },
+      {
+        "action_id": "pick-up-96",
+        "command_id": "BD0D210B_0816_4C86_A903_D6B2DF73F78B",
+        "record_guid": "14960001_1000_4000_8000000000000001"
+      },
+      {
+        "action_id": "return-96-to-same-rack",
+        "command_id": "2880E77A_3D6D_40FE_AF57_1BD1FE13960C",
+        "record_guid": "14960001_1000_4000_8000000000000002"
+      }
+    ],
+    "external_requirements": [
+      "Hamilton Microlab VANTAGE, recorded instrument 1910 configuration",
+      "Installed VENUS 6.0.2 native device driver and matching labware/carrier definitions",
+      "Physical layout/loading matches the supplied LAY; template-specific preconditions apply"
+    ],
+    "prior_template_evidence": {
+      "observation": "User observed 96 tips picked and returned; remote UI command completions reviewed",
+      "source": "Internal commissioning of the earlier method; the SDK-derived revision requires separate acceptance.",
+      "cleanup": "Front-cover unlock Process busy reported; lifecycle not fully successful"
+    },
+    "native_source": {
+      "sdk_commit": "842145551fbea9bb3dfebf7d71a2380fae155532",
+      "license": "MIT",
+      "source_records": [
+        "471cc477_5b38_4e6b_9bcf4bc64bc1cfe2",
+        "882da965_e573_40a3_a4ba3d78fb862f7a",
+        "379b3e62_c769_45b8_af8a0e313cb291ff"
+      ]
+    }
+  }
+}

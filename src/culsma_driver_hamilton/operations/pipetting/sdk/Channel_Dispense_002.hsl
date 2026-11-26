@@ -1,0 +1,41 @@
+// Culsma adapter for the Hamilton VENUS SDK STAR 1 mL native record.
+function Channel_Dispense_002(device ML_STAR, sequence& dispenseSequence, variable volumeArray[], variable channelVariable, variable liquidClass, variable sequenceCounting, variable channelUse, variable dispenseMode, variable capacitiveLLD, variable liquidFollowing, variable mixCycles, variable zMoveAfterStep, variable touchOff, variable sideTouch, variable submergeDepth, variable liquidHeight, variable mixPosition, variable mixVolume, variable dispPositionAboveTouch, variable airTransportRetractDist) variable[]
+{
+variable result[];
+sequence l_seqPositions;
+variable l_blnADCEnable(0);
+variable l_blnTouchOff(sideTouch);
+variable l_strChPattern(channelVariable);
+variable l_strDispenseLiquid(liquidClass);
+variable l_arrCLLD[];
+variable l_arrDispenseMode[];
+variable l_arrFixedHeight[];
+variable l_arrLiquidFollowing[];
+variable l_arrMixCycles[];
+variable l_arrMixPosition[];
+variable l_arrMixVolume[];
+variable l_arrRetractDistance[];
+variable l_arrSubmergeDepth[];
+variable l_arrTouchOff[];
+variable l_arrTouchOffHeight[];
+variable l_arrVolumes[];
+variable index(0);
+l_seqPositions = dispenseSequence;
+for(index=0;index<volumeArray.GetSize();index++) {
+  l_arrCLLD.AddAsLast(capacitiveLLD);
+  l_arrDispenseMode.AddAsLast(dispenseMode);
+  l_arrFixedHeight.AddAsLast(liquidHeight);
+  l_arrLiquidFollowing.AddAsLast(liquidFollowing);
+  l_arrMixCycles.AddAsLast(mixCycles);
+  l_arrMixPosition.AddAsLast(mixPosition);
+  l_arrMixVolume.AddAsLast(mixVolume);
+  l_arrRetractDistance.AddAsLast(airTransportRetractDist);
+  l_arrSubmergeDepth.AddAsLast(submergeDepth);
+  l_arrTouchOff.AddAsLast(touchOff);
+  l_arrTouchOffHeight.AddAsLast(dispPositionAboveTouch);
+  l_arrVolumes.AddAsLast(volumeArray.GetAt(index));
+}
+result = ML_STAR._541143F8_7FA2_11D3_AD85_0004ACB1DCB2("edbb536e_b33c_4feb_b80c05c02788247b");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=267534bc$$length=085$$

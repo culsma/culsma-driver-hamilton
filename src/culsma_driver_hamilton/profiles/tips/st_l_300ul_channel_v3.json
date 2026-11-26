@@ -1,0 +1,17 @@
+{
+  "id": "st_l_300ul_channel",
+  "revision": 3,
+  "model": "ST_L.rck",
+  "channel_id": "independent-channel-1",
+  "channel_index": 1,
+  "liquid_class": "StandardVolume_Water_DispenseJet_Empty",
+  "aspiration_monitoring": "mad_1000ul",
+  "liquid_level": "capacitive",
+  "definition_sha256": "d3a4afe5109541f80aaf6ddd51eeda067369435ed54d9e412a8cfdc259ac6069",
+  "container_models": [
+    "ABg_96_VB_DWP_2200ul",
+    "SMP_CAR_32_EPIL_A01_2.0mLTubes.rck",
+    "RGT_CONT_60ML_BC_A00"
+  ],
+  "tip_container_sha256": "45086a1b4082eb47da1508690e02b901721f2b5a4b65411a14e743cc46741a6a"
+}

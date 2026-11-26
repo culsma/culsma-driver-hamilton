@@ -1,0 +1,14 @@
+// Water-only geometry check; does not demonstrate magnetic bead capture.
+// X-96PLT: select the versioned station installation in the Hamilton driver configuration.
+// Magnet-side aspiration must use the raised E3 endpoint, not the E4 home position.
+// The support lift belongs to the installation profile, never to liquid-relative depth here.
+// Source declaration is a minimum test aliquot, not measured reservoir volume or surface height.
+let water=tube(label="F4 water - test aliquot",capacity=60mL,load=[content(kind=ContentKind.FORMULATION,type=ContentType.BUFFER,code="WATER"):1mL]);
+let plate1=plate(label="Test A - water",format="96well",capacity=2000uL);
+let sample=plate1[A1];
+sample << [water:200uL];
+with env(field=magnetic_rack) {
+  hold(sample=sample[0]);
+  sep(sample=sample[0],program=magnetic_program(duration=5s));
+  water << [sample[0].contents[1]:50uL];
+}

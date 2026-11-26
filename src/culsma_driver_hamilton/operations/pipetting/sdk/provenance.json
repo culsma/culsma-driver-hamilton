@@ -1,0 +1,208 @@
+{
+  "repository": "https://github.com/hamilton-software/venus-python-sdk",
+  "commit": "842145551fbea9bb3dfebf7d71a2380fae155532",
+  "source": "sdk_method_structure/Library/Controllers/Channel1mLController.stp",
+  "source_sha256": "3495538bb3d907600d386cc55a7715a259dc101f8e265f6727b5515aacb05b8b",
+  "files": [
+    {
+      "name": "Prep_Initialize_002.hsl",
+      "function": "Prep_Initialize_002",
+      "command_id": "1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2",
+      "record_guid": "f29578c9_e9d7_48bf_b5a977c86d4cc943",
+      "parameters": [
+        "ML_STAR",
+        "initializeAlways"
+      ],
+      "sha256": "c74c9afe555ac4d3e6abe0a772a179c154fd826dffde946ef162bba73729ca44"
+    },
+    {
+      "name": "Prep_Initialize_002.stp",
+      "function": "Prep_Initialize_002",
+      "command_id": "1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2",
+      "record_guid": "f29578c9_e9d7_48bf_b5a977c86d4cc943",
+      "parameters": [
+        "ML_STAR",
+        "initializeAlways"
+      ],
+      "sha256": "def9351ff03afefd78ac2220a78e9a71e1b0b3cc36aabf78ae780612daa60c87"
+    },
+    {
+      "name": "Channel_TipPickUp_001.hsl",
+      "function": "Channel_TipPickUp_001",
+      "command_id": "541143FA_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "dcd699f7_ffbc_4f58_b023f6942995c855",
+      "parameters": [
+        "ML_STAR",
+        "tipSequence",
+        "channelVariable",
+        "sequenceCounting",
+        "channelUse"
+      ],
+      "sha256": "df1082bdb06844811a8ea9ca8286a90a8dca8171f8df66eba0e0965bb8519627"
+    },
+    {
+      "name": "Channel_TipPickUp_001.stp",
+      "function": "Channel_TipPickUp_001",
+      "command_id": "541143FA_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "dcd699f7_ffbc_4f58_b023f6942995c855",
+      "parameters": [
+        "ML_STAR",
+        "tipSequence",
+        "channelVariable",
+        "sequenceCounting",
+        "channelUse"
+      ],
+      "sha256": "436cb1b2018333e6942a2cd8f52da7b3c0cd21a0c3568325c48f0bd32f28e772"
+    },
+    {
+      "name": "Channel_Aspirate_002.hsl",
+      "function": "Channel_Aspirate_002",
+      "command_id": "541143F5_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "8a73d258_6ca0_436b_a63351b9d91b913a",
+      "parameters": [
+        "ML_STAR",
+        "aspirateSequence",
+        "volumeArray",
+        "channelVariable",
+        "liquidClass",
+        "sequenceCounting",
+        "channelUse",
+        "aspirateMode",
+        "capacitiveLLD",
+        "pressureLLD",
+        "liquidFollowing",
+        "mixCycles",
+        "touchOff",
+        "submergeDepth",
+        "liquidHeight",
+        "maxLLdDifference",
+        "mixPosition",
+        "mixVolume",
+        "airTransportRetractDist",
+        "aspPosAboveTouch"
+      ],
+      "sha256": "b1d721e4de5788832de02f8e089f1b89cadd3d2576b94b02c9a0ca6fc5233cc3"
+    },
+    {
+      "name": "Channel_Aspirate_002.stp",
+      "function": "Channel_Aspirate_002",
+      "command_id": "541143F5_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "8a73d258_6ca0_436b_a63351b9d91b913a",
+      "parameters": [
+        "ML_STAR",
+        "aspirateSequence",
+        "volumeArray",
+        "channelVariable",
+        "liquidClass",
+        "sequenceCounting",
+        "channelUse",
+        "aspirateMode",
+        "capacitiveLLD",
+        "pressureLLD",
+        "liquidFollowing",
+        "mixCycles",
+        "touchOff",
+        "submergeDepth",
+        "liquidHeight",
+        "maxLLdDifference",
+        "mixPosition",
+        "mixVolume",
+        "airTransportRetractDist",
+        "aspPosAboveTouch"
+      ],
+      "sha256": "90c65871a3098e74422b4acc55b40d9839d2e659d095c171a07ed0b2f0047f60"
+    },
+    {
+      "name": "Channel_Dispense_002.hsl",
+      "function": "Channel_Dispense_002",
+      "command_id": "541143F8_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "edbb536e_b33c_4feb_b80c05c02788247b",
+      "parameters": [
+        "ML_STAR",
+        "dispenseSequence",
+        "volumeArray",
+        "channelVariable",
+        "liquidClass",
+        "sequenceCounting",
+        "channelUse",
+        "dispenseMode",
+        "capacitiveLLD",
+        "liquidFollowing",
+        "mixCycles",
+        "zMoveAfterStep",
+        "touchOff",
+        "sideTouch",
+        "submergeDepth",
+        "liquidHeight",
+        "mixPosition",
+        "mixVolume",
+        "dispPositionAboveTouch",
+        "airTransportRetractDist"
+      ],
+      "sha256": "38778e6870e766cb4c0e61f42729c127101100ea6233d7e0c754de456c67876c"
+    },
+    {
+      "name": "Channel_Dispense_002.stp",
+      "function": "Channel_Dispense_002",
+      "command_id": "541143F8_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "edbb536e_b33c_4feb_b80c05c02788247b",
+      "parameters": [
+        "ML_STAR",
+        "dispenseSequence",
+        "volumeArray",
+        "channelVariable",
+        "liquidClass",
+        "sequenceCounting",
+        "channelUse",
+        "dispenseMode",
+        "capacitiveLLD",
+        "liquidFollowing",
+        "mixCycles",
+        "zMoveAfterStep",
+        "touchOff",
+        "sideTouch",
+        "submergeDepth",
+        "liquidHeight",
+        "mixPosition",
+        "mixVolume",
+        "dispPositionAboveTouch",
+        "airTransportRetractDist"
+      ],
+      "sha256": "4adc1a2603382f0a5d3e508d6a72fbb85a75e994c0e364b5c96cf64bc6c3e83e"
+    },
+    {
+      "name": "Channel_TipOrNeedleEject_001.hsl",
+      "function": "Channel_TipOrNeedleEject_001",
+      "command_id": "541143FC_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "6eafca68_ef45_4711_a2f6fb62e41eb710",
+      "parameters": [
+        "ML_STAR",
+        "wasteSequence",
+        "channelVariable",
+        "sequenceCounting",
+        "channelUse",
+        "useDefaultWaste"
+      ],
+      "sha256": "a778577e54589cbe6718a6ae8d2b1b0b6fed4b319d55977f81026250e60a4cbd"
+    },
+    {
+      "name": "Channel_TipOrNeedleEject_001.stp",
+      "function": "Channel_TipOrNeedleEject_001",
+      "command_id": "541143FC_7FA2_11D3_AD85_0004ACB1DCB2",
+      "record_guid": "6eafca68_ef45_4711_a2f6fb62e41eb710",
+      "parameters": [
+        "ML_STAR",
+        "wasteSequence",
+        "channelVariable",
+        "sequenceCounting",
+        "channelUse",
+        "useDefaultWaste"
+      ],
+      "sha256": "7545ed27757b222cb1f4e95c3b609f0b87479379fe0492b20110b82f87e58517"
+    },
+    {
+      "name": "LICENSE.txt",
+      "sha256": "68f390cee7a8769bf09a224ad6d2206a41ff0fdb62ade8144465fe18f315e00d"
+    }
+  ]
+}

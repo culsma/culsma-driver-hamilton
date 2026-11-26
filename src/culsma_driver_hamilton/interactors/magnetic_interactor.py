@@ -1,0 +1,245 @@
+"""Explicit passive-rack local profile; no invented vendor magnetic commands."""
+from copy import deepcopy, copy
+from dataclasses import asdict, replace
+from hashlib import sha256
+import json
+from math import isfinite
+from pathlib import PureWindowsPath
+import re
+from ..models import MethodArtifact, MethodPreparationError
+from ..processing_models import HamiltonMagneticIntent, PreparedHamiltonMagnetic
+from ..operations import ResolvedContainerRef
+
+
+class HamiltonMagneticConfigurationInteractor:
+    def validate(self, configuration):
+        value=configuration.get('processing',{}).get('magnet')
+        if value is None:return None
+        required={'module_id','labware','kind','execution'}
+        # Old snapshots carried a mirrored height; validate it when present.
+        if isinstance(value, dict) and 'aspirate_height_mm' in value:
+            required.add('aspirate_height_mm')
+        height = configuration['execution']['pipetting']['aspiration_height_mm']
+        if (not isinstance(value,dict)
+                or value.get('execution') not in ('local_model_only','venus_simulation')
+                or (value.get('execution') == 'local_model_only' and configuration.get('mode') != 'simulation')
+                or set(value)!=required | ({'placement'} if value.get('execution')=='venus_simulation' else set())
+                or value.get('kind')!='passive_rack'
+                or not isinstance(value.get('module_id'),str) or re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*',value['module_id']) is None
+                or not isinstance(value.get('labware'),list) or len(value['labware'])!=1
+                or not isinstance(value['labware'][0],str)
+                or value['labware'][0] not in configuration.get('well_positions',{})
+                or value['labware'][0] not in configuration['execution']['capacities_uL']
+                or type(height) not in (int,float) or not isfinite(height)
+                or type(value.get('aspirate_height_mm', height)) not in (int,float)
+                or value.get('aspirate_height_mm', height) != height):
+            raise MethodPreparationError('HAM_MAGNETIC_LOCAL_PROFILE_REQUIRED','Explicit local passive-rack profile and matching aspiration height required')
+        if value['execution']=='venus_simulation':
+            self.validate_native(configuration, value)
+        return deepcopy(value)
+
+    def validate_native(self, configuration, settings):
+        """Require the accepted native geometry and final-only execution explicitly."""
+        placement=settings['placement']
+        layout=configuration['layout']
+        if isinstance(placement, dict) and 'installation_id' in placement:
+            from .hardware_resolution_interactor import HamiltonHardwareResolutionInteractor
+            if set(placement) != {'carrier', 'site', 'installation_id'}:
+                raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_INVALID', 'Use a configured installation reference')
+            HamiltonHardwareResolutionInteractor().resolve(configuration)
+            return
+        if (configuration.get('execution_strategy')!='batch'
+                or configuration.get('motion') is not None
+                or not isinstance(placement,dict)
+                or not {'carrier','site'}<=set(placement)
+                or set(placement)-{'carrier','site','definition_reference'}
+                or not isinstance(placement['carrier'],str)
+                or placement['site'] not in ('1','2','3','4')
+                or layout.get('schema') not in ('hamilton_layout_proposal_v1', 'hamilton_layout_instances_v1')):
+            raise MethodPreparationError('HAM_MAGNETIC_NATIVE_PROFILE_REQUIRED',
+                'VENUS passive magnet requires batch execution and an explicit carrier/site')
+        if layout['schema'] == 'hamilton_layout_instances_v1':
+            rows = {row['id']: row for row in layout['layout']['objects']}
+            carrier = rows.get(placement['carrier'], {})
+            plate = rows.get(settings['labware'][0], {})
+            occupied = any(p['parent'] == placement['carrier'] and p['site'] == placement['site'] for p in rows.values())
+            occupied |= any(p['site'] == placement['site'] for c in layout['layout'].get('diagram', {}).get('scene', {}).get('carriers', [])
+                            if c['id'] == placement['carrier'] for p in c['placements'])
+        else:
+            carrier=layout['carriers'].get(placement['carrier'],{})
+            plate=layout['labware'].get(settings['labware'][0],{})
+            occupied = any(p['carrier']==placement['carrier'] and p['site']==placement['site']
+                           for p in layout['labware'].values())
+        if (carrier.get('model')!='CAR_HHS_3DWP' or plate.get('model')!='ABg_96_VB_DWP_2200ul'
+                or occupied):
+            raise MethodPreparationError('HAM_MAGNETIC_LAYOUT_UNSUPPORTED',
+                'Use an empty CAR_HHS_3DWP site and an ABgene 2.2 mL plate')
+        reference=placement.get('definition_reference')
+        if reference is not None and (not isinstance(reference,str)
+                or any(c in reference for c in ('"','\r','\n','\x00'))
+                or not PureWindowsPath(reference).is_absolute()
+                or PureWindowsPath(reference).name!='Alpaqua_MagEx.tml'):
+            raise MethodPreparationError('HAM_MAGNETIC_DEFINITION_REFERENCE_INVALID',
+                'Use an absolute Windows path to the pinned Alpaqua_MagEx.tml')
+
+    def capabilities(self, configuration):
+        s=self.validate(configuration)
+        if s is None:return {}
+        return {'magnetic_separation':{s['module_id']:{'labware':s['labware'],
+            'condition_release':'driver_managed_removal','batch_condition_release':True,
+            'simulation_fidelity':('local_model_only' if s['execution']=='local_model_only' else 'vendor_control_flow_only'),
+            'physical_execution_supported':s['execution']!='local_model_only'}}}
+
+
+class HamiltonMagneticInteractor:
+    def __init__(self, configuration, revision, backend):
+        self.settings=HamiltonMagneticConfigurationInteractor().validate(configuration)
+        self.revision,self.backend=revision,backend
+
+    def require_backend(self):
+        if self.settings is not None:
+            capability=('supports_local_magnetic' if self.settings['execution']=='local_model_only'
+                        else 'supports_native_magnetic')
+            if getattr(self.backend,capability,False) is not True:
+                raise MethodPreparationError('HAM_MAGNETIC_LOCAL_BACKEND_REQUIRED' if capability=='supports_local_magnetic'
+                    else 'HAM_MAGNETIC_NATIVE_BACKEND_REQUIRED',
+                    'Use the explicitly selected magnetic execution backend; no automatic fallback')
+
+    def prepare_batch(self, device, step_id, operations):
+        """Compile with the backend already selected by OS; never fall back."""
+        self.require_backend()
+        if self.settings['execution']=='local_model_only':
+            if device.configuration.get('simulation_clock') is not None:
+                raise MethodPreparationError('HAM_SIMULATION_CLOCK_INVALID', 'Accelerated native clock requires a VENUS simulation backend')
+            return HamiltonLocalMagneticBatchInteractor(device).prepare(step_id,operations)
+        if device.configuration.get('simulation_clock') is not None:
+            return device.execution_batches.prepare(step_id, operations)
+        if not any(getattr(op.intent,'capability',None)=='magnetic_separation'
+                   or getattr(op.intent,'producer_step_id',None) is not None for op in operations):
+            return device.execution_batches.prepare(step_id,operations)
+        if any(getattr(op.intent, 'capability', None) in ('thermal_hold', 'orbital_shake', 'centrifuge') for op in operations):
+            return device.execution_batches.prepare(step_id, operations)
+        from .passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+        placement=self.settings['placement']
+        plan=HamiltonPassiveMagnetMethodInteractor(device).prepare(step_id,operations,
+            placement['carrier'],placement['site'],placement.get('definition_reference'))
+        device.backend.validate(plan)
+        return plan
+
+    def convert(self, intent):
+        release=getattr(intent,'producer_step_id',None)
+        return HamiltonMagneticIntent(intent.step_id,tuple(ResolvedContainerRef(t.container_id) for t in intent.targets),
+            getattr(intent,'duration_seconds',0),release)
+
+    def commands(self, intent, bindings):
+        if self.settings is None:raise MethodPreparationError('HAM_MAGNETIC_NOT_CONFIGURED','Configure a local magnetic profile')
+        s=self.settings;plate=s['labware'][0]
+        common={'labware':plate,'module_id':s['module_id']}
+        if intent.producer_step_id is not None:
+            if not isinstance(intent.producer_step_id,str) or not intent.producer_step_id:
+                raise MethodPreparationError('HAM_MAGNETIC_PRODUCER_REQUIRED','Release requires a producer')
+            return [{'kind':'magnetic_remove',**common,'producer':intent.producer_step_id}]
+        targets={t.container_id for t in intent.targets};indexed={b.reference.container_id:b for b in bindings}
+        if (not targets or not targets<=set(indexed) or any(indexed[t].labware!=plate for t in targets)
+                or any(b.labware==plate and b.reference.container_id not in targets for b in bindings)
+                or type(intent.duration_seconds) not in (int,float) or not isfinite(intent.duration_seconds)
+                or not 0<intent.duration_seconds<=3600):
+            raise MethodPreparationError('HAM_MAGNETIC_TARGET_UNSUPPORTED','One explicitly bound plate and a bounded wait are required')
+        return [{'kind':'magnetic_dock',**common,'producer':intent.step_id},
+                {'kind':'magnetic_wait',**common,'producer':intent.step_id,'seconds':intent.duration_seconds}]
+
+    def artifact(self, commands, completion_unit='operation'):
+        content=(json.dumps({'schema':'culsma_hamilton_local_magnetic_v1','local_model_only':True,
+                            'completion_unit':completion_unit,'commands':commands},sort_keys=True,allow_nan=False)+'\n').encode()
+        return MethodArtifact('magnetic_local_generated.json','application/json',content,sha256(content).hexdigest())
+
+    def prepare(self, intent, bindings):
+        self.require_backend()
+        if self.settings is not None and self.settings['execution']!='local_model_only':
+            raise MethodPreparationError('HAM_MAGNETIC_BATCH_REQUIRED', 'Native magnet actions require one complete batch')
+        value=self.convert(intent)
+        artifact=self.artifact(self.commands(value,bindings))
+        release=value.producer_step_id is not None
+        report={'entrypoint':artifact.name,'operation_kind':'magnetic_release' if release else 'magnetic_separation',
+            'local_model_only':True,'simulation_fidelity':'local_model_only','module_id':self.settings['module_id'],
+            'labware':self.settings['labware'][0],'request':asdict(value),'vendor_validation':'not_performed'}
+        plan=PreparedHamiltonMagnetic(value,(artifact,),report,self.revision)
+        self.backend.validate(plan)
+        return plan
+
+    def describe(self, plan):
+        if not isinstance(plan,PreparedHamiltonMagnetic) or plan.configuration_revision!=self.revision:
+            raise MethodPreparationError('HAM_MAGNETIC_PLAN_STALE','Magnetic configuration changed')
+        release=plan.intent.producer_step_id is not None
+        value={**deepcopy(plan.report),'step_id':plan.intent.step_id,'resource_requirements':{},
+            'artifact_hashes':{a.name:a.sha256 for a in plan.artifacts},'execution_status':'prepared'}
+        if not release:value['retained_condition']={'kind':'magnetic_field','release_kind':'driver_managed_removal',
+            'targets':[t.container_id for t in plan.intent.targets]}
+        return value
+
+    def prepare_transfer(self, device, intent, bindings, expected_material=()):
+        if self.settings['execution']!='local_model_only':
+            raise MethodPreparationError('HAM_MAGNETIC_BATCH_REQUIRED', 'Native supernatant transfer requires one complete batch')
+        from ..device_models import PreparedHamiltonTransfer
+        producer=self.transfer(intent)
+        converted=device.convert_intent(intent)
+        native=device.prepare_method(converted,(converted,),bindings,validate=False,
+                                     expected_material=expected_material, mounted=True)
+        command={'kind':'transfer','prefix':'transfer_0/','entrypoint':native.report['entrypoint'],'producer':producer}
+        artifact=self.artifact([command])
+        artifacts=(artifact,*(replace(a,name='transfer_0/'+a.name) for a in native.artifacts))
+        report={**native.report,'entrypoint':artifact.name,'local_model_only':True,'simulation_fidelity':'local_model_only'}
+        result=PreparedHamiltonTransfer(converted,artifacts,report,native.configuration_revision,native.mode,
+            native.tip_resource,native.tip_count,native.start_tip_index)
+        self.backend.validate(result)
+        return result
+
+    @staticmethod
+    def is_flowthrough(intent):
+        return (getattr(intent, 'producer_step_id', None) is not None
+                and getattr(intent, 'selection_kind', None) is None)
+
+    def transfer(self, intent):
+        if getattr(intent, 'selection_kind', None) in ('pipette_mix', 'centrifuge_supernatant'):
+            return None
+        producer=getattr(intent,'producer_step_id',None)
+        if (producer is not None and getattr(intent,'selection_kind',None) is not None
+                or intent.requirements or intent.constraint_options or intent.environment_requirements):
+            raise MethodPreparationError('HAM_MAGNETIC_TRANSFER_REQUIREMENT_UNSUPPORTED','This profile only supports explicit unconstrained local flowthrough')
+        return producer
+
+
+class HamiltonLocalMagneticBatchInteractor:
+    def __init__(self, device):self.device=device
+
+    def prepare(self, step_id, operations):
+        from ..execution_batch_models import PreparedHamiltonExecutionBatch, HamiltonExecutionBatchIntent
+        d=self.device;projected=copy(d);commands=[];artifacts=[];tip_count=0
+        for index,op in enumerate(operations):
+            intent=op.intent
+            if getattr(op, 'method', None) is not None:
+                raise MethodPreparationError('HAM_STEP_PROFILE_UNSUPPORTED', 'Step method bindings have been retired')
+            if hasattr(intent,'aliquots'):
+                producer=d.magnetic.transfer(intent)
+                converted=d.convert_intent(intent)
+                prepared=projected.prepare_method(converted,(converted,),op.bindings,validate=False,
+                    expected_material=getattr(op, "expected_material", ()), mounted=producer is not None)
+                prefix=f'transfer_{index}/'
+                artifacts.extend(replace(a,name=prefix+a.name) for a in prepared.artifacts)
+                commands.append({'kind':'transfer','prefix':prefix,'entrypoint':prepared.report['entrypoint'],
+                                 'producer':producer})
+                projected.next_tip_index+=prepared.tip_count;tip_count+=prepared.tip_count
+            elif getattr(intent,'capability',None)=='magnetic_separation' or hasattr(intent,'producer_step_id'):
+                commands.extend(d.magnetic.commands(d.magnetic.convert(intent),op.bindings))
+            else:raise MethodPreparationError('HAM_MAGNETIC_BATCH_OPERATION_UNSUPPORTED','Only local magnetic processing and transfers are supported')
+        artifact=d.magnetic.artifact(commands,'batch');artifacts.insert(0,artifact)
+        ids=tuple(op.intent.step_id for op in operations)
+        report={'entrypoint':artifact.name,'operation_kind':'execution_batch','member_step_ids':list(ids),
+                'planned_tip_consumption':tip_count,'tip_load_id':d.tip_load_id,'local_model_only':True,
+                'simulation_fidelity':'local_model_only','vendor_validation':'not_performed',
+                'requests':[{'step_id':op.intent.step_id,'kind':op.description.get('operation_kind','transfer'),
+                             'intent':asdict(op.intent)} for op in operations]}
+        plan=PreparedHamiltonExecutionBatch(HamiltonExecutionBatchIntent(step_id,ids),tuple(artifacts),report,
+            d.revision,'simulation',d.tip_resource,tip_count,d.next_tip_index,None,None)
+        d.backend.validate(plan)
+        return plan

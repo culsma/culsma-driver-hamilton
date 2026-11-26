@@ -1,0 +1,136 @@
+"""Resolve independent device, tip and vessel profiles against installed VENUS geometry."""
+from copy import deepcopy
+from hashlib import sha256
+
+from .geometry import Geometry
+from .native_geometry import native_container, native_tip
+from .selection import assess_methods
+from ..interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
+from ..hardware_profile_models import HamiltonHardwareProfileRef
+from ..models import MethodPreparationError
+from ..repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
+
+
+class AspirationProfiles:
+    def __init__(self, configuration, profile):
+        self.execution = configuration['execution']
+        magnetic = (configuration.get('processing') or {}).get('magnet') or {}
+        self.magnetic_fixed_height = magnetic.get('aspirate_height_mm')
+        self.magnetic_sites = magnetic.get('labware', ())
+        self.magnet_id = magnetic.get('placement', {}).get('installation_id') or magnetic.get('module_id', 'magnet')
+        layout = configuration['layout']
+        self.placements = HamiltonDeviceLayoutInteractor.project(layout)
+        self.well_positions = configuration.get('well_positions', {})
+        self.native_files = {}
+        if layout['schema'] == 'hamilton_layout_instances_v1':
+            records = layout['sections'][0]['fields']['Labware']
+            self.native_files = {row['Id']: row['File'] for index, row in records.items() if index != 'Cnt'}
+        self.exporter = profile.exporter
+        profiles = FileHamiltonHardwareProfileRepository()
+        self.repository = profiles
+        installs = (configuration.get('hardware_profiles') or {}).get('installations', {})
+        self.support_model = None
+        if self.magnet_id in installs:
+            ref = HamiltonHardwareProfileRef(**installs[self.magnet_id]['profile'])
+            self.support_model = profiles.read(ref)['model']
+        self.channels = {}
+        self.definitions = {}
+        for ref, record in profiles.family_records('aspiration'):
+            if record.get('kind') == 'channel':
+                if record['channel'] in self.channels:
+                    raise MethodPreparationError('HAM_DUPLICATE_ASPIRATION_PROFILE', ref.id)
+                self.channels[record['channel']] = record
+            else:
+                if record['model'] in self.definitions:
+                    raise MethodPreparationError('HAM_DUPLICATE_ASPIRATION_PROFILE', ref.id)
+                self.definitions[record['model']] = record
+        self.tips = {}
+        self.capacitive_classes = set()
+        for ref, record in profiles.family_records('tips'):
+            key = (record['model'], record['channel_id'])
+            if record.get('liquid_level') == 'capacitive':
+                self.capacitive_classes.add((*key, record['liquid_class']))
+            if 'tip_container_sha256' in record:
+                description = (record['definition_sha256'], record['tip_container_sha256'])
+                if key in self.tips and self.tips[key] != description:
+                    raise MethodPreparationError('HAM_DUPLICATE_ASPIRATION_PROFILE', ref.id)
+                self.tips[key] = description
+
+    def support_for(self, labware, on_magnet):
+        return self.magnet_id if on_magnet and labware in self.magnetic_sites else 'home'
+
+    def native_fields(self, instance, rack_digest, container_digest, definition=None):
+        definition = definition or self.native_files.get(instance) or HamiltonDeviceLayoutInteractor.models[
+            self.placements[instance]['model']].definition
+        rack = self.exporter.repository.read(definition)
+        if sha256(rack).hexdigest() != rack_digest:
+            raise ValueError('Installed rack does not match geometry revision')
+        fields = self.exporter.archive.definition(rack, 'RECTRACK,default')
+        raw = self.exporter.repository.read(fields['Cntr.1.file'])
+        if sha256(raw).hexdigest() != container_digest:
+            raise ValueError('Installed container does not match geometry revision')
+        return self.exporter.archive.definition(raw, 'CONTAINER,default')
+
+    def resolve(self, labware, tip_rack, channel, liquid_class, support):
+        model = self.placements.get(labware, {}).get('model')
+        tip_model = self.placements.get(tip_rack, {}).get('model')
+        container = self.definitions.get(model)
+        channel_profile = self.channels.get(channel)
+        tip = self.tips.get((tip_model, channel))
+        monitoring = self.execution['pipetting'].get('monitoring') or {}
+        if not (container and channel_profile and tip) or monitoring.get('liquid_level') == 'fixed_height':
+            return None
+        if support not in ('home', self.support_for(labware, True)):
+            raise MethodPreparationError('HAM_ASPIRATION_PROFILE_INVALID', f'Unknown support for {labware}: {support}')
+        if support != 'home' and self.magnetic_fixed_height is not None:
+            return None
+        try:
+            if self.exporter is None:
+                raise ValueError('Installed labware definitions unavailable')
+            active_container = container
+            definition = None
+            if support != 'home' and self.support_model is not None:
+                clearance = self.repository.select('clearance', plate_model=model,
+                    support_model=self.support_model, tip_model=tip_model)
+                active_container = self.repository.read(clearance)
+                definition = active_container['rack_path']
+            fields = self.native_fields(labware, active_container['rack_sha256'],
+                                        active_container['container_sha256'], definition)
+            vessel = native_container(fields, HamiltonDeviceLayoutInteractor.positions(model))
+            nozzle = native_tip(self.native_fields(tip_rack, *tip))
+            geometry = Geometry.from_records(vessel, nozzle)
+            limits = dict(channel_profile['limits'], fixed={**channel_profile.get('fixed', {}), **container.get('fixed', {})},
+                          max_height_mm=str(geometry.wall[-1][0]))
+            if (tip_model, channel, liquid_class) in self.capacitive_classes:
+                limits['capacitive'] = {**channel_profile.get('capacitive', {}), 'follow_depth_mm': monitoring.get(
+                    'submerge_depth_mm', channel_profile['default_follow_depth_mm']), **container.get('capacitive', {})}
+            evidence = '/'.join([self.repository.index_sha256, active_container['container_sha256'], tip[1], support])
+            return dict(container=vessel, tip=nozzle, limits=limits, evidence=evidence)
+        except (KeyError, TypeError, ArithmeticError, ValueError) as exc:
+            raise MethodPreparationError('HAM_ASPIRATION_PROFILE_INVALID', f'{labware}: {exc}') from exc
+
+    def select(self, labware, position, tip_rack, channel, liquid_class, support, before, amount):
+        record = self.resolve(labware, tip_rack, channel, liquid_class, support)
+        if record is None:
+            return None
+        if before is None or position not in record['container']['positions']:
+            raise MethodPreparationError('HAM_ASPIRATION_INPUT_UNKNOWN', f'{labware}/{position}: missing volume or position')
+        assessment = assess_methods(Geometry.from_records(record['container'], record['tip']),
+                               record['limits'], before, amount, record['evidence'])
+        if assessment.decision is None:
+            raise MethodPreparationError('HAM_ASPIRATION_OUTSIDE_RANGE',
+                                        f'{labware}/{position}: {before} uL before, {amount} uL requested; '
+                                        f'automatic: {assessment.automatic_reason}; fixed: {assessment.fixed_reason}')
+        return assessment.decision
+
+    def simulation_rules(self, liquid_positions, racks):
+        rules = []
+        for labware in liquid_positions:
+            for rack in racks:
+                for support in dict.fromkeys(('home', self.support_for(labware, True))):
+                    liquid_class = self.execution['liquid_class']
+                    record = self.resolve(labware, rack, self.execution['channel']['id'], liquid_class, support)
+                    if record:
+                        rules.append(dict(deepcopy(record), labware=labware, rack=rack, liquid_class=liquid_class,
+                                          mounted=support != 'home'))
+        return rules

@@ -1,0 +1,24 @@
+let beads=tube(label="spirit XP beads",capacity=2mL,load=[content(kind=ContentKind.PARTICULATE,type="beads",code="SPIRIT_XP_BEADS",attrs={bead_property:"magnetic"}):400uL]);
+let pbs=tube(label="PBS",capacity=2mL,load=[content(kind=ContentKind.FORMULATION,type=ContentType.BUFFER,code="PBS"):400uL]);
+let plate1=plate(label="Test A",format="96well",capacity=2mL);
+let sample0_group=plate1[A2];
+let sample0=sample0_group[0];
+let output0=plate1[A3];
+sample0 << [beads:200uL];
+sample0 << [pbs:200uL];
+repeat mix0 in schedule(start=1,end=5,step=1) { sample0 << [sample0:180uL]; }
+let sample1_group=plate1[D7];
+let sample1=sample1_group[0];
+let output1=plate1[D8];
+sample1 << [beads:200uL];
+sample1 << [pbs:200uL];
+repeat mix1 in schedule(start=1,end=5,step=1) { sample1 << [sample1:180uL]; }
+let samples=plate1[A2,D7];
+let all_wells=plate1[A1:H12];
+with env(field=magnetic_rack) {
+  hold(sample=all_wells);
+  sep(sample=samples,program=magnetic_program(duration=5min));
+  output0 << [sample0.contents[1]:150uL];
+  output1 << [sample1.contents[1]:150uL];
+}
+return plate1;

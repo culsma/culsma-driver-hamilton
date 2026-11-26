@@ -1,0 +1,5 @@
+// Empty ABgene 2.2 mL plate at E4; automated Cytomat store/retrieve.
+// 30 s is residence time after storage acknowledgement, not temperature equilibration.
+let plate1=plate(label="Test A - empty",format="96well",capacity=2000uL);
+let sample=plate1[A1];
+with env(thermal=37C,duration=30s) { hold(sample=sample[0]); }

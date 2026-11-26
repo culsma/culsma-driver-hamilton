@@ -1,0 +1,72 @@
+// MIT License
+// 
+// Copyright (c) 2026 Hamilton Company
+// 
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+// LIVE: full CO-RE96 tip pickup and return to the SAME B4 rack. Revision 1.
+// Current site notation: A/B/C = columns left-to-right; 1..5 = back-to-front.
+// B4 = CAR_5TIP_0002, site 4, HTF_B4_TEST, 96 filtered 1000ul tips (235905).
+// Requires this HSL, its same-name STP and test14_B4_tip_deck.lay in one folder.
+// Start with NO tips on the 96 head; B4 must be fully loaded, uncovered and seated.
+// Verify the actual carrier/rack and adjacent clearance before descending.
+// Real Z motion is REQUIRED for pickup/return; initialization and cleanup can move other parts.
+// No aspirate/dispense, waste-eject step, plate gripping or direct firmware commands.
+// Local structural checks only; VENUS syntax check and first hardware run still required.
+global device ML_STAR ("test14_B4_tip_deck.lay", "ML_STAR", hslTrue);
+variable stepResults[];
+variable resultIndex(0);
+string resolvedLabware;
+timer observationTimer;
+namespace _Method { method main( ) void {
+    Trace("[B4_TIP_RETURN] BEGIN revision=1 PICK_UP_AND_RETURN_NO_LIQUID");
+    ML_STAR.seqB4Tips.SetCurrentPosition(1);
+    ML_STAR.seqB4Tips.SetMax(ML_STAR.seqB4Tips.GetTotal());
+    resolvedLabware=ML_STAR.seqB4Tips.GetLabwareId();
+    if ((ML_STAR.seqB4Tips.GetTotal() != 96) || (resolvedLabware.Compare("HTF_B4_TEST") != 0))
+    {
+        Trace("[B4_TIP_RETURN] BLOCKED: expected 96 positions in HTF_B4_TEST");
+        abort;
+    }
+    Trace("[B4_TIP_RETURN] MAP column=B row=4 carrier=CAR_5TIP_0002 site=4 labware=", resolvedLabware);
+    Trace("[B4_TIP_RETURN] INITIALIZE_REQUEST: possible multi-axis motion");
+    stepResults=ML_STAR._1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2("e58642ff_bbee_4bb1_9972e7f41e3ce324");
+    for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++)
+    { Trace("[B4_TIP_RETURN] INIT_RESULT index=", resultIndex, " value=", stepResults.GetAt(resultIndex)); }
+
+    ML_STAR.seqB4Tips.SetCurrentPosition(1);
+    Trace("[B4_TIP_RETURN] PICKUP_REQUEST: full 96 tips at B4; Z will move");
+    stepResults=ML_STAR._BD0D210B_0816_4C86_A903_D6B2DF73F78B("14960001_1000_4000_8000000000000001");
+    for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++)
+    { Trace("[B4_TIP_RETURN] PICKUP_RESULT index=", resultIndex, " value=", stepResults.GetAt(resultIndex)); }
+    Trace("[B4_TIP_RETURN] PICKUP_CALL_RETURNED; hold 3 seconds, then automatic return; keep covers closed");
+    if (observationTimer.SetTimer(3) == 0)
+    { Trace("[B4_TIP_RETURN] TIMER_ERROR before return; aborting"); abort; }
+    if (observationTimer.WaitTimer(hslFalse) == 0)
+    { Trace("[B4_TIP_RETURN] TIMER_ERROR before return; aborting"); abort; }
+
+    ML_STAR.seqB4Tips.SetCurrentPosition(1);
+    ML_STAR.seqB4Tips.SetMax(ML_STAR.seqB4Tips.GetTotal());
+    Trace("[B4_TIP_RETURN] RETURN_REQUEST: same B4 rack, same 96 positions; NOT waste");
+    stepResults=ML_STAR._2880E77A_3D6D_40FE_AF57_1BD1FE13960C("14960001_1000_4000_8000000000000002");
+    for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++)
+    { Trace("[B4_TIP_RETURN] RETURN_RESULT index=", resultIndex, " value=", stepResults.GetAt(resultIndex)); }
+    Trace("[B4_TIP_RETURN] RETURN_CALL_RETURNED");
+    Trace("[B4_TIP_RETURN] END: inspect device results; automatic cleanup follows; visually confirm tips back in B4 after completion");
+} }
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=c97aaf5d$$length=085$$

@@ -1,0 +1,128 @@
+{
+  "epi_2ml_bottom_reach": {
+    "path": "aspiration/tube-bottom-v1.json",
+    "revision": 1,
+    "sha256": "83ef01831d84077989dc8a7388e3a3f000a5c8848a18e2493db0401134789582"
+  },
+  "abgene_2200_ipg_short": {
+    "path": "handling/abgene_2200_ipg_short_v2.json",
+    "revision": 2,
+    "sha256": "b3eea86da06e0810e00fb9a46ac4e621b9907211eff930772111cdd34577366b",
+    "previous": [
+      {
+        "path": "handling/abgene_2200_ipg_short_v1.json",
+        "revision": 1,
+        "sha256": "3ee1dde8f0437320cd6d747771552c7d581b364f8e2d2285b58f606b15b4aab2"
+      }
+    ]
+  },
+  "htf_l_1000ul_channel": {
+    "path": "tips/htf_l_1000ul_channel_v3.json",
+    "revision": 3,
+    "sha256": "155b5e40585a4e7ae37882b6fa48629899e62bb39a9f26403a07556e8cdee2f7",
+    "previous": [
+      {
+        "path": "tips/htf_l_1000ul_channel_v2.json",
+        "revision": 2,
+        "sha256": "d13381dc54e243c766d917ab5b5c327f2093d1f8094ba1b840491a0fb8c03c78"
+      },
+      {
+        "path": "tips/htf_l_1000ul_channel_v1.json",
+        "revision": 1,
+        "sha256": "3979396efeb84f397cf97c01c35ca4f07c591ed9ce554b8b8e3a7d4cf26d3df8"
+      }
+    ]
+  },
+  "ariumlab_x96plt": {
+    "path": "supports/ariumlab_x96plt_v2.json",
+    "revision": 2,
+    "sha256": "c23d5d74f20b33b694e013a98f94648eba415742fbefbb686af8aa479b7abe4c",
+    "previous": [
+      {
+        "path": "supports/ariumlab_x96plt_v1.json",
+        "revision": 1,
+        "sha256": "20cbca8275572e989d646b83ec3a1cb597d8f56751b0ebd7602739fc6d496b00"
+      }
+    ]
+  },
+  "abgene_2200_ipg_long": {
+    "path": "handling/abgene_2200_ipg_long_v2.json",
+    "revision": 2,
+    "sha256": "e63b949f09aad97e993751a439d26484db685ebc523533f0ba78cad655aa47ca",
+    "previous": [
+      {
+        "path": "handling/abgene_2200_ipg_long_v1.json",
+        "revision": 1,
+        "sha256": "cf7daa06d440e35aa60b86713cd49d2f9d8de908a21e404f5fe3986aec3f8d93"
+      }
+    ]
+  },
+  "st_l_300ul_channel": {
+    "path": "tips/st_l_300ul_channel_v3.json",
+    "revision": 3,
+    "sha256": "0cda224ad0455eb54fcbd24cb1973b4f27799ae15b06b6b0182cb8d349b7f894",
+    "previous": [
+      {
+        "path": "tips/st_l_300ul_channel_v2.json",
+        "revision": 2,
+        "sha256": "0a6f3e138cd481acc01d0f21ed0d9f77bde4ebb4f2f415b133f85fc4b6e3ed7c"
+      },
+      {
+        "path": "tips/st_l_300ul_channel_v1.json",
+        "revision": 1,
+        "sha256": "d5d7f0086e04ecaa46cbde9bae027ca35e6516798f2f244407249f0fe6850c0b"
+      }
+    ]
+  },
+  "abgene_home": {
+    "path": "clearance/abgene_home_v2.json",
+    "revision": 2,
+    "sha256": "17f2e7e832bd3463c6867917aa9082f551ed80f2909fbb48b820fc75c3d0eda3",
+    "previous": [
+      {
+        "path": "clearance/abgene_home_v1.json",
+        "revision": 1,
+        "sha256": "b5e6e3f0545bcb42fabb781dd7b9d2329660609d188cef5a5e9fef844b4bdb9f"
+      }
+    ]
+  },
+  "abgene_x96_htf": {
+    "path": "clearance/abgene_x96_htf_v2.json",
+    "revision": 2,
+    "sha256": "b7ec6e04d9481df5dc3e1e8dc2ef0441bf8b3ff556ffa13286ac1c0f8317f92c",
+    "previous": [
+      {
+        "path": "clearance/abgene_x96_htf_v1.json",
+        "revision": 1,
+        "sha256": "9bed7fbe9857c70742c0783e31589df1e5b46cc386b85c00c47b1ce2ebc720ff"
+      }
+    ]
+  },
+  "abgene_x96_st": {
+    "path": "clearance/abgene_x96_st_v2.json",
+    "revision": 2,
+    "sha256": "419858365f5c90e47ef5d2be9289fe2c7535c81a09dc68efbc52ecfc0eed1a73",
+    "previous": [
+      {
+        "path": "clearance/abgene_x96_st_v1.json",
+        "revision": 1,
+        "sha256": "c49fcd901b111ad60710ed55f4ec55c7a5c558f5db37a380feb1f364c2ecef99"
+      }
+    ]
+  },
+  "st_l_300ul_channel_lld": {
+    "path": "tips/st_l_300ul_channel_lld_v1.json",
+    "revision": 1,
+    "sha256": "98a133f36ef263e13b6494da00832f48a62c4af14e8d1829c3d6e123bd60c2d9"
+  },
+  "abgene_2200_bottom": {
+    "path": "aspiration/abgene_2200_bottom-v1.json",
+    "revision": 1,
+    "sha256": "ff2fefec76d1a9912b57be1f2ff0530371d41e441dc6d814cde7a5d596460a17"
+  },
+  "independent_channel_aspiration": {
+    "path": "aspiration/independent_channel_aspiration-v1.json",
+    "revision": 1,
+    "sha256": "fe71a41ea7559219ed144c00209325b053b48a901339e24b2314c70cae2f9e57"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "ariumlab_x96plt",
+  "revision": 1,
+  "model": "Ariumlab_X_96PLT",
+  "carrier_model": "CAR_HHS_3DWP",
+  "handling": "abgene_2200_ipg_short",
+  "tip": "htf_l_1000ul_channel"
+}

@@ -1,0 +1,8 @@
+// Culsma adapter for the Hamilton VENUS SDK STAR 1 mL native record.
+function Prep_Initialize_002(device ML_STAR, variable initializeAlways) variable[]
+{
+variable result[];
+result = ML_STAR._1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2("f29578c9_e9d7_48bf_b5a977c86d4cc943");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=4605ddb6$$length=085$$

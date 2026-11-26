@@ -1,0 +1,13 @@
+{
+  "id": "abgene_2200_ipg_long",
+  "revision": 2,
+  "plate_model": "ABg_96_VB_DWP_2200ul",
+  "gripper": "iswap",
+  "side": "long",
+  "native_angle_deg": 0,
+  "width_mm": 122.0,
+  "open_width_mm": 129.0,
+  "grip_height_mm": 6.0,
+  "native_records_sha256": "43cc7dcf103cbad043373c8b2f33539ebdb5b08400fe600c36c429947c6e3b24",
+  "plate_definition_sha256": "70e6d3f355ad1ce8550e80dd41bac659a486f0c46fdbeeb26bedadba73b5a188"
+}

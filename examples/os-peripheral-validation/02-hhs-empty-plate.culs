@@ -1,0 +1,5 @@
+// Empty ABgene 2.2 mL plate E4 -> HHS E1 -> E4.
+// First test covers automatic loading, 500 rpm shaking, stop and return; no heating.
+let plate1=plate(label="Test A - empty",format="96well",capacity=2000uL);
+let sample=plate1[A1];
+agit(sample=sample,mode=AgitationMode.SHAKE,motion=ShakeMotion.ORBITAL,duration=15s,rate=500rpm);

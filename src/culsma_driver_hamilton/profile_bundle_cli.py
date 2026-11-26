@@ -1,0 +1,48 @@
+"""Inspect/install Hamilton JSON profiles or compare DA/DD trace requests with a model."""
+import argparse
+from dataclasses import asdict
+import json
+from pathlib import Path
+
+from .hardware_profile_models import MountedTraverseProfile
+from .pipette_traverse import request_traverse
+from .repositories.handoff_profiles import bundle_store, install_bundle, parse_bundle, read_bytes
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='action', required=True)
+    for action in ('inspect', 'install'):
+        commands.add_parser(action).add_argument('bundle', type=Path)
+    verify = commands.add_parser('verify-traverse', help='Check an identified aspirate/dispense pair in a run trace')
+    verify.add_argument('bundle', type=Path)
+    verify.add_argument('model')
+    verify.add_argument('trace', type=Path)
+    verify.add_argument('--aspirate-id', required=True, type=int)
+    verify.add_argument('--dispense-id', required=True, type=int)
+    args = parser.parse_args(argv)
+    try:
+        if args.action == 'install':
+            result = install_bundle(args.bundle, bundle_store())
+        elif args.action == 'inspect':
+            result = list(parse_bundle(read_bytes(args.bundle)))
+        else:
+            model = parse_bundle(read_bytes(args.bundle)).get(args.model)
+            if not isinstance(model, MountedTraverseProfile):
+                raise ValueError('Select a traverse profile model')
+            observed = {}
+            for cmd, request_id in [('DA', args.aspirate_id), ('DD', args.dispense_id)]:
+                with args.trace.open(encoding='ascii', errors='replace') as lines:
+                    observed[cmd] = request_traverse(lines, cmd, request_id)
+            result = {'expected_mm': asdict(model.heights), 'wire_requests_mm': {
+                cmd: asdict(heights) for cmd, heights in observed.items()},
+                'matches_requests': all(heights == model.heights for heights in observed.values())}
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'{error}\n')
+    print(json.dumps(result, indent=2))
+    if args.action == 'verify-traverse' and not result['matches_requests']:
+        parser.exit(1)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,15 @@
+{
+  "id": "abgene_x96_htf",
+  "revision": 2,
+  "plate_model": "ABg_96_VB_DWP_2200ul",
+  "support_model": "Ariumlab_X_96PLT",
+  "tip_model": [
+    "HTF_L"
+  ],
+  "rack_path": "Cell Assays\\ABg_96_VB_DWP_2200ul.rck",
+  "rack_sha256": "70e6d3f355ad1ce8550e80dd41bac659a486f0c46fdbeeb26bedadba73b5a188",
+  "container_sha256": "c71bae3965ca5ed45c4cb48065c5548ead32157934820703eb9f36a8026abe2a",
+  "native_tip_depth_mm": [
+    95
+  ]
+}

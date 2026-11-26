@@ -1,0 +1,152 @@
+{
+  "HAM_LOCAL_TIP_UNAVAILABLE": {
+    "code": "TIP_UNAVAILABLE",
+    "reason": "culsma.tip.stock_exhausted",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "DRV_HAM_TIPS_INSUFFICIENT": {
+    "code": "TIP_UNAVAILABLE",
+    "reason": "culsma.tip.stock_exhausted",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_TIPS_EXHAUSTED": {
+    "code": "TIP_UNAVAILABLE",
+    "reason": "culsma.tip.stock_exhausted",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_TIPS_INSUFFICIENT": {
+    "code": "TIP_UNAVAILABLE",
+    "reason": "culsma.tip.stock_exhausted",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_DEVICE_TIPS_UNCONFIGURED": {
+    "code": "TIP_UNAVAILABLE",
+    "reason": "culsma.tip.stock_exhausted",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_INVENTORY_INSUFFICIENT": {
+    "code": "LIQUID_INSUFFICIENT",
+    "reason": "culsma.liquid.insufficient",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_HHS_NOT_CONNECTED": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.not_ready",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_HHS_PLATE_NOT_LOADED": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.not_ready",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_HHS_START_UNSAFE": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.not_ready",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_HIG_NOT_STOPPED": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.not_ready",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_HIG_SPIN_UNSAFE": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.not_ready",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_PLATE_SOURCE_INVALID": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.location.invalid",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_PLATE_DESTINATION_OCCUPIED": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.location.occupied",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_CYTOMAT_NOT_CONNECTED": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.not_ready",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_LOCAL_CYTOMAT_DEVICE_BUSY": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.busy",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_AGENT_SUBMISSION_UNCERTAIN": {
+    "code": "COMMUNICATION_LOST",
+    "reason": "culsma.connection.response_missing",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "HAM_AGENT_OBSERVATION_UNCERTAIN": {
+    "code": "COMMUNICATION_LOST",
+    "reason": "culsma.connection.response_missing",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "VENUS_EXCHANGE_UNCONFIRMED": {
+    "code": "COMMUNICATION_LOST",
+    "reason": "culsma.connection.response_missing",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "VENUS_COMPLETION_UNCONFIRMED": {
+    "code": "COMMUNICATION_LOST",
+    "reason": "culsma.connection.response_missing",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "VENUS_INITIALIZATION_UNCONFIRMED": {
+    "code": "COMMUNICATION_LOST",
+    "reason": "culsma.connection.response_missing",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "VENUS_LOAD_UNCONFIRMED": {
+    "code": "COMMUNICATION_LOST",
+    "reason": "culsma.connection.response_missing",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "VENUS_NOT_IDLE": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.busy",
+    "provenance": "Hamilton plugin diagnostic identity"
+  },
+  "STAR firmware:R0:21/80": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.motion.object_not_found",
+    "provenance": "test31 recorded STAR iSWAP firmware diagnostic"
+  },
+  "STAR firmware:R0:27/00": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.motion.unreachable",
+    "provenance": "test31_r2 recorded STAR iSWAP firmware diagnostic"
+  },
+  "HAM_AGENT_METHOD_NOT_REGISTERED": {
+    "code": "DEVICE_NOT_READY",
+    "reason": "culsma.device.method_not_registered",
+    "provenance": "Hamilton Agent exact-method commissioning check"
+  },
+  "HAM_LIQUID_INSUFFICIENT": {
+    "code": "LIQUID_INSUFFICIENT",
+    "reason": "culsma.liquid.insufficient",
+    "provenance": "Hamilton StepReturn main errors; installed ReportController source; no volume measurement"
+  },
+  "HAM_LIQUID_NOT_DETECTED": {
+    "code": "LIQUID_NOT_DETECTED",
+    "reason": "culsma.liquid.not_detected",
+    "provenance": "Hamilton StepReturn main errors; installed ReportController source; no volume measurement"
+  },
+  "HAM_PIPETTE_CLOGGED": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.liquid.clogged",
+    "provenance": "Hamilton StepReturn main errors; installed ReportController source; no volume measurement"
+  },
+  "HAM_ASPIRATION_IMPROPER": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.liquid.aspiration_improper",
+    "provenance": "Hamilton StepReturn main errors; installed ReportController source; no volume measurement"
+  },
+  "HAM_PIPETTING_UNVERIFIED": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.liquid.transfer_unverified",
+    "provenance": "Hamilton StepReturn main errors; installed ReportController source; no volume measurement"
+  }
+}

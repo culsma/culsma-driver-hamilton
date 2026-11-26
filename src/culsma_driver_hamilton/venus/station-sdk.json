@@ -1,0 +1,25 @@
+{
+  "source": "sdk_method_structure/Library/Controllers/VantageController.stp",
+  "source_sha256": "a2e4747ec2ff49e9a6ebcdb4fff0d46b6aec4477e19d699ca213f9ddc40e045f",
+  "commit": "842145551fbea9bb3dfebf7d71a2380fae155532",
+  "repository": "https://github.com/hamilton-software/venus-python-sdk",
+  "license": "MIT",
+  "methods": {
+    "initialization/initialize": {
+      "guid": "7ff62e86_32ee_4990_958981e3c7eca73d",
+      "command": "1C0C0CB0_7C87_11D3_AD83_0004ACB1DCB2",
+      "sha256": {
+        ".stp": "e91352ea62e7d1b701a567ce968a550a44bdc7941c229b97df6914af1b3d93ca",
+        ".hsl": "7dc94f2e026bc87c527f9c5d86e964e39cb4e0bb6f8cc1296fd51cb576fd5dc4"
+      }
+    },
+    "recovery/cover_unlock_once": {
+      "guid": "5a58a939_4afd_4660_b70de40c650433cc",
+      "command": "2931977C_E32F_4471_8B68_F31ED1A866F5",
+      "sha256": {
+        ".stp": "87476400fb1bb0662f63d4f5b339b13863aa329e12d8d05f6fb6b85f9ccfb4df",
+        ".hsl": "9d1fba24de67c5890bfbccc0d73c02c348f607ddcfece85412cd52281d638fd9"
+      }
+    }
+  }
+}
