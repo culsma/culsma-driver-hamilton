@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from .hardware_profile_models import MountedTraverseProfile
-from .pipette_traverse import request_traverse
+from .pipette_traverse import mounted_route_evidence, request_traverse
 from .repositories.handoff_profiles import bundle_store, install_bundle, parse_bundle, read_bytes
 
 
@@ -14,12 +14,18 @@ def main(argv=None):
     commands = parser.add_subparsers(dest='action', required=True)
     for action in ('inspect', 'install'):
         commands.add_parser(action).add_argument('bundle', type=Path)
-    verify = commands.add_parser('verify-traverse', help='Check an identified aspirate/dispense pair in a run trace')
-    verify.add_argument('bundle', type=Path)
-    verify.add_argument('model')
-    verify.add_argument('trace', type=Path)
-    verify.add_argument('--aspirate-id', required=True, type=int)
-    verify.add_argument('--dispense-id', required=True, type=int)
+    for name, help_text in (
+        ('verify-traverse', 'Check the original native DA/DD fields'),
+        ('verify-mounted-route', 'Check the raised DN approaches to aspiration, dispense and ejection'),
+    ):
+        verify = commands.add_parser(name, help=help_text)
+        verify.add_argument('bundle', type=Path)
+        verify.add_argument('model')
+        verify.add_argument('trace', type=Path)
+        verify.add_argument('--aspirate-id', required=True, type=int)
+        verify.add_argument('--dispense-id', required=True, type=int)
+        if name == 'verify-mounted-route':
+            verify.add_argument('--eject-id', required=True, type=int)
     args = parser.parse_args(argv)
     try:
         if args.action == 'install':
@@ -30,13 +36,17 @@ def main(argv=None):
             model = parse_bundle(read_bytes(args.bundle)).get(args.model)
             if not isinstance(model, MountedTraverseProfile):
                 raise ValueError('Select a traverse profile model')
-            observed = {}
-            for cmd, request_id in [('DA', args.aspirate_id), ('DD', args.dispense_id)]:
+            if args.action == 'verify-mounted-route':
                 with args.trace.open(encoding='ascii', errors='replace') as lines:
-                    observed[cmd] = request_traverse(lines, cmd, request_id)
-            result = {'expected_mm': asdict(model.heights), 'wire_requests_mm': {
-                cmd: asdict(heights) for cmd, heights in observed.items()},
-                'matches_requests': all(heights == model.heights for heights in observed.values())}
+                    result = mounted_route_evidence(lines, model.heights, args.aspirate_id, args.dispense_id, args.eject_id)
+            else:
+                observed = {}
+                for cmd, request_id in [('DA', args.aspirate_id), ('DD', args.dispense_id)]:
+                    with args.trace.open(encoding='ascii', errors='replace') as lines:
+                        observed[cmd] = request_traverse(lines, cmd, request_id)
+                result = {'expected_mm': asdict(model.heights), 'wire_requests_mm': {
+                    cmd: asdict(heights) for cmd, heights in observed.items()},
+                    'matches_requests': all(heights == model.heights for heights in observed.values())}
     except (OSError, ValueError) as error:
         parser.exit(1, f'{error}\n')
     print(json.dumps(result, indent=2))

@@ -95,6 +95,7 @@ class HamiltonTransferFragment:
     required_functions: tuple[str, ...]
     sequences: tuple[HamiltonSequenceBinding, ...]
     volume_arrays: tuple[HamiltonVolumeArray, ...]
+    pipette_traverse: PipetteTraverse | None = None
 
 
 @dataclass(frozen=True)

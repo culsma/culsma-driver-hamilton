@@ -9,6 +9,7 @@ from ..hardware_profile_models import HamiltonHardwareProfileRef, HamiltonResolv
 from ..repositories.handoff_profiles import bundle_store, load_geometry, load_traverse
 from ..layout_models import HamiltonLayoutCatalogue
 from ..models import MethodPreparationError
+from ..operations.pipetting.traverse import MountedTravel
 from ..labware_profiles.catalogue import LabwareProfiles
 from ..repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
 
@@ -154,6 +155,12 @@ class HamiltonHardwareResolutionInteractor:
             raise MethodPreparationError('HAM_HARDWARE_DEFINITION_CHANGED', container_path)
         return snapshot.archive.definition(raw, 'CONTAINER,default')
 
+    def mounted_travel(self, resolved, configuration):
+        base = configuration['hardware_profiles']['installations'][resolved.installation_id]['reference_origins_mm']
+        plate = next(m for m in HamiltonLayoutCatalogue.models if m.model_id == resolved.plate_model)
+        height = LabwareProfiles().record(plate.definition)['dimensions_mm'][2]
+        return MountedTravel.from_installation(resolved, base[resolved.endpoint][2], height)
+
     def clearance(self, resolved, on_support, tip_reference, snapshot):
         tip = self.profiles.read(tip_reference)
         model = next(m for m in HamiltonLayoutCatalogue.models if m.model_id == tip['model'])
@@ -167,8 +174,8 @@ class HamiltonHardwareResolutionInteractor:
         profile = self.profiles.read(ref)
         self.rack_geometry(snapshot, profile['rack_path'], profile['rack_sha256'], profile['container_sha256'])
         motion = {}
-        if on_support and resolved.traverse:
-            requested = resolved.traverse
+        requested = resolved.traverse if on_support else None
+        if requested:
             if ref != requested.clearance or tip_reference != requested.tip:
                 raise MethodPreparationError('HAM_TRAVERSE_MODEL_MISMATCH',
                     f'{resolved.endpoint}: selected clearance or tip differs from traverse profile')

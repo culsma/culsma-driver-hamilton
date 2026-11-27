@@ -10,7 +10,7 @@ import zlib
 from .compilation_models import HamiltonCompilationResult
 from .compiler import validate_profile, validate_tip_lifecycle
 from .models import MethodPreparationError
-from .operations.pipetting.catalog import library_directory, SdkPipettingCatalog
+from .operations.pipetting.catalog import library_directory, SdkPipettingCatalog, TRAVERSE_HEADERS
 from .translators.transfer import advance_context
 
 
@@ -46,6 +46,8 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
         raise MethodPreparationError("HAM_ENCODING_INVALID", "Generated HSL must use CRLF")
     source = raw.decode("ascii")
     for include in re.findall(r'^#include "([^"\r\n]+)"', source, re.M):
+        if include in TRAVERSE_HEADERS and any(f.pipette_traverse for f in result.fragments):
+            continue
         if include not in artifacts and not (result.profile.monitoring.enabled and include in {"HSLML_STARLib.hsl", "HSLMlStarStepReturnLib.hsl"}):
             raise MethodPreparationError("HAM_DEPENDENCY_MISSING", include)
     directory = library_directory(artifacts)
@@ -117,6 +119,7 @@ def build_compilation_manifest(result: HamiltonCompilationResult) -> dict:
             "installed_definition_validation": "not_performed",
         },
         "statement_fragments": [{"step_id": f.plan.step_id,
+            **({"pipette_traverse": asdict(f.pipette_traverse)} if f.pipette_traverse else {}),
             "required_functions": list(f.required_functions),
             "sequences": [asdict(b) for b in f.sequences],
             "volume_arrays": [asdict(a) for a in f.volume_arrays],

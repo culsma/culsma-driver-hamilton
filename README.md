@@ -39,3 +39,9 @@ The runner preserves the reviewed input layout, generates its execution copy, an
 records the actual geometry hashes in `execution-labware.json`. Geometry conversion
 is not a new physical calibration; the Windows simulator and installed instruments
 still require acceptance for the release.
+
+### Mounted plate transit on VANTAGE
+
+The X-96PLT installation uses a 25 mm minimum support height for travel planning and a 10 mm clearance above the obstacle. The driver reads the current plate height from the labware catalogue. While the plate is on the support it includes that height for every loaded-tip leg, including approach, inter-well travel and travel to waste. After release it plans against the empty support. The planning envelope uses the higher of the physical landing surface and the configured support height. The physical handoff and well coordinates continue to use the installed lift. When the normal 245 mm traverse clears the envelope, the driver uses the standard VENUS movement. The computed target is independent of tip model; supported tip/plate/method combinations are still checked by the driver. Tool-specific physical reach requires commissioning on the station.
+
+The generated method resolves each destination against its current VENUS sequence and requests a VANTAGE channel move before the native liquid or eject step. To check a workstation trace, use `culsma-hamilton-profiles verify-mounted-route` with the traverse JSON, its model ID, the trace file, and the three native request IDs. The check looks for a successful motion reply and matching travel height and destination before each operation. A reply confirms acceptance of a request. Physical tip clearance still requires onsite verification.

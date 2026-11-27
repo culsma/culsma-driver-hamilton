@@ -21,6 +21,7 @@ class HamiltonProgramBundleInteractor:
 
     def __init__(self, layout, compiler):
         self.layout, self.compiler = layout, compiler
+        self.mounted_travel = None
 
     def fields(self, value, expected, code):
         if not isinstance(value, dict) or set(value) != set(expected):
@@ -85,7 +86,7 @@ class HamiltonProgramBundleInteractor:
                            'capacity_uL': capacity, 'position_selection': 'automatic' if 'position' not in binding else 'explicit'})
         return tuple(resolved), report
 
-    def compile(self, program, configuration, execution, bindings, *, clearances=None, aspiration=None):
+    def compile(self, program, configuration, execution, bindings, *, clearances=None, aspiration=None, mounted_steps=()):
         self.fields(execution, {'environment_id','channel','liquid_class','tips','waste','pipetting','capacities_uL'}, 'HAM_BUNDLE_SETTINGS_INVALID')
         channel = self.fields(execution['channel'], {'id','index','min_volume_uL','max_volume_uL','volume_resolution_uL'}, 'HAM_BUNDLE_CHANNEL_INVALID')
         tips = self.fields(execution['tips'], {'labware','available_positions'}, 'HAM_BUNDLE_TIPS_INVALID')
@@ -126,12 +127,14 @@ class HamiltonProgramBundleInteractor:
             t.get('self_transfer_policy')) for t in program['transfers'])
         traverses = {step: PipetteTraverse.from_json(selection['pipette_traverse'])
                      for step, selection in (clearances or {}).items() if 'pipette_traverse' in selection}
+        if self.mounted_travel:
+            traverses = self.mounted_travel.step_heights((intent.step_id for intent in intents), mounted_steps, traverses)
         result = self.compiler.compile(intents, context, profile, traverses or None,
                                        operation_order=program.get('operation_order'), **({'aspiration': aspiration} if aspiration is not None else {}))
         return result, candidate, binding_report
 
-    def prepare(self, program, configuration, execution, bindings, *, aspiration=None):
-        result, candidate, binding_report = self.compile(program, configuration, execution, bindings, aspiration=aspiration)
+    def prepare(self, program, configuration, execution, bindings, *, aspiration=None, mounted_steps=()):
+        result, candidate, binding_report = self.compile(program, configuration, execution, bindings, aspiration=aspiration, mounted_steps=mounted_steps)
         manifest = build_compilation_manifest(result)
         output = {a.name: a for a in result.artifacts}
         output.update({a.name: a for a in candidate.artifacts if a.name != result.profile.layout.name})

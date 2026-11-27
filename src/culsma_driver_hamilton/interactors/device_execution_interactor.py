@@ -1,5 +1,5 @@
 """Implement the existing operation-level device port; no OS runtime or scheduler."""
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import asdict
 from hashlib import sha256
 import json
@@ -42,15 +42,16 @@ class HamiltonDeviceExecutionInteractor:
             layout_profile = HamiltonConfigurationProfileInteractor(exporter=getattr(layout, 'layout', None),
                 importer=getattr(layout_profile, 'importer', None))
         self.layout_profile = layout_profile
+        preparer = copy(preparer)
         if motion_settings is not None:
-            from copy import copy
-            preparer = copy(preparer)
             preparer.layout = HamiltonTransportLayoutInteractor(preparer.layout, motion_settings)
         self.preparer, self.backend = preparer, backend
         self.configuration = deepcopy(configuration)
         from .hardware_resolution_interactor import HamiltonHardwareResolutionInteractor
         self.hardware = HamiltonHardwareResolutionInteractor()
         self.mounted = self.hardware.resolve(self.configuration)
+        if self.mounted:
+            self.preparer.mounted_travel = self.hardware.mounted_travel(self.mounted, self.configuration)
         from .aspiration_preflight_interactor import HamiltonAspirationPreflightInteractor
         self.transfer_assessor = HamiltonAspirationPreflightInteractor(self.configuration, self.layout_profile)
         self.device_layout = HamiltonDeviceLayoutInteractor(self.layout_profile)
@@ -202,7 +203,8 @@ class HamiltonDeviceExecutionInteractor:
         supports = {(intent.step_id, b.labware): self.transfer_assessor.support_for(b.labware, mounted)
                     for intent in intents for b in bindings}
         selection = StrokeSelection(self.transfer_assessor, snapshots, supports)
-        result = self.preparer.prepare(program,self.execution_layout(),execution,physical, aspiration=selection)
+        result = self.preparer.prepare(program,self.execution_layout(),execution,physical, aspiration=selection,
+            **({'mounted_steps': {i.step_id for i in intents}} if mounted and self.mounted else {}))
         result['report']['tip_load_id'] = self.tip_load_id
         result['report']['physical_execution_supported'] = self.configuration['mode'] == 'physical'
         artifacts = tuple(MethodArtifact(a['name'],'application/octet-stream',a['content'],a['sha256']) for a in result['artifacts'])

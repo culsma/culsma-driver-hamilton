@@ -68,13 +68,17 @@ class HamiltonHslEmitter:
             return {}
         if not isinstance(traverses, Mapping) or set(traverses) - {plan.step_id for plan in plans}:
             raise MethodPreparationError('HAM_TRAVERSE_INVALID', 'Unknown step in traverse configuration')
-        for value in traverses.values():
+        effective = {}
+        for step_id, value in traverses.items():
             if not isinstance(value, PipetteTraverse):
                 raise MethodPreparationError('HAM_TRAVERSE_INVALID', 'Expected a pipette traverse')
-            if profile.pipette_traverse is not None and value != profile.pipette_traverse:
-                raise MethodPreparationError('HAM_TRAVERSE_INVALID', 'Traverse conflicts with the station requirement')
             PipetteTraverse.from_json(vars(value))
-        return traverses
+            floor = profile.pipette_traverse
+            effective[step_id] = value if floor is None else PipetteTraverse(
+                max(value.begin_min_tip_z_mm, floor.begin_min_tip_z_mm),
+                max(value.end_min_tip_z_mm, floor.end_min_tip_z_mm),
+            )
+        return effective
 
     def emit(
         self,
@@ -117,6 +121,8 @@ class HamiltonHslEmitter:
             "Channel_Dispense_002",
             "Channel_TipOrNeedleEject_001",
         )
+        if traverses or profile.pipette_traverse is not None:
+            functions += ("MountedTraverse",)
         if any(f not in entries for f in functions):
             raise MethodPreparationError(
                 "HAM_OEM_DEPENDENCY_MISSING", "Required SDK pipetting function missing"
@@ -139,8 +145,14 @@ class HamiltonHslEmitter:
         lines += ["variable stepResults[];", "variable resultIndex(0);"]
         fragments = []
         offset = 0
+        retained_traverse = None
         for plan in plans:
-            effective_profile = replace(profile, pipette_traverse=traverses[plan.step_id]) if plan.step_id in traverses else profile
+            heights = traverses.get(plan.step_id, profile.pipette_traverse)
+            if not plan.payload.strokes[0].pickup and retained_traverse:
+                heights = (PipetteTraverse(max(heights.begin_min_tip_z_mm, retained_traverse.end_min_tip_z_mm),
+                                           heights.end_min_tip_z_mm) if heights else retained_traverse)
+            effective_profile = replace(profile, pipette_traverse=heights)
+            retained_traverse = None if plan.payload.strokes[-1].eject else heights
             fragment = self.fragments.execute(plan, effective_profile, offset)
             fragments.append(fragment)
             offset += len(plan.payload.strokes)
@@ -180,6 +192,8 @@ class HamiltonHslEmitter:
                         device_action.stroke,
                     )
                     entry = entries[function]
+                    if fragment.pipette_traverse:
+                        lines += fragment.pipette_traverse.approach(action, device_action.stroke_index)
                     lines += monitoring.before(device_action, profile)
                     lines.append(
                         self.serializer.execute(

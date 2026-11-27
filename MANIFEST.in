@@ -1,4 +1,5 @@
 include tools/import_sdk_pipetting.py
+include tools/vantage_traverse.hsl.in
 include tools/import_sdk_station.py
 include tools/build_deck_transport_records.py
 include tools/__init__.py
@@ -20,3 +21,4 @@ include examples/magnetic-comparisons/pbs-volume.culs
 include examples/magnetic-comparisons/beads-paired.culs
 include tests/test_station_labware.py
 include tests/test_labware_profiles.py
+include tests/test_mounted_traverse.py

@@ -173,7 +173,8 @@ class HamiltonPassiveMagnetMethodInteractor:
             from ..aspiration.selection import batch_selection
             aspiration = batch_selection(d.transfer_assessor, operations, routed)
             compilation, candidate, _ = d.preparer.compile(program, d.execution_layout(clearances), settings, physical,
-                clearances=clearances, aspiration=aspiration)
+                clearances=clearances, aspiration=aspiration,
+                mounted_steps={op.intent.step_id for op, occupied in zip(operations, routed, strict=True) if occupied})
             if self.mounted:
                 layout = candidate
         elif self.mounted:
@@ -235,7 +236,8 @@ class HamiltonPassiveMagnetMethodInteractor:
             from ..operations.pipetting.catalog import method_includes, method_libraries
             directory, libraries, entries = method_libraries(compilation.artifacts)
             artifacts.extend(libraries)
-            header += method_includes(directory, (e['name'] for e in entries.values()), compilation.profile.monitoring)
+            header += method_includes(directory, (e['name'] for e in entries.values()
+                if e['function'] != 'MountedTraverse' or any(f.pipette_traverse for f in compilation.fragments)), compilation.profile.monitoring)
             routes = {op.intent.step_id: route for op, route in zip(operations, routed)}
             for fragment in compilation.fragments:
                 if routes[fragment.plan.step_id]:

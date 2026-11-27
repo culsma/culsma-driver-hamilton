@@ -1,0 +1,38 @@
+// VANTAGE arm 1, standard pipetting channel 1. The destination sequence is
+// resolved at runtime so mounted plate moves use the current VENUS layout.
+function MountedTraverse(device ML_STAR, sequence& destination, variable height) void
+{
+    variable x, y, z, angle;
+    variable xField, yField, zField, l_strFWCommand, reply, errorFields;
+    variable returned[];
+    object registry;
+    variable instrumentConfig("");
+    registry.CreateObject("HXREGLib.HxRegistry.1");
+    registry.InstCfgFile("ML_STAR", instrumentConfig);
+    registry.ReleaseObject();
+    if (StrMakeUpper(instrumentConfig) != "VSTAR.CFG") {
+        ErrRaise(101, "Mounted traverse requires VANTAGE");
+    }
+    DevGetLabwarePositionEx(ML_STAR, SeqGetLabwareId(destination), SeqGetPositionId(destination), x, y, z, angle);
+    if (x <= 0 || x > 9999.9 || y <= 0 || y > 999.9 || height < 245 || height > 350) {
+        ErrRaise(101, "Invalid mounted traverse coordinates");
+    }
+    xField = StrFillLeft(StrConcat2("", MthRound(x * 10, 0)), "0", 5);
+    yField = StrFillLeft(StrConcat2("", MthRound(y * 10, 0)), "0", 4);
+    zField = StrFillLeft(StrConcat2("", MthRound(height * 10, 0)), "0", 4);
+    l_strFWCommand = "A1PMDNtm1 0&xp" + xField + " 00000&yp" + yField + " 0000&th" + zField + "&zp" + zField + " 0000&";
+    Trace("[CULSMA] MOUNTED_TRAVERSE request=", l_strFWCommand);
+    if (GetSimulationMode() != 0) {
+        Trace("[CULSMA] MOUNTED_TRAVERSE simulated; physical travel unverified");
+        return;
+    }
+    returned = ML_STAR._1FB5DA01_3ACB_11d4_AE1F_0004ACB1DCB2("e9d1ea3b_d2ab_41b4_a25e9d1bea2c5972");
+    if (returned.GetSize() < 4) { ErrRaise(101, "Missing mounted traverse reply"); }
+    reply = returned[3];
+    StrReplace(reply, "\"", "");
+    Trace("[CULSMA] MOUNTED_TRAVERSE reply=", reply);
+    errorFields = StrReplace(reply, "er", "er");
+    if (errorFields != 1 || (StrRight(reply, 3) != "er0" && StrRight(reply, 4) != "er00")) {
+        ErrRaise(101, "VANTAGE rejected mounted traverse");
+    }
+}

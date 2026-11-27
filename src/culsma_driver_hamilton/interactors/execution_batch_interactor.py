@@ -166,7 +166,8 @@ class HamiltonExecutionBatchInteractor:
             from ..aspiration.selection import batch_selection
             aspiration = batch_selection(d.transfer_assessor, operations, routed if magnetic else (False,) * len(operations))
             compilation, layout, _ = d.preparer.compile(program, d.execution_layout(clearances), settings, physical,
-                clearances=clearances, aspiration=aspiration)
+                clearances=clearances, aspiration=aspiration,
+                mounted_steps={op.intent.step_id for op, occupied in zip(operations, routed, strict=True) if occupied} if magnetic else set())
         else:
             layout = d.preparer.layout.execute(d.execution_layout(), d.configuration['execution']['waste'])
         if magnetic and not d.mounted:
@@ -263,6 +264,8 @@ class HamiltonExecutionBatchInteractor:
             body += [f'{array.symbol}.AddAsLast({hsl_number(v)});' for v in array.values_uL]
             for action in fragment.actions:
                 if action.stroke_index == array.stroke_index:
+                    if fragment.pipette_traverse:
+                        body += fragment.pipette_traverse.approach(action.native_action, action.stroke_index)
                     body += monitoring.before(action, profile)
                     body += [serializer.execute(action, tuple(entries[action.function_name]['parameters'])),
                              f'Trace({hsl_string("[CULSMA_BATCH] CALL_RETURNED " + action.stroke.action_id)});']
@@ -340,7 +343,8 @@ class HamiltonExecutionBatchInteractor:
             from ..operations.pipetting.catalog import method_includes, method_libraries
             directory, libraries, entries = method_libraries(compilation.artifacts)
             artifacts.update({a.name: a for a in libraries})
-            header += method_includes(directory, (e['name'] for e in entries.values()), compilation.profile.monitoring)
+            header += method_includes(directory, (e['name'] for e in entries.values()
+                if e['function'] != 'MountedTraverse' or any(f.pipette_traverse for f in compilation.fragments)), compilation.profile.monitoring)
             for fragment in compilation.fragments:
                 if has_magnet and modules['magnet']['routed'][fragment.plan.step_id]:
                     fragment = magnet_method.transfer_fragment(fragment, modules['magnet']['labware'][0])

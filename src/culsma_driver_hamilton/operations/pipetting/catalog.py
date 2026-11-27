@@ -10,7 +10,7 @@ from ...models import MethodArtifact, MethodPreparationError
 
 class SdkPipettingCatalog:
     """Self-contained STAR 1 mL records taken from the pinned MIT SDK."""
-    manifest_digest = "3fa8675c475344193c7c5e0dc84076030043595c7a3f91036d184cb9a1922a37"
+    manifest_digest = "0a6d85dba2110ca467481b3ce3c4bdd803a4a9d11f44ea6b8d8540c36ed38824"
 
     def load(self) -> tuple[MethodArtifact, ...]:
         root = files(__package__).joinpath("sdk")
@@ -49,11 +49,15 @@ def method_libraries(artifacts):
     return directory, libraries, entries
 
 
+TRAVERSE_HEADERS = ("HSLDevLib.hsl", "HSLSeqLib.hsl", "HSLStrLib.hsl", "HSLMthLib.hsl", "HSLErrLib.hsl")
+
+
 def method_includes(directory, filenames, monitoring):
     from ...interactors.hsl_actions_interactor import hsl_string
     from ...pipetting_monitoring import AspirationMonitoring
 
-    lines = []
+    filenames = tuple(filenames)
+    lines = [f'#include "{name}"' for name in TRAVERSE_HEADERS] if "MountedTraverse.hsl" in filenames else []
     if directory == "pipetting_sdk" and monitoring.aspiration == AspirationMonitoring.MAD_1000UL:
         lines.append("#define CULSMA_MAD_1000UL 1")
     lines.append("namespace CulsmaPipetting {")

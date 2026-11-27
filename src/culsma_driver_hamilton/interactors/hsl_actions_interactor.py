@@ -94,10 +94,7 @@ class HamiltonTransferFragmentInteractor:
         context = plan.payload.planning_context
         validate_profile(context, profile)
         if profile.pipette_traverse is not None:
-            heights = profile.pipette_traverse
-            raise MethodPreparationError('HAM_OEM_TRAVERSE_UNSUPPORTED',
-                f'{plan.step_id}: Channel_Aspirate_002 / Channel_Dispense_002 cannot encode '
-                f'th={heights.begin_min_tip_z_mm} mm, te={heights.end_min_tip_z_mm} mm')
+            profile.pipette_traverse.validate_vantage_channel(profile.channel_index)
         advance_context(context, plan)
         if (
             isinstance(first_stroke_index, bool)
@@ -313,4 +310,5 @@ class HamiltonTransferFragmentInteractor:
             tuple(dict.fromkeys(a.function_name for a in actions)),
             tuple(sequences),
             tuple(volume_arrays),
+            profile.pipette_traverse,
         )

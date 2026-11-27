@@ -1,0 +1,14 @@
+{
+  "schema": "hamilton_mounted_handoff_v1",
+  "models": [
+    {
+      "model_id": "x96-e3-20261117-assembly",
+      "support_profile": {
+        "id": "ariumlab_x96plt",
+        "revision": 2,
+        "sha256": "c23d5d74f20b33b694e013a98f94648eba415742fbefbb686af8aa479b7abe4c"
+      },
+      "offset_mm": [0, 0, 23]
+    }
+  ]
+}

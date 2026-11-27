@@ -34,7 +34,7 @@ hamilton-agent = "culsma_hamilton_os.providers:HamiltonLanguageProgramExecutorFa
 where = ["src"]
 
 [tool.setuptools.package-data]
-culsma_driver_hamilton = ["labware/Culsma/*.rck", "labware/Culsma/*.ctr", "labware/Culsma/*.json", "fault_catalog.json", "templates/catalog.json", "templates/head96*/*.hsl", "templates/head96*/*.stp", "operations/pipetting/sdk/*", "templates/hig_transport/*.json", "profiles/*.json", "profiles/*/*.json"]
+culsma_driver_hamilton = ["labware/Culsma/*.rck", "labware/Culsma/*.ctr", "labware/Culsma/*.json", "fault_catalog.json", "templates/catalog.json", "templates/head96*/*.hsl", "templates/head96*/*.stp", "operations/pipetting/sdk/*", "operations/pipetting/travel.json", "templates/hig_transport/*.json", "profiles/*.json", "profiles/*/*.json"]
 
 "culsma_driver_hamilton.venus" = ["station-sdk.json"]
 "culsma_driver_hamilton.venus.initialization" = ["*.hsl", "*.stp"]

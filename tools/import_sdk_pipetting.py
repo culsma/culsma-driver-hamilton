@@ -67,15 +67,19 @@ def bind_dispense_liquid_class(record: bytes) -> bytes:
             + b''.join(codec.write_string(token) for token in tokens))
 
 
-def step_record(archive, guid):
-    """Extract a whole section at verified boundaries of the pinned binary."""
-    if sha256(archive).hexdigest() != ARCHIVE:
-        raise ValueError('Unexpected upstream controller')
+def sdk_section(archive, guid):
     sections = list(re.finditer(rb'\x2aHxPars,[0-9a-f_]{35}(?=\x03\x00)', archive))
     starts = [m.start() for m in sections]
     index = [m.group()[8:].decode() for m in sections].index(guid)
     end = (starts + [archive.rindex(b'\r\n* $$author=')])[index + 1]
-    record = archive[starts[index]:end]
+    return archive[starts[index]:end]
+
+
+def step_record(archive, guid):
+    """Extract a whole section at verified boundaries of the pinned binary."""
+    if sha256(archive).hexdigest() != ARCHIVE:
+        raise ValueError('Unexpected upstream controller')
+    record = sdk_section(archive, guid)
     # The SDK selects OptimizeAll (1). Culsma uses an explicit single-channel
     # pattern with profile.channel_use == 2. Preserve that commissioned setting.
     key = b'\x173Optimizing channel use\x011'
@@ -145,6 +149,24 @@ def import_steps(source, target):
             (target / name).write_bytes(content)
             rows.append(dict(name=name, function=function, command_id=command, record_guid=guid,
                              parameters=['ML_STAR', *params], sha256=sha256(content).hexdigest()))
+    firmware = source.parents[1] / 'Firmware_Helper.stp'
+    archive = firmware.read_bytes()
+    digest = sha256(archive).hexdigest()
+    if digest != 'f721d88573e583bb79dab3f99741837cbb1bde35f4fc7ce18c3e93e99d6c5d09':
+        raise ValueError('Unexpected upstream firmware helper')
+    codec.validate_checksum(archive)
+    guid = 'e9d1ea3b_d2ab_41b4_a25e9d1bea2c5972'
+    record = sdk_section(archive, guid)
+    header = archive[:archive.index(b'*HxPars,')-4]
+    wrapper = Path(__file__).with_name('vantage_traverse.hsl.in').read_text().splitlines()
+    for suffix, content in (('.hsl', make_hsl_artifact('MountedTraverse.hsl', wrapper).content),
+                            ('.stp', codec.wrap(header + (1).to_bytes(4, 'little') + record))):
+        name = 'MountedTraverse' + suffix
+        (target / name).write_bytes(content)
+        rows.append(dict(name=name, function='MountedTraverse', parameters=['ML_STAR', 'destination', 'height'],
+                         command_id='1FB5DA01_3ACB_11d4_AE1F_0004ACB1DCB2', record_guid=guid,
+                         source='sdk_method_structure/Library/Firmware_Helper.stp', source_sha256=digest,
+                         sha256=sha256(content).hexdigest()))
     rows.append(dict(name='LICENSE.txt',sha256=sha256((target/'LICENSE.txt').read_bytes()).hexdigest()))
     manifest = {'repository':'https://github.com/hamilton-software/venus-python-sdk','commit':COMMIT,
                 'source':'sdk_method_structure/Library/Controllers/Channel1mLController.stp',
