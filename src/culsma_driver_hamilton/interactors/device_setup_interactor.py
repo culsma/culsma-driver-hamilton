@@ -115,7 +115,7 @@ class HamiltonDeviceSetupInteractor:
             if len(set(mapping.values())) != len(mapping):
                 raise MethodPreparationError('HAM_DEVICE_WELL_MAP_INVALID',name)
         from .processing_interactor import HamiltonProcessingConfigurationInteractor
-        HamiltonProcessingConfigurationInteractor().validate(value)
+        value = HamiltonProcessingConfigurationInteractor().normalize(value)
         from .motion_interactor import HamiltonMotionConfigurationInteractor
         HamiltonMotionConfigurationInteractor().validate(value)
-        return value
+        return resolver.normalize(value)

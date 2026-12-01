@@ -19,18 +19,28 @@ class SimulationError(ValueError):
 class SimulationHiGProfile:
     profile_id: str
     labware: str
+    labwares: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class SimulationHHSProfile:
     profile_id: str
     labware: str
+    labwares: tuple[str, ...] = ()
+    connection_type: str = "Vantage"
+    device_count: int = 5
+    device_index: int = 5
+    peripherybox_node: str = "B1"
 
 
 @dataclass(frozen=True)
 class SimulationCytomatProfile:
     profile_id: str
     labware: str
+    labwares: tuple[str, ...] = ()
+    port: int = 1
+    stacker: int = 1
+    level: int = 1
 
 
 @dataclass(frozen=True)
@@ -38,6 +48,7 @@ class SimulationMagneticProfile:
     profile_id: str
     labware: str
     module_id: str
+    labwares: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,6 +79,7 @@ class DecodedAction:
     location: str = ""
     volume_uL: str = "0"
     parameters: tuple[tuple[str, str], ...] = ()
+    labware: str = ""
 
 
 @dataclass(frozen=True)

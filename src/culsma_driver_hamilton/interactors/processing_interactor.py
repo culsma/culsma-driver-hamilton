@@ -28,17 +28,12 @@ class HamiltonProcessingConfigurationInteractor:
         if not isinstance(processing, dict) or set(processing) - {name for name, _, _, _ in self.modules}:
             raise MethodPreparationError('HAM_PROCESSING_CONFIGURATION_INVALID', 'Unknown processing configuration')
         ids = []
-        thermal_plates = []
         for name, _, _, validator in self.modules:
             settings = validator().validate(configuration)
             if settings is not None:
                 ids.append(settings['module_id'])
-                if name in {'hhs', 'cytomat'}:
-                    thermal_plates.extend(settings['labware'])
         if len(set(ids)) != len(ids):
             raise MethodPreparationError('HAM_PROCESSING_MODULE_ID_DUPLICATE', 'Processing modules require distinct identities')
-        if len(set(thermal_plates)) != len(thermal_plates):
-            raise MethodPreparationError('HAM_THERMAL_MODULE_AMBIGUOUS', 'A plate requires one configured thermal route')
 
     def capabilities(self, configuration):
         self.validate(configuration)
@@ -47,3 +42,16 @@ class HamiltonProcessingConfigurationInteractor:
             for capability, modules in validator().capabilities(configuration).items():
                 result.setdefault(capability, {}).update(modules)
         return result
+
+    def normalize(self, configuration):
+        """Store compatibility independently of replaceable sample identities."""
+        from copy import deepcopy
+        from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
+        self.validate(configuration)
+        value = deepcopy(configuration)
+        owner = HamiltonProcessingLabwareInteractor()
+        for name, settings in value.get('processing', {}).items():
+            settings['labware_models'] = owner.compatible_models(configuration, settings,
+                'HAM_PROCESSING_COMPATIBILITY_INVALID', tubes=name in ('cytomat_tubes', 'hhs_vortex'))
+            settings.pop('labware', None)
+        return value

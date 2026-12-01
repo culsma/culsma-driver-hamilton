@@ -1,5 +1,7 @@
 # Culsma driver for Hamilton VENUS
 
+Developer design is maintained in the [Culsma design workspace](../culsma-design/architecture/automation/README.md); repository documentation describes use and validation of this package.
+
 This driver translates CULS plan steps into VENUS methods for a commissioned VANTAGE station. Culsma OS hosts the driver and retains responsibility for loading, scheduling, cancellation and run receipts. Configure the Windows workstation with the `hamilton-venus` provider.
 
 ## Installation
@@ -45,3 +47,24 @@ still require acceptance for the release.
 The X-96PLT installation uses a 25 mm minimum support height for travel planning and a 10 mm clearance above the obstacle. The driver reads the current plate height from the labware catalogue. While the plate is on the support it includes that height for every loaded-tip leg, including approach, inter-well travel and travel to waste. After release it plans against the empty support. The planning envelope uses the higher of the physical landing surface and the configured support height. The physical handoff and well coordinates continue to use the installed lift. When the normal 245 mm traverse clears the envelope, the driver uses the standard VENUS movement. The computed target is independent of tip model; supported tip/plate/method combinations are still checked by the driver. Tool-specific physical reach requires commissioning on the station.
 
 The generated method resolves each destination against its current VENUS sequence and requests a VANTAGE channel move before the native liquid or eject step. To check a workstation trace, use `culsma-hamilton-profiles verify-mounted-route` with the traverse JSON, its model ID, the trace file, and the three native request IDs. The check looks for a successful motion reply and matching travel height and destination before each operation. A reply confirms acceptance of a request. Physical tip clearance still requires onsite verification.
+
+### Processing compatibility
+
+Processing configuration can declare `labware_models`, a list of compatible model
+IDs. The driver resolves installed plates or tube racks of those models; each
+operation selects its actual load from the bound experimental targets. A single
+instrument can process different compatible loads in successive rounds. HHS and
+Cytomat can advertise the same plates, with OS selecting the requested instrument.
+
+Legacy `labware` names are converted to `labware_models` when OS reads the station
+configuration. Subsequent configuration edits preserve that model contract, so
+replacing the reference plate does not make it an instrument dependency. An
+instrument can also remain configured while its compatible inventory is empty. Transport endpoints,
+instrument addresses, adapter geometry and calibrated support poses remain
+separate settings. Compatibility does not itself establish a robot route or
+increase simultaneous device capacity. A magnetic method profile no longer needs
+a sample-plate parameter.
+
+The local model takes installed modules and device settings from the current
+station configuration. Unused peripheral fixtures in an older loadout template
+are omitted from the run, and module receipts identify each selected load.

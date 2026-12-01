@@ -1,0 +1,197 @@
+"""Use unrelated inventory names through actual preparation and local execution."""
+from copy import deepcopy
+from dataclasses import replace, dataclass
+from hashlib import sha256
+import json
+from types import SimpleNamespace
+import pytest
+
+from test_processing_load_sequence import station
+from culsma_driver_hamilton.interactors.cytomat_tube_interactor import HamiltonCytomatTubeInteractor, HamiltonCytomatTubeConfigurationInteractor
+from culsma_driver_hamilton.interactors.tube_vortex_interactor import HamiltonTubeVortexInteractor, HamiltonTubeVortexConfigurationInteractor
+from culsma_driver_hamilton.interactors.simulation_loading_interactor import HamiltonSimulationLoadingInteractor
+from culsma_driver_hamilton.interactors.cytomat_exchange_method_interactor import HamiltonCytomatExchangeMethodInteractor, INSTANCE_EXCHANGE_PROFILE
+from culsma_driver_hamilton.interactors.magnetic_interactor import HamiltonMagneticInteractor
+from culsma_driver_hamilton.processing_models import HamiltonThermalHoldIntent, HamiltonVortexIntent, HamiltonMagneticIntent
+from culsma_driver_hamilton.operations import ResolvedContainerRef
+from culsma_driver_hamilton.models import MethodArtifact, MethodPreparationError
+from culsma_driver_hamilton.simulation.interactors import HamiltonLocalSimulationInteractor
+from culsma_driver_hamilton.simulation.models import SimulationBundleRequest
+from culsma_driver_hamilton.simulation.repository import FileHamiltonSimulationRepository
+
+
+@pytest.mark.parametrize('kind', ['cytomat_tubes', 'hhs_vortex'])
+def test_two_tube_racks_share_one_instrument(tmp_path, kind):
+    device, original, bindings = station(tmp_path, 'magnet')
+    config = deepcopy(device.configuration)
+    model = 'SMP_CAR_32_EPIL_A01_2.0mLTubes.rck'
+    rows = [{'id': name, 'model': model, 'parent': 'default', 'site': str(i), 'origin_mm': [0,0,0],
+             'angle_deg': 0, 'category': 'labware'} for i, name in enumerate(('batch_A', 'batch_B'))]
+    config['layout'] = {'schema': 'hamilton_layout_instances_v1', 'layout': {'objects': rows}}
+    settings = {'module_id': 'tubes', 'labware_models': [model]}
+    settings.update({'holder_positions': [['1']]} if kind == 'cytomat_tubes' else {'positions': ['1'], 'default_rate_rpm': 500})
+    config['processing'] = {kind: settings}
+    raw = json.loads((tmp_path / 'loadout.json').read_text())
+    loading = HamiltonSimulationLoadingInteractor()
+    loading.configure_peripherals(raw, config)
+    loading.configure_tube_incubator(raw, config)
+    loading.configure_tube_vortex(raw, config)
+    path = tmp_path / 'tubes.json'; path.write_text(json.dumps(raw))
+    backend = HamiltonLocalSimulationInteractor(FileHamiltonSimulationRepository(tmp_path / 'tubes'), path)
+    backend.supports_local_hhs_vortex = True
+    owner = (HamiltonCytomatTubeInteractor if kind == 'cytomat_tubes' else HamiltonTubeVortexInteractor)(config, 'r1', backend)
+    rules = HamiltonCytomatTubeConfigurationInteractor() if kind == 'cytomat_tubes' else HamiltonTubeVortexConfigurationInteractor()
+    cap = next(iter(next(iter(rules.capabilities(config).values())).values()))
+    assert cap['labware'] == ['batch_A', 'batch_B']
+    bindings = [SimpleNamespace(**{**vars(b), 'well': '1'}) for b in bindings]
+    for name in ('batch_B', 'batch_A'):
+        targets = (ResolvedContainerRef(name),)
+        intent = HamiltonThermalHoldIntent(name, targets, 37, 2) if kind == 'cytomat_tubes' else HamiltonVortexIntent(name, targets, 500, 2)
+        prepared = owner.prepare(intent, bindings)
+        assert json.loads(prepared.artifacts[0].content)['labware'] == name
+        outcome = backend.execute(prepared, name)
+        assert outcome.outcome == 'completed', outcome.evidence
+    assert float(backend.snapshot()['state']['virtual_time_seconds']) == 4
+
+
+def test_stepwise_release_uses_durable_producer_load(tmp_path):
+    device, backend, bindings = station(tmp_path, 'magnet')
+    owner = device.magnetic
+    targets = (ResolvedContainerRef('batch_B'),)
+    hold = owner.prepare(HamiltonMagneticIntent('hold', targets, 2, None), bindings)
+    assert backend.execute(hold, 'hold').outcome == 'completed'
+    # Reconstruct the driver to exercise persisted state, not an in-memory guess.
+    owner = HamiltonMagneticInteractor(device.configuration, device.revision, backend)
+    release = HamiltonMagneticIntent('release', targets, 0, 'hold')
+    assert owner.operation_plate(release, ()) == 'batch_B'
+    with pytest.raises(MethodPreparationError):
+        owner.operation_plate(replace(release, producer_step_id='another'), ())
+    assert backend.execute(owner.prepare(release, ()), 'release').outcome == 'completed'
+    assert backend.snapshot()['state']['plate_locations']['batch_B'] == 'deck:batch_B'
+
+
+def native_cytomat_fixture(tmp_path):
+    device, original, _ = station(tmp_path, 'cytomat')
+    config = deepcopy(device.configuration)
+    for name in ('batch_A', 'batch_B'):
+        config['layout']['labware'][name]['model'] = 'ABg_96_VB_DWP_2200ul'
+    config['layout']['carriers']['plates'] = {'model': 'CAR_HHS_3DWP', 'track': '29'}
+    config['layout']['labware']['DWP96_CY'] = {'model': 'ABg_96_VB_DWP_2200ul', 'carrier': 'plates', 'site': '3'}
+    layout = device.preparer.layout.execute(config['layout'], config['execution']['waste'])
+    content = next(a.content for a in layout.artifacts if a.name == 'layout_generated.lay')
+    raw = json.loads((tmp_path / 'loadout.json').read_text())
+    raw['profile']['cytomat']['profile_id'] = INSTANCE_EXCHANGE_PROFILE
+    path = tmp_path / 'native.json'; path.write_text(json.dumps(raw))
+    backend = HamiltonLocalSimulationInteractor(FileHamiltonSimulationRepository(tmp_path / 'native'), path)
+    return backend, content
+
+
+def test_native_cytomat_accepts_each_home_and_configured_slot(tmp_path):
+    backend, content = native_cytomat_fixture(tmp_path)
+    for name in ('batch_B', 'batch_A'):
+        files, _ = HamiltonCytomatExchangeMethodInteractor().prepare(content, 37, 2,
+            {'co2_percent':5, 'o2_percent':20, 'humidity_percent':90}, INSTANCE_EXCHANGE_PROFILE,
+            name, port=7, stacker=2, level=3)
+        artifacts = tuple(MethodArtifact(n, 'application/octet-stream', b, sha256(b).hexdigest()) for n,b in files.items())
+        request = SimulationBundleRequest(artifacts, {'entrypoint': 'cytomat_exchange_generated.hsl'})
+        outcome = backend.execute(request, name)
+        assert outcome.outcome == 'completed', outcome.evidence
+        events = outcome.evidence['action_results']
+        assert next(e for e in events if e['kind'] == 'cytomat_store')['location'] == '2:3'
+        assert {e['labware'] for e in events if 'labware' in e} == {name}
+    assert backend.snapshot()['state']['plate_locations'] == {'batch_A':'deck:batch_A', 'batch_B':'deck:batch_B'}
+
+
+def test_native_magnet_methods_route_both_loads_and_supernatant(tmp_path):
+    from processing_fixture import SyntheticLabwareRepository
+    from culsma_driver_hamilton.repositories.labware import BundledHamiltonLabwareRepository
+    from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
+    from culsma_driver_hamilton.interactors.passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+    from culsma_driver_hamilton.operations import TransferIntent, TransferAliquot
+
+    device, _, bindings = station(tmp_path, 'magnet')
+    config = deepcopy(device.configuration)
+    config['execution_strategy'] = 'batch'
+    config['layout']['carriers']['plates'] = {'model':'CAR_HHS_3DWP', 'track':'29'}
+    for name in ('batch_A', 'batch_B'):
+        config['layout']['labware'][name]['model'] = 'ABg_96_VB_DWP_2200ul'
+    config['processing']['magnet'].update(execution='venus_simulation', placement={'carrier':'plates', 'site':'3'})
+    config['well_positions'] = {name: {'A1':'A1'} for name in ('batch_A','batch_B')}
+    class Geometry(SyntheticLabwareRepository):
+        def read(self, path):
+            if path == r'Alpaqua\Alpaqua_MagEx.tml':
+                return BundledHamiltonLabwareRepository().read(path)
+            return super().read(path)
+    device.preparer.layout.layout.repository = Geometry(device.preparer.layout.layout.archive)
+    backend = SimpleNamespace(supports_native_magnetic=True, validate=lambda plan: None)
+    device = HamiltonDeviceExecutionInteractor(device.preparer, config, backend)
+    from culsma_os.device_manager.instruments.execution_models import MagneticSeparationIntent, MagneticReleaseIntent
+    @dataclass(frozen=True)
+    class MagneticTransfer(TransferIntent):
+        producer_step_id: str = ''
+    operations = []
+    for name, dest in (('batch_B', 'batch_A'), ('batch_A', 'batch_B')):
+        target = ResolvedContainerRef(name)
+        hold = MagneticSeparationIntent('hold_' + name, (target,), 2)
+        transfer = MagneticTransfer('transfer_' + name, ResolvedContainerRef(dest), (TransferAliquot(target, 10),), producer_step_id=hold.step_id)
+        release = MagneticReleaseIntent('release_' + name, (target,), hold.step_id)
+        operations.extend(SimpleNamespace(intent=i, bindings=bindings, description={}) for i in (hold, transfer, release))
+    method = HamiltonPassiveMagnetMethodInteractor(device)
+    kinds, _ = method.validate_operations('batch', tuple(operations))
+    assert method.operation_plates(operations, kinds)['transfer_batch_B'] == 'batch_B'
+    for prepared in (device.execution_batches.prepare('batch', tuple(operations)), method.prepare('direct', tuple(operations), 'plates', '3')):
+        hsl = next(a.content.decode() for a in prepared.artifacts if a.name == prepared.report['entrypoint'])
+        for name in ('batch_B', 'batch_A'):
+            assert f'"{name}","culsma_magnet_plate_endpoint"' in hsl
+            assert f'"culsma_magnet_plate_endpoint","{name}"' in hsl
+        for index in (0, 1):
+            assert f'source{index}.Add("culsma_magnet_plate_endpoint","A1")' in hsl
+        assert 'source0.Add("batch_B"' not in hsl
+        assert 'source1.Add("batch_A"' not in hsl
+    local_root = tmp_path / 'local'; local_root.mkdir()
+    local_device, local_model, _ = station(local_root, 'magnet')
+    result = local_model.execute(local_device.prepare_batch('local-batch', tuple(operations)), 'local')
+    assert result.outcome == 'completed', result.evidence
+    assert result.consumed_tips == 2
+    assert {name: float(v['volume_uL']) for name, v in local_model.snapshot()['state']['vessels'].items()} == {'batch_A':100, 'batch_B':100}
+
+
+def test_magnet_method_profile_has_no_sample_identity_parameter(tmp_path):
+    from culsma_hamilton_os.interactors.module_methods import HamiltonModuleMethodInteractor
+    from culsma_driver_hamilton.interactors.instrument_settings_interactor import HamiltonInstrumentSettingsInteractor
+    device, _, _ = station(tmp_path, 'magnet')
+    config = deepcopy(device.configuration)
+    config['processing']['magnet'].pop('labware')
+    config['processing']['magnet']['labware_models'] = ['Ham_DW_Rgt_96_L']
+    owner = HamiltonModuleMethodInteractor(config, 'r1', 'l1')
+    module = next(m for m in owner.list_instrument_modules('test') if m.kind == 'magnet')
+    definition, = owner.list_method_definitions(module)
+    owner.validate_parameters(module, definition.method_id, definition.definition_revision, {})
+    owner.validate_parameters(module, definition.method_id, definition.definition_revision, {'labware':['replaced_sample']})
+    assert owner.default_profile_parameters(module) == {}
+    details = HamiltonInstrumentSettingsInteractor(None).details('magnet', config, config['processing']['magnet'])
+    assert details['Compatible plate models'] == 'Ham_DW_Rgt_96_L'
+    assert 'Associated plate' not in details
+
+
+@pytest.mark.parametrize('before,after', [
+    ('::Initialize(7,', '::Initialize(1,'),
+    ('StorePlateByPosition(moduleId,2,3,', 'StorePlateByPosition(moduleId,1,1,'),
+    ('GetPlateByPosition(moduleId,2,3,', 'GetPlateByPosition(moduleId,1,1,'),
+    ('IPG_CytomatToDeck(ML_STAR,"batch_B")', 'IPG_CytomatToDeck(ML_STAR,"DWP96_D1")'),
+])
+def test_cytomat_rejects_reverting_a_configured_argument_to_a_legacy_default(tmp_path, before, after):
+    from culsma_driver_hamilton.hsl import make_hsl_artifact
+    backend, content = native_cytomat_fixture(tmp_path)
+    files, _ = HamiltonCytomatExchangeMethodInteractor().prepare(content, 37, 2,
+        {'co2_percent':5, 'o2_percent':20, 'humidity_percent':90}, INSTANCE_EXCHANGE_PROFILE,
+        'batch_B', port=7, stacker=2, level=3)
+    name = 'cytomat_exchange_generated.hsl'
+    source = files[name].decode('ascii').split('// $$author=')[0]
+    assert before in source
+    files[name] = make_hsl_artifact(name, source.replace(before, after).splitlines(), generation_time='2026-11-04 00:00').content
+    artifacts = tuple(MethodArtifact(n, 'application/octet-stream', b, sha256(b).hexdigest()) for n,b in files.items())
+    snapshot = backend.snapshot()
+    result = backend.execute(SimulationBundleRequest(artifacts, {'entrypoint':name}), 'wrong-argument')
+    assert result.outcome == 'rejected', result.evidence
+    assert backend.snapshot() == snapshot

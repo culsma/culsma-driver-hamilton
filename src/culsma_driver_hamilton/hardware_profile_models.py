@@ -31,7 +31,7 @@ class HamiltonResolvedPlatePlacement:
     installation_id: str
     installation_revision: int
     support_model: str
-    home: str
+    home: str | None
     endpoint: str
     carrier: str
     site: str

@@ -23,14 +23,12 @@ def test_only_transportable_plate_sets_advertise_exchange():
     settings = HamiltonHeaterShakerConfigurationInteractor()
     assert settings.capabilities(c)['orbital_shake']['hhs']['plates_per_round'] == 1
     c['layout']['layout']['objects'][1]['angle_deg'] = 90
-    with pytest.raises(MethodPreparationError):
-        settings.capabilities(c)
+    assert settings.capabilities(c)['thermal_hold']['hhs']['labware'] == ['A']
     c['processing']['hhs']['loading'] = 'declared_simulation_fixture'
     del c['processing']['hhs']['transport_endpoint']
-    with pytest.raises(MethodPreparationError):
-        settings.capabilities(c)
+    assert settings.capabilities(c)['thermal_hold']['hhs']['labware'] == ['A', 'B']
     c['processing']['hhs']['labware'] = ['A']
-    assert 'plates_per_round' not in settings.capabilities(c)['thermal_hold']['hhs']
+    assert settings.capabilities(c)['thermal_hold']['hhs']['plates_per_round'] == 1
 
 
 def test_generated_exchange_uses_each_rounds_own_home_plate():

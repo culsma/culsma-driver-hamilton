@@ -17,31 +17,37 @@ class HamiltonCytomatTubeConfigurationInteractor:
         settings = configuration.get("processing", {}).get("cytomat_tubes")
         if settings is None:
             return None
+        if isinstance(settings, dict):
+            settings = HamiltonProcessingLabwareInteractor().resolve(
+                configuration, settings, 'HAM_CYTOMAT_TUBE_HOLDER_INVALID', tubes=True)
         if (configuration.get("execution_strategy", "stepwise") != "stepwise"
                 or not isinstance(settings, dict)
                 or set(settings) != {"module_id", "labware", "holder_positions"}
                 or not isinstance(settings["module_id"], str) or not settings["module_id"]
-                or not isinstance(settings["labware"], str)
                 or not isinstance(settings["holder_positions"], list)
                 or not settings["holder_positions"]
                 or any(not isinstance(group, list) or not group or
                        any(not isinstance(well, str) for well in group)
                        for group in settings["holder_positions"])):
             raise MethodPreparationError("HAM_CYTOMAT_TUBE_CONFIGURATION_INVALID", "Local stepwise tube-holder fixture required")
-        labware = settings["labware"]
         positions = [well for group in settings["holder_positions"] for well in group]
-        HamiltonProcessingLabwareInteractor().require_tube_positions(
-            configuration, labware, positions, "HAM_CYTOMAT_TUBE_HOLDER_INVALID")
+        owner = HamiltonProcessingLabwareInteractor()
+        from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+        for model in owner.compatible_models(configuration, configuration['processing']['cytomat_tubes'],
+                'HAM_CYTOMAT_TUBE_HOLDER_INVALID', tubes=True):
+            owner.require_model_positions(HamiltonDeviceLayoutInteractor.models[model], positions, 'HAM_CYTOMAT_TUBE_HOLDER_INVALID')
+        for labware in settings['labware']:
+            HamiltonProcessingLabwareInteractor().require_tube_positions(
+                configuration, labware, positions, "HAM_CYTOMAT_TUBE_HOLDER_INVALID")
         return settings
 
     def capabilities(self, configuration):
         settings = self.validate(configuration)
         if settings is None:
             return {}
-        labware = settings["labware"]
         return {"thermal_hold": {settings["module_id"]: {
-            "labware": [labware], "instrument_kind": "incubator",
-            "holders_per_round": 1, "exposure_groups": {labware: settings["holder_positions"]},
+            "labware": settings['labware'], "instrument_kind": "incubator",
+            "holders_per_round": 1, "exposure_groups": {name: settings["holder_positions"] for name in settings['labware']},
             "temperature_range_celsius": [22, 50],
             "maximum_hold_seconds": MAXIMUM_HOLD_SECONDS,
             "environment_conditions": {name: {"unit": "%", "minimum": 0, "maximum": 100}
@@ -57,13 +63,16 @@ class HamiltonCytomatTubeInteractor:
         self.backend = backend
 
     def matches(self, labwares):
-        return self.settings is not None and labwares == {self.settings["labware"]}
+        return self.settings is not None and len(labwares) == 1 and labwares <= set(self.settings['labware'])
 
     def prepare(self, intent, bindings):
         if self.settings is not None and not getattr(self.backend, "supports_local_cytomat_tubes", False):
             raise MethodPreparationError("HAM_CYTOMAT_TUBE_LOCAL_ONLY", "Tube-holder fixtures require the local simulator")
 
-        labware = self.settings["labware"]
+        if self.settings is None:
+            raise MethodPreparationError('HAM_CYTOMAT_TUBE_NOT_CONFIGURED', 'No tube incubator is configured')
+        labware = HamiltonProcessingLabwareInteractor().select(
+            intent.targets, bindings, self.settings['labware'], 'HAM_CYTOMAT_TUBE_SCOPE_UNSUPPORTED')
         targets = {target.container_id for target in intent.targets}
         wells = {binding.well for binding in bindings
                  if binding.reference.container_id in targets and binding.labware == labware}

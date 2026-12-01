@@ -5,6 +5,7 @@ not interpreted as firmware. Only the reviewed native layout and method structur
 are accepted. Environment/dwell values remain inputs, never measured outcomes.
 """
 from decimal import Decimal
+from dataclasses import replace
 from hashlib import sha256
 import json
 import re
@@ -13,6 +14,7 @@ from .models import DecodedAction, DecodedMethod, SimulationError
 from ..interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 
 
+INSTANCE_EXCHANGE_PROFILE = 'c5_native_instance_exchange_v1'
 EXCHANGE_PROFILE = 'c5_native_exchange_d1_cy_20261104'
 # Independently retained from the two official native traces. Do not import the
 # emitter's allowlist: the model must reject a newly emitted, unreviewed route.
@@ -39,8 +41,7 @@ class HamiltonCytomatExchangeDecodeInteractor:
     structure_sha256 = '009bb7525cb2b5cdb4b56a0fa99416530fe856aef7d73d4c6b09bbf574ed593c'
 
     def validate_dependencies(self, files, profile, step_file='cytomat_exchange_generated.stp'):
-        if (profile.cytomat is None or profile.cytomat.profile_id not in EXCHANGE_LAYOUT_BODIES
-                or profile.cytomat.labware != 'DWP96_D1'):
+        if (profile.cytomat is None or profile.cytomat.profile_id not in (*EXCHANGE_LAYOUT_BODIES, INSTANCE_EXCHANGE_PROFILE)):
             raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_PROFILE_REQUIRED')
         entrypoint = step_file[:-4] + '.hsl'
         sdk = b'#include "transport_sdk/Exchange.hsl"' in files[entrypoint]
@@ -51,9 +52,25 @@ class HamiltonCytomatExchangeDecodeInteractor:
         expected_init = self.sdk_initialization_sha256 if sdk else self.initialization_sha256
         raw = files['layout_generated.lay']
         HamiltonNativeArchiveInteractor().validate_checksum(raw)
-        if (sha256(raw[:raw.rfind(b'\r\n* $$author=')]).hexdigest() != EXCHANGE_LAYOUT_BODIES[profile.cytomat.profile_id]
-                or sha256(files[step_file]).hexdigest() != expected_init):
+        if profile.cytomat.profile_id == INSTANCE_EXCHANGE_PROFILE:
+            self.validate_instance_layout(raw, profile.cytomat)
+            layout_matches = True
+        else:
+            layout_matches = sha256(raw[:raw.rfind(b'\r\n* $$author=')]).hexdigest() == EXCHANGE_LAYOUT_BODIES[profile.cytomat.profile_id]
+        if not layout_matches or sha256(files[step_file]).hexdigest() != expected_init:
             raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_LAYOUT_OR_STEPS_CHANGED')
+
+    def validate_instance_layout(self, raw, module):
+        archive = HamiltonNativeArchiveInteractor()
+        section, _ = archive.read_section(raw, 8)
+        fields = dict(section.fields)
+        rows = {fields[f'Labware.{i}.Id']: {key[len(f'Labware.{i}.'):]: value
+                for key, value in fields.items() if key.startswith(f'Labware.{i}.')}
+                for i in range(1, int(fields['Labware.Cnt']) + 1)}
+        for name in (*module.labwares, module.labware, 'DWP96_CY'):
+            row = rows.get(name, {})
+            if row.get('File', '').replace('\\', '/').split('/')[-1] != 'ABg_96_VB_DWP_2200ul.rck' or row.get('Angle') != '0':
+                raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_LAYOUT_OR_STEPS_CHANGED')
 
     def batch_prelude(self, body, files, profile):
         self.validate_dependencies(files, profile, 'execution_batch_generated.stp')
@@ -65,7 +82,7 @@ class HamiltonCytomatExchangeDecodeInteractor:
 
     def batch_fragment(self, body, cursor, profile, codec):
         rows = body[cursor:]
-        if len(rows)<9 or rows[2][1]!='TRANSPORTCONTROLLER::IPG_DeckToCytomat(ML_STAR,"DWP96_D1");':
+        if len(rows)<9 or rows[2][1]!=f'TRANSPORTCONTROLLER::IPG_DeckToCytomat(ML_STAR,{json.dumps(profile.cytomat.labware)});':
             raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_FRAGMENT_CHANGED')
         base = rows[:2] + rows[3:]
         fragment = codec.cytomat_fragment(base, 0, profile)
@@ -74,17 +91,17 @@ class HamiltonCytomatExchangeDecodeInteractor:
         actions, count = fragment
         back = count+1
         if [v for _,v in rows[back:back+2]] != [
-                'TRANSPORTCONTROLLER::IPG_CytomatToDeck(ML_STAR,"DWP96_D1");',
+                f'TRANSPORTCONTROLLER::IPG_CytomatToDeck(ML_STAR,{json.dumps(profile.cytomat.labware)});',
                 'TRANSPORTCONTROLLER::IPG_Park(ML_STAR);']:
             raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_FRAGMENT_CHANGED')
         def move(kind, function, index, location=''):
             return DecodedAction(kind, function, rows[index][0], location)
         return actions[:2] + [
-            move('cy_exchange_get', 'IPG_DeckToCytomat', 2, 'deck:DWP96_D1'),
+            move('cy_exchange_get', 'IPG_DeckToCytomat', 2, 'deck:' + profile.cytomat.labware),
             move('cy_exchange_put', 'IPG_DeckToCytomat', 2, 'deck:DWP96_CY'),
         ] + actions[2:] + [
             move('cy_exchange_get', 'IPG_CytomatToDeck', back, 'deck:DWP96_CY'),
-            move('cy_exchange_put', 'IPG_CytomatToDeck', back, 'deck:DWP96_D1'),
+            move('cy_exchange_put', 'IPG_CytomatToDeck', back, 'deck:' + profile.cytomat.labware),
             move('cy_exchange_park', 'IPG_Park', back+1),
         ], count+3
 
@@ -95,6 +112,11 @@ class HamiltonCytomatExchangeDecodeInteractor:
         self.validate_dependencies(files, profile)
         lines = codec.source(files[entrypoint])
         source = '\n'.join(line for _, line in lines)
+        homes = re.findall(r'IPG_DeckToCytomat\(ML_STAR,("(?:\\.|[^"\\])*")\)', source)
+        if len(homes) != 1 or json.loads(homes[0]) not in (profile.cytomat.labwares or (profile.cytomat.labware,)):
+            raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_ARGUMENTS_INVALID')
+        home = json.loads(homes[0])
+        profile = replace(profile, cytomat=replace(profile.cytomat, labware=home))
         environment = re.findall(r'SetEnvironment\(moduleId,([\d.]+),([\d.]+),([\d.]+),([\d.]+)\)', source)
         duration = re.findall(r'holdTimer.SetTimer\(([\d.]+)\)', source)
         if len(environment) != 1 or not 1 <= len(duration) <= 72:
@@ -107,6 +129,8 @@ class HamiltonCytomatExchangeDecodeInteractor:
                 or not 0 < seconds <= 72*3600 or any(not 0 < codec.number(v) <= 3600 for v in duration)):
             raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_PARAMETERS_UNSUPPORTED')
         structure = re.sub(r'SetEnvironment\(moduleId,[^)]*\)', 'SetEnvironment(moduleId,@ENV@)', source)
+        module = profile.cytomat
+        structure = self.normalize_arguments(structure, module, home)
         timer_block = r'phase="SET_TIMER";\nresult=holdTimer.SetTimer\([\d.]+\);\nCheck\("SET_TIMER",result\);\nphase="WAIT_TIMER";\nresult=holdTimer.WaitTimer\(hslFalse\);\nCheck\("WAIT_TIMER",result\);'
         blocks = re.findall(timer_block, structure)
         if len(blocks) != len(duration):
@@ -123,12 +147,12 @@ class HamiltonCytomatExchangeDecodeInteractor:
             ('cytomat_connect', 'result=ThermoScientific_Cytomat_Interface::Initialize(', '', ()),
             ('cytomat_set_environment', 'result=ThermoScientific_Cytomat_Interface::SetEnvironment(', '', parameters),
             ('cytomat_read_environment', 'result=ThermoScientific_Cytomat_Interface::GetEnvironment(', '', ()),
-            ('cy_exchange_get', 'TRANSPORTCONTROLLER::IPG_DeckToCytomat(', 'deck:DWP96_D1', ()),
+            ('cy_exchange_get', 'TRANSPORTCONTROLLER::IPG_DeckToCytomat(', 'deck:' + profile.cytomat.labware, ()),
             ('cy_exchange_put', 'TRANSPORTCONTROLLER::IPG_DeckToCytomat(', 'deck:DWP96_CY', ()),
-            ('cytomat_store', 'result=ThermoScientific_Cytomat_Interface::StorePlateByPosition(', '1:1', ()),
-            ('cytomat_retrieve', 'result=ThermoScientific_Cytomat_Interface::GetPlateByPosition(', '1:1', ()),
+            ('cytomat_store', 'result=ThermoScientific_Cytomat_Interface::StorePlateByPosition(', f'{module.stacker}:{module.level}', ()),
+            ('cytomat_retrieve', 'result=ThermoScientific_Cytomat_Interface::GetPlateByPosition(', f'{module.stacker}:{module.level}', ()),
             ('cy_exchange_get', 'TRANSPORTCONTROLLER::IPG_CytomatToDeck(', 'deck:DWP96_CY', ()),
-            ('cy_exchange_put', 'TRANSPORTCONTROLLER::IPG_CytomatToDeck(', 'deck:DWP96_D1', ()),
+            ('cy_exchange_put', 'TRANSPORTCONTROLLER::IPG_CytomatToDeck(', 'deck:' + profile.cytomat.labware, ()),
             ('cy_exchange_park', 'TRANSPORTCONTROLLER::IPG_Park(', '', ()),
             ('cytomat_disconnect', 'result=ThermoScientific_Cytomat_Interface::Terminate(', '', ()),
         ]
@@ -140,22 +164,38 @@ class HamiltonCytomatExchangeDecodeInteractor:
         for kind, marker, location, params in specs:
             matches = [n for n,line in lines if line.startswith(marker)]
             offset = offsets.get(marker,0) if kind.startswith('cytomat_timer_') else 0
-            actions.append(DecodedAction(kind,marker.split('(')[0],matches[offset],location,parameters=params))
+            actions.append(DecodedAction(kind,marker.split('(')[0],matches[offset],location,parameters=params,
+                                         labware=home if kind != 'initialize' else ''))
             offsets[marker] = offset+1
         actions = tuple(actions)
         identities = tuple(sorted((name, sha256(raw).hexdigest()) for name, raw in files.items()))
         digest = sha256(json.dumps(identities).encode()).hexdigest()
         return DecodedMethod(entrypoint, digest, identities, actions, codec.layout(files['layout_generated.lay']), 'batch')
 
+    def normalize_arguments(self, source, module, home):
+        """Check every actual argument before comparing the canonical structure."""
+        substitutions = [
+            (f'{function}(ML_STAR,{json.dumps(home)})', f'{function}(ML_STAR,"DWP96_D1")')
+            for function in ('IPG_DeckToCytomat', 'IPG_CytomatToDeck')]
+        substitutions.append((f'::Initialize({module.port},ThermoScientific_', '::Initialize(1,ThermoScientific_'))
+        substitutions.extend((f'{function}(moduleId,{module.stacker},{module.level},hslTrue)',
+                              f'{function}(moduleId,1,1,hslTrue)')
+                             for function in ('StorePlateByPosition', 'GetPlateByPosition'))
+        for configured, canonical in substitutions:
+            if source.count(configured) != 1:
+                raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_ARGUMENTS_INVALID', configured)
+            source = source.replace(configured, canonical)
+        return source
+
 
 class HamiltonCytomatExchangeSimulationInteractor:
     """Independent gripper/occupancy transitions between the reviewed endpoints."""
 
     def apply(self, action, state, profile):
-        if profile.cytomat is None or profile.cytomat.profile_id not in EXCHANGE_LAYOUT_BODIES:
+        if profile.cytomat is None or profile.cytomat.profile_id not in (*EXCHANGE_LAYOUT_BODIES, INSTANCE_EXCHANGE_PROFILE):
             raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_PROFILE_REQUIRED')
         plate = profile.cytomat.labware
-        endpoints = {'deck:DWP96_D1', 'deck:DWP96_CY'}
+        endpoints = {'deck:' + profile.cytomat.labware, 'deck:DWP96_CY'}
         if (not state.cytomat_connected or state.tip_attached or Decimal(state.channel_volume_uL)
                 or state.hig_spinning or state.hhs_locked or state.hhs_shaking_rpm
                 or state.hhs_temperature_setpoint is not None):

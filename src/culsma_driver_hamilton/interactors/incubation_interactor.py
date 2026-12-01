@@ -23,6 +23,8 @@ class HamiltonIncubationConfigurationInteractor:
         if 'cytomat' not in processing:
             return None
         value = processing['cytomat']
+        if isinstance(value, dict):
+            value = HamiltonProcessingLabwareInteractor().resolve(configuration, value, 'HAM_CYTOMAT_PLATE_BINDING_REQUIRED')
         required = {'module_id', 'labware', 'stacker', 'level', 'environment', 'loading', 'end_environment'}
         native = isinstance(value, dict) and value.get('loading') == 'robot_transport_simulation'
         if native:
@@ -34,12 +36,23 @@ class HamiltonIncubationConfigurationInteractor:
                 or re.fullmatch(r'[A-Za-z0-9_-]+', value['module_id']) is None):
             raise MethodPreparationError('HAM_CYTOMAT_SIMULATION_CONFIGURATION_REQUIRED', 'Explicit Cytomat simulation fixture required')
         if native and (value['transport_profile'] not in (*EXCHANGE_LAYOUT_BODIES, INSTANCE_EXCHANGE_PROFILE)
-                       or (value['transport_profile'] != INSTANCE_EXCHANGE_PROFILE and value['labware'] != ['DWP96_D1'])
                        or configuration['layout'].get('schema') != 'hamilton_layout_instances_v1'):
             raise MethodPreparationError('HAM_CYTOMAT_EXCHANGE_PROFILE_UNSUPPORTED',
-                'The reviewed D1/CY simulation route and imported instance layout are required')
+                'An imported instance layout and a supported Cytomat exchange profile are required')
+        if native:
+            # Migrate legacy scene snapshots to the existing per-instance route.
+            value['transport_profile'] = INSTANCE_EXCHANGE_PROFILE
+            from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+            rows = HamiltonDeviceLayoutInteractor.project(configuration['layout'])
+            if ('DWP96_CY' in configuration['execution']['capacities_uL']
+                    or rows.get('DWP96_CY', {}).get('model') != 'ABg_96_VB_DWP_2200ul'
+                    or rows.get('DWP96_CY', {}).get('native_angle_deg') != 0):
+                raise MethodPreparationError('HAM_CYTOMAT_EXCHANGE_LAYOUT_UNSUPPORTED',
+                    'The registered grip geometry and an empty exchange endpoint are required')
+            value['labware'] = HamiltonProcessingLabwareInteractor().native_candidates(
+                configuration, value['labware'], 'ABg_96_VB_DWP_2200ul', 0)
         plates = value.get('labware')
-        if not isinstance(plates, list) or not plates or len(set(plates)) != len(plates):
+        if not isinstance(plates, list) or len(set(plates)) != len(plates):
             raise MethodPreparationError('HAM_CYTOMAT_PLATE_BINDING_REQUIRED', 'Distinct installed plates required')
         for plate in plates:
             HamiltonProcessingLabwareInteractor().require_plate(configuration, [plate],
@@ -58,7 +71,7 @@ class HamiltonIncubationConfigurationInteractor:
         return {'thermal_hold': {settings['module_id']: {'labware': settings['labware'],
             'loading': settings['loading'], 'instrument_kind': 'incubator', 'temperature_range_celsius': [25, 50],
             # Each native exchange stores and retrieves one plate at the configured slot.
-            **({'plates_per_round': 1} if settings.get('transport_profile') == INSTANCE_EXCHANGE_PROFILE else {}),
+            'plates_per_round': 1,
             'maximum_hold_seconds': HamiltonCytomatMethodInteractor.maximum_hold_seconds,
             'environment_conditions': {name: {'unit':'%', 'minimum':0, 'maximum':100}
                                        for name in ('co2','o2','humidity')},
@@ -73,14 +86,15 @@ class HamiltonIncubationInteractor:
         self.emitter = emitter or HamiltonCytomatMethodInteractor()
         self.layout_exporter = layout_exporter
 
-    def exchange_artifacts(self, intent, plate=None):
+    def exchange_artifacts(self, intent, plate):
         if self.layout_exporter is None:
             raise MethodPreparationError('HAM_CYTOMAT_EXCHANGE_LAYOUT_REQUIRED', 'Native layout exporter required')
         snapshot = HamiltonLayoutSnapshotInteractor(self.layout_exporter.archive, self.layout_exporter.repository)
         content = snapshot.content(self.configuration['layout'])
         return HamiltonCytomatExchangeMethodInteractor().prepare(content, intent.temperature_celsius,
-            intent.duration_seconds, self.environment(intent), self.settings['transport_profile'], plate or self.settings['labware'][0], mode=self.configuration['mode'],
-            port=HamiltonExecutionContext(self.configuration['mode']).cytomat_port(self.settings))
+            intent.duration_seconds, self.environment(intent), self.settings['transport_profile'], plate, mode=self.configuration['mode'],
+            port=HamiltonExecutionContext(self.configuration['mode']).cytomat_port(self.settings),
+            stacker=self.settings['stacker'], level=self.settings['level'])
 
     def environment(self, intent):
         conditions = intent.environment_conditions

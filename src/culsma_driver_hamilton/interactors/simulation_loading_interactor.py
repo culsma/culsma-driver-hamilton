@@ -58,19 +58,62 @@ class HamiltonSimulationLoadingInteractor:
             available_tips=['/'.join(address) for address in HamiltonTipInventoryInteractor().addresses(tips)])
         if catalogue.get('aspiration_methods'):
             raw['profile']['aspiration_methods'] = deepcopy(catalogue['aspiration_methods'])
+        self.configure_peripherals(raw, configuration)
         self.configure_tube_incubator(raw, configuration)
         self.configure_tube_vortex(raw, configuration)
         return raw
 
+    def configure_peripherals(self, raw, configuration):
+        """Use the station's installed modules, including for old bundled templates."""
+        from .processing_interactor import HamiltonProcessingConfigurationInteractor
+        processing = configuration.get('processing', {})
+        validators = {name: validator for name, _, _, validator in HamiltonProcessingConfigurationInteractor.modules}
+        defaults = {'hig': 'declared_simulation_fixture_r1', 'hhs': 'vantage_b1_device5_fixture_r1',
+                    'cytomat': 'c5_com1_slot1_fixture_r1', 'magnetic': 'local_passive_magnet_v1'}
+        raw['state'].pop('plate_locations', None)
+        for key in ('cytomat_tubes', 'hhs_vortex'):
+            if key not in processing:
+                raw['profile'].pop(key, None)
+        for profile_key, module_key in (('hig', 'centrifuge'), ('hhs', 'hhs'),
+                                        ('cytomat', 'cytomat'), ('magnetic', 'magnet')):
+            if module_key not in processing:
+                raw['profile'].pop(profile_key, None)
+                continue
+            settings = validators[module_key]().validate(configuration)
+            plates = settings['labware']
+            if not plates:
+                raw['profile'].pop(profile_key, None)
+                continue
+            profile = {'profile_id': defaults[profile_key]}
+            raw['profile'][profile_key] = profile
+            profile.update(labware=plates[0], labwares=list(plates))
+            if profile_key == 'hig' and configuration.get('motion') is not None:
+                profile['profile_id'] = configuration['motion']['profile_id']
+            if profile_key == 'hhs':
+                profile.update({key: settings[key] for key in ('connection_type', 'device_count', 'device_index', 'peripherybox_node')})
+            if profile_key == 'cytomat':
+                if settings.get('transport_profile') == 'c5_native_instance_exchange_v1':
+                    profile['profile_id'] = settings['transport_profile']
+                from ..execution_context import HamiltonExecutionContext
+                profile.update(port=HamiltonExecutionContext(configuration['mode']).cytomat_port(settings),
+                               stacker=settings['stacker'], level=settings['level'])
+            if profile_key == 'magnetic':
+                profile['module_id'] = settings['module_id']
+            raw['state'].setdefault('plate_locations', {}).update({name: 'deck:' + name for name in plates})
+            if profile_key == 'cytomat':
+                raw['state'].setdefault('cytomat_slots', {})
+        if not any(raw['profile'].get(key) for key in ('hig', 'hhs', 'cytomat', 'magnetic')):
+            raw['state'].pop('plate_locations', None)
+        if 'cytomat' not in raw['profile'] and 'cytomat_tubes' not in processing:
+            raw['state'].pop('cytomat_slots', None)
+
     def configure_tube_vortex(self, raw, configuration):
         from .tube_vortex_interactor import HamiltonTubeVortexConfigurationInteractor
         settings = HamiltonTubeVortexConfigurationInteractor().validate(configuration)
-        if settings is None:
+        if settings is None or not settings['labware']:
+            raw['profile'].pop('hhs_vortex', None)
             return
-        declared = {'labware': settings['labware'], 'positions': list(settings['positions'])}
-        if raw['profile'].get('hhs_vortex', declared) != declared:
-            raise SimulationError('HAM_LOCAL_HHS_VORTEX_PROFILE_CONFLICT')
-        raw['profile']['hhs_vortex'] = declared
+        raw['profile']['hhs_vortex'] = {'labwares': list(settings['labware']), 'positions': list(settings['positions'])}
 
     def configure_tube_incubator(self, raw, configuration):
         """Carry an explicit local tube-holder configuration into this run's model.
@@ -83,9 +126,11 @@ class HamiltonSimulationLoadingInteractor:
             return
         from .cytomat_tube_interactor import HamiltonCytomatTubeConfigurationInteractor
         settings = HamiltonCytomatTubeConfigurationInteractor().validate(configuration)
-        declared = {settings['labware']: deepcopy(settings['holder_positions'])}
-        existing = raw['profile'].get('cytomat_tubes')
-        if existing is not None and existing != declared:
-            raise SimulationError('HAM_LOCAL_CYTOMAT_TUBE_PROFILE_CONFLICT')
+        if not settings['labware']:
+            raw['profile'].pop('cytomat_tubes', None)
+            if 'cytomat' not in raw['profile']:
+                raw['state'].pop('cytomat_slots', None)
+            return
+        declared = {name: deepcopy(settings['holder_positions']) for name in settings['labware']}
         raw['profile']['cytomat_tubes'] = declared
         raw['state'].setdefault('cytomat_slots', {})

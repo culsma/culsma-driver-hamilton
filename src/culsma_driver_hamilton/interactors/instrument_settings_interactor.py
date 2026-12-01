@@ -60,17 +60,11 @@ class HamiltonInstrumentSettingsInteractor:
             return None
         placement = settings.get('placement')
         if placement is None:
-            # Local simulation associates the instrument with its served plate.
-            # Resolve that site from the declared deck; no new route is inferred.
-            labware = settings['labware']
-            if len(labware) != 1:
+            endpoint = settings.get('transport_endpoint')
+            if endpoint is None:
                 return None
-            layout = configuration['layout']
-            if layout['schema'] == 'hamilton_layout_instances_v1':
-                row = next((row for row in layout['layout']['objects'] if row['id'] == labware[0]), {})
-                placement = {'carrier': row.get('parent'), 'site': row.get('site')}
-            else:
-                placement = layout.get('labware', {}).get(labware[0], {})
+            from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+            placement = HamiltonDeviceLayoutInteractor.project(configuration['layout']).get(endpoint, {})
         carrier, site = placement.get('carrier'), placement.get('site')
         if carrier and site:
             return {'kind': 'deck_site', 'carrier': carrier, 'site': site}
@@ -80,7 +74,9 @@ class HamiltonInstrumentSettingsInteractor:
         if key == 'pipetting':
             return {'Liquid class': configuration['execution']['liquid_class']}
         if key == 'magnet':
-            return {'Type': 'Passive magnetic rack', 'Associated plate': ', '.join(settings['labware']),
+            from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
+            models = HamiltonProcessingLabwareInteractor().compatible_models(configuration, settings, 'HAM_MAGNETIC_PLATE_BINDING_REQUIRED')
+            return {'Type': 'Passive magnetic rack', 'Compatible plate models': ', '.join(models),
                     'Aspiration height (mm)': str(configuration['execution']['pipetting']['aspiration_height_mm'])}
         return {}
 

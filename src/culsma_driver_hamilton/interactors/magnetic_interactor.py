@@ -15,6 +15,9 @@ class HamiltonMagneticConfigurationInteractor:
     def validate(self, configuration):
         value=configuration.get('processing',{}).get('magnet')
         if value is None:return None
+        from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
+        if isinstance(value, dict):
+            value = HamiltonProcessingLabwareInteractor().resolve(configuration, value, 'HAM_MAGNETIC_PLATE_BINDING_REQUIRED')
         required={'module_id','labware','kind','execution'}
         # Old snapshots carried a mirrored height; validate it when present.
         if isinstance(value, dict) and 'aspirate_height_mm' in value:
@@ -26,22 +29,25 @@ class HamiltonMagneticConfigurationInteractor:
                 or set(value)!=required | ({'placement'} if value.get('execution')=='venus_simulation' else set())
                 or value.get('kind')!='passive_rack'
                 or not isinstance(value.get('module_id'),str) or re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]*',value['module_id']) is None
-                or not isinstance(value.get('labware'),list) or len(value['labware'])!=1
-                or not isinstance(value['labware'][0],str)
-                or value['labware'][0] not in configuration.get('well_positions',{})
-                or value['labware'][0] not in configuration['execution']['capacities_uL']
+                or not isinstance(value.get('labware'),list)
+                or any(name not in configuration.get('well_positions', {}) for name in value['labware'])
                 or type(height) not in (int,float) or not isfinite(height)
                 or type(value.get('aspirate_height_mm', height)) not in (int,float)
                 or value.get('aspirate_height_mm', height) != height):
             raise MethodPreparationError('HAM_MAGNETIC_LOCAL_PROFILE_REQUIRED','Explicit local passive-rack profile and matching aspiration height required')
         if value['execution']=='venus_simulation':
             self.validate_native(configuration, value)
+            value['labware'] = HamiltonProcessingLabwareInteractor().native_candidates(
+                configuration, value['labware'], 'ABg_96_VB_DWP_2200ul', 0)
         return deepcopy(value)
 
     def validate_native(self, configuration, settings):
         """Require the accepted native geometry and final-only execution explicitly."""
         placement=settings['placement']
         layout=configuration['layout']
+        from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
+        models = HamiltonProcessingLabwareInteractor().compatible_models(configuration,
+            configuration['processing']['magnet'], 'HAM_MAGNETIC_LAYOUT_UNSUPPORTED')
         if isinstance(placement, dict) and 'installation_id' in placement:
             from .hardware_resolution_interactor import HamiltonHardwareResolutionInteractor
             if set(placement) != {'carrier', 'site', 'installation_id'}:
@@ -61,16 +67,14 @@ class HamiltonMagneticConfigurationInteractor:
         if layout['schema'] == 'hamilton_layout_instances_v1':
             rows = {row['id']: row for row in layout['layout']['objects']}
             carrier = rows.get(placement['carrier'], {})
-            plate = rows.get(settings['labware'][0], {})
             occupied = any(p['parent'] == placement['carrier'] and p['site'] == placement['site'] for p in rows.values())
             occupied |= any(p['site'] == placement['site'] for c in layout['layout'].get('diagram', {}).get('scene', {}).get('carriers', [])
                             if c['id'] == placement['carrier'] for p in c['placements'])
         else:
             carrier=layout['carriers'].get(placement['carrier'],{})
-            plate=layout['labware'].get(settings['labware'][0],{})
             occupied = any(p['carrier']==placement['carrier'] and p['site']==placement['site']
                            for p in layout['labware'].values())
-        if (carrier.get('model')!='CAR_HHS_3DWP' or plate.get('model')!='ABg_96_VB_DWP_2200ul'
+        if (carrier.get('model')!='CAR_HHS_3DWP' or models != ['ABg_96_VB_DWP_2200ul']
                 or occupied):
             raise MethodPreparationError('HAM_MAGNETIC_LAYOUT_UNSUPPORTED',
                 'Use an empty CAR_HHS_3DWP site and an ABgene 2.2 mL plate')
@@ -131,9 +135,26 @@ class HamiltonMagneticInteractor:
         return HamiltonMagneticIntent(intent.step_id,tuple(ResolvedContainerRef(t.container_id) for t in intent.targets),
             getattr(intent,'duration_seconds',0),release)
 
+    def operation_plate(self, intent, bindings):
+        from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
+        if not bindings and getattr(intent, 'producer_step_id', None) is not None:
+            # Stepwise condition cleanup has the producer identity, but no
+            # binding map. Recover its actual retained load from durable state.
+            if self.settings['execution'] == 'local_model_only':
+                state = self.backend.snapshot()['state']
+                plates = [name for name, location in state['plate_locations'].items()
+                          if location == 'module:' + self.settings['module_id']]
+                if (state['magnetic_producer'] == intent.producer_step_id
+                        and len(plates) == 1 and plates[0] in self.settings['labware']):
+                    return plates[0]
+            raise MethodPreparationError('HAM_MAGNETIC_PRODUCER_REQUIRED', 'Release requires the recorded retained load')
+        return HamiltonProcessingLabwareInteractor().select(intent.targets, bindings, self.settings['labware'],
+                                                             'HAM_MAGNETIC_TARGET_UNSUPPORTED')
+
     def commands(self, intent, bindings):
         if self.settings is None:raise MethodPreparationError('HAM_MAGNETIC_NOT_CONFIGURED','Configure a local magnetic profile')
-        s=self.settings;plate=s['labware'][0]
+        s=self.settings
+        plate=self.operation_plate(intent, bindings)
         common={'labware':plate,'module_id':s['module_id']}
         if intent.producer_step_id is not None:
             if not isinstance(intent.producer_step_id,str) or not intent.producer_step_id:
@@ -162,7 +183,7 @@ class HamiltonMagneticInteractor:
         release=value.producer_step_id is not None
         report={'entrypoint':artifact.name,'operation_kind':'magnetic_release' if release else 'magnetic_separation',
             'local_model_only':True,'simulation_fidelity':'local_model_only','module_id':self.settings['module_id'],
-            'labware':self.settings['labware'][0],'request':asdict(value),'vendor_validation':'not_performed'}
+            'labware':self.operation_plate(value, bindings),'request':asdict(value),'vendor_validation':'not_performed'}
         plan=PreparedHamiltonMagnetic(value,(artifact,),report,self.revision)
         self.backend.validate(plan)
         return plan

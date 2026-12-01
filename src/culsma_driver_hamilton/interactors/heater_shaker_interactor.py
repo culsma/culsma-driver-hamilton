@@ -20,6 +20,8 @@ class HamiltonHeaterShakerConfigurationInteractor:
         if 'hhs' not in processing:
             return None
         value = processing['hhs']
+        if isinstance(value, dict):
+            value = HamiltonProcessingLabwareInteractor().resolve(configuration, value, 'HAM_HHS_PLATE_BINDING_REQUIRED')
         required = {'module_id', 'labware', 'connection_type', 'device_count', 'device_index', 'peripherybox_node', 'loading'}
         if isinstance(value, dict) and value.get('loading') == 'robot_transport_simulation':
             required |= {'transport_endpoint'}
@@ -29,9 +31,8 @@ class HamiltonHeaterShakerConfigurationInteractor:
                 or re.fullmatch(r'[A-Za-z0-9_-]+', value['module_id']) is None):
             raise MethodPreparationError('HAM_HHS_SIMULATION_CONFIGURATION_REQUIRED', 'Explicit HHS station configuration required')
         plates = value['labware']
-        if (not isinstance(plates, list) or not plates or any(not isinstance(p, str) for p in plates)
-                or len(set(plates)) != len(plates)
-                or value['loading'] == 'declared_simulation_fixture' and len(plates) != 1):
+        if (not isinstance(plates, list) or any(not isinstance(p, str) for p in plates)
+                or len(set(plates)) != len(plates)):
             raise MethodPreparationError('HAM_HHS_PLATE_BINDING_REQUIRED', 'Distinct installed exchange plates required')
         for plate in plates:
             HamiltonProcessingLabwareInteractor().require_plate(configuration, [plate], 'HAM_HHS_PLATE_BINDING_REQUIRED')
@@ -41,6 +42,9 @@ class HamiltonHeaterShakerConfigurationInteractor:
             target = rows.get(value['transport_endpoint'], {})
             from .deck_transport_method_interactor import HamiltonDeckTransportMethodInteractor
             transport = HamiltonDeckTransportMethodInteractor()
+            plates = HamiltonProcessingLabwareInteractor().native_candidates(configuration, plates,
+                transport.handling['plate_model'], transport.handling['native_angle_deg'])
+            value['labware'] = plates
             for plate in plates:
                 transport.validate(rows[plate], target)
             if (configuration.get('execution_strategy') != 'batch' or configuration['layout']['schema'] != 'hamilton_layout_instances_v1'
@@ -58,7 +62,7 @@ class HamiltonHeaterShakerConfigurationInteractor:
         settings = self.validate(configuration)
         if settings is None:
             return {}
-        common = {**({'plates_per_round': 1} if settings['loading'] == 'robot_transport_simulation' else {}),
+        common = {'plates_per_round': 1,
                   'labware': settings['labware'], 'loading': settings['loading'],
                   'maximum_hold_seconds': HamiltonHHSMethodInteractor.maximum_hold_seconds,
                   'simulation_fidelity': 'vendor_control_flow_only'}

@@ -32,11 +32,12 @@ class HamiltonHardwareResolutionInteractor:
                 or set(hardware['installations']) != {installation_id}):
             raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_INVALID', 'Select one configured magnet installation')
         installation = hardware['installations'][installation_id]
-        keys = {'revision', 'profile', 'home', 'endpoint', 'reference_origins_mm'}
-        if (not isinstance(installation, dict) or set(installation) not in (keys | {'plate_lift_mm'}, keys | {'handoff_profile'},
+        keys = {'revision', 'profile', 'endpoint', 'reference_origins_mm'}
+        if (not isinstance(installation, dict) or set(installation) - {'home'} not in (keys | {'plate_lift_mm'}, keys | {'handoff_profile'},
                     keys | {'handoff_profile', 'traverse_profile'})
                 or type(installation['revision']) is not int or installation['revision'] < 1
-                or any(not isinstance(installation[k], str) or not installation[k] for k in ('home', 'endpoint'))
+                or not isinstance(installation['endpoint'], str) or not installation['endpoint']
+                or ('home' in installation and (not isinstance(installation['home'], str) or not installation['home']))
                 or not isinstance(installation['profile'], dict)
                 or set(installation['profile']) != {'id', 'revision', 'sha256'}
                 or type(installation['profile']['revision']) is not int):
@@ -50,7 +51,7 @@ class HamiltonHardwareResolutionInteractor:
         fit = (self.profiles.read(self.profiles.reference(support['handling'], revision=1))
                if 'plate_model' not in support else support)
         layout = configuration['layout']
-        home, endpoint = installation['home'], installation['endpoint']
+        home, endpoint = installation.get('home'), installation['endpoint']
         selection = installation.get('handoff_profile')
         geometry = (load_geometry(selection, reference, bundle_store())
                     if 'handoff_profile' in installation else None)
@@ -66,22 +67,24 @@ class HamiltonHardwareResolutionInteractor:
                 or configuration.get('motion') is not None
                 or home == endpoint or type(lift) not in (int, float) or not isfinite(lift) or lift <= 0
                 or magnet.get('execution') != 'venus_simulation'
-                or magnet.get('labware') != [home]
                 or endpoint in configuration.get('well_positions', {})
                 or endpoint in configuration['execution'].get('capacities_uL', {})
                 or any(b.get('labware') == endpoint for b in configuration['bindings'].values())):
             raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_INVALID', installation_id)
         rows = {row['id']: row for row in layout['layout']['objects']}
+        from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
+        compatible = HamiltonProcessingLabwareInteractor().compatible_models(configuration, magnet, 'HAM_HARDWARE_PLATE_UNSUPPORTED')
+        if compatible != [fit['plate_model']]:
+            raise MethodPreparationError('HAM_HARDWARE_PLATE_UNSUPPORTED', installation_id)
         carriers = {row['id']: row for row in layout['layout']['diagram']['scene']['carriers']}
         carrier_id, site = placement.get('carrier'), placement.get('site')
         if not isinstance(carrier_id, str) or not isinstance(site, str):
             raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_SITE_INVALID', installation_id)
         carrier = carriers.get(carrier_id, {})
         site_objects = [row['id'] for row in carrier.get('placements', []) if row['site'] == site]
-        if (not all(name in rows for name in (carrier_id, home, endpoint))
+        if (not all(name in rows for name in (carrier_id, endpoint))
                 or carrier.get('model') != support['carrier_model'] or rows[carrier_id]['angle_deg'] != 0
-                or site_objects != [endpoint] or rows[home]['parent'] != carrier_id
-                or rows[home]['site'] == site or rows[endpoint]['parent'] != 'default'):
+                or site_objects != [endpoint] or rows[endpoint]['parent'] != 'default'):
             raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_SITE_INVALID',
                 'The mounting site must contain only the declared native plate endpoint')
         hhs = processing.get('hhs')
@@ -89,9 +92,11 @@ class HamiltonHardwareResolutionInteractor:
             raise MethodPreparationError('HAM_HARDWARE_ENDPOINT_CONFLICT',
                 f'{endpoint} is reserved by magnet installation {installation_id} and also configured as the HHS transport endpoint')
         base = installation['reference_origins_mm']
-        if not isinstance(base, dict) or set(base) != {home, endpoint}:
+        if not isinstance(base, dict) or set(base) not in ({endpoint}, {home, endpoint}):
             raise MethodPreparationError('HAM_HARDWARE_REFERENCE_CHANGED', installation_id)
-        for name in (home, endpoint):
+        # The calibrated landing pose determines the support geometry. A former
+        # sample home neither defines that pose nor fixes future source plates.
+        for name in (endpoint,):
             row = rows[name]
             point = base[name]
             if (row['model'] != fit['plate_model'] or row['angle_deg'] != 0
@@ -111,6 +116,17 @@ class HamiltonHardwareResolutionInteractor:
         return HamiltonResolvedPlatePlacement(installation_id, installation['revision'], support['model'],
             home, endpoint, carrier_id, site, carrier['first'], origin, reference, fit['plate_model'], rows[endpoint]['angle_deg'],
             geometry.model_id if geometry else None, selection['bundle_sha256'] if geometry else None, traverse)
+
+    def normalize(self, configuration):
+        """Retain the calibrated support pose, without a sample-home reference."""
+        resolved = self.resolve(configuration)
+        result = deepcopy(configuration)
+        if resolved is not None:
+            installation = result['hardware_profiles']['installations'][resolved.installation_id]
+            installation.pop('home', None)
+            installation['reference_origins_mm'] = {
+                resolved.endpoint: installation['reference_origins_mm'][resolved.endpoint]}
+        return result
 
     def require_definition(self, layout, path, digest):
         if not any(row['path'].casefold() == path.casefold() and LabwareProfiles().matches(path, row['sha256'], digest)
@@ -197,10 +213,11 @@ class HamiltonHardwareResolutionInteractor:
         target['ZTrans'] = format(resolved.origin_mm[2], '.12g')
         endpoint_files = {}
         for selected in (clearance_by_step or {}).values():
-            endpoint, path = selected['endpoint'], selected['rack_path']
-            if endpoint_files.setdefault(endpoint, path) != path:
-                raise MethodPreparationError('HAM_HARDWARE_CLEARANCE_CONFLICT',
-                    f'{endpoint} requires incompatible native definitions in the same layout')
+            path = selected['rack_path']
+            for endpoint in selected.get('endpoints', [selected['endpoint']]):
+                if endpoint_files.setdefault(endpoint, path) != path:
+                    raise MethodPreparationError('HAM_HARDWARE_CLEARANCE_CONFLICT',
+                        f'{endpoint} requires incompatible native definitions in the same layout')
         for row in records.values():
             if isinstance(row, dict) and row.get('Id') in endpoint_files:
                 row['File'] = endpoint_files[row['Id']]

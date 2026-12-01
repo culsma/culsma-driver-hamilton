@@ -129,7 +129,7 @@ class HamiltonExecutionBatchInteractor:
                     module = d.heater_shaker
                 elif capability == 'thermal_hold':
                     converted = d.convert_thermal_intent(intent)
-                    module = d.select_thermal_interactor(converted, op.bindings, op.description.get('module_id'))
+                    module = d.select_thermal_interactor(converted, op.bindings, getattr(op, 'description', {}).get('module_id'))
                 else:
                     raise MethodPreparationError('HAM_BATCH_OPERATION_UNSUPPORTED', 'Unsupported typed operation')
                 validator = copy(module)
@@ -176,7 +176,9 @@ class HamiltonExecutionBatchInteractor:
         if magnetic and not d.mounted:
             placement = d.magnetic.settings['placement']
             layout = magnetic_method.geometry.execute(d.configuration['layout'], d.configuration['execution']['waste'],
-                d.magnetic.settings['labware'][0], placement['carrier'], placement['site'], placement.get('definition_reference'))
+                next(magnetic_method.operation_plates(operations, magnetic_kinds)[op.intent.step_id]
+                     for op, kind in zip(operations, magnetic_kinds) if kind == 'magnetic_separation'),
+                placement['carrier'], placement['site'], placement.get('definition_reference'))
         from .simulation_clock_interactor import HamiltonSimulationClockInteractor
         simulation_clock = HamiltonSimulationClockInteractor(d.configuration)
         artifacts = self.emit(operations, kinds, modules, layout, compilation, simulation_clock)
@@ -352,7 +354,8 @@ class HamiltonExecutionBatchInteractor:
                 if e['function'] != 'MountedTraverse' or any(f.pipette_traverse for f in compilation.fragments)), compilation.profile.monitoring)
             for fragment in compilation.fragments:
                 if has_magnet and modules['magnet']['routed'][fragment.plan.step_id]:
-                    fragment = magnet_method.transfer_fragment(fragment, modules['magnet']['labware'][0])
+                    fragment = magnet_method.transfer_fragment(fragment,
+                        magnet_method.operation_plates(operations, kinds)[fragment.plan.step_id])
                 monitored_fragments.append(fragment)
                 declarations, body = self.transfer_fragment(fragment, entries, compilation.profile, cleanup=True)
                 header += declarations
@@ -479,10 +482,15 @@ class HamiltonExecutionBatchInteractor:
             step_start = len(body)
             trace_step_id = execution_batch_trace_step_id(intent, kind)
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_BEGIN " + trace_step_id)});']
+            if kind in ('centrifuge', 'hhs', 'cytomat'):
+                module_key = 'hig' if kind == 'centrifuge' else kind
+                plate = (modules[kind]['cycles'][intent.step_id]['buckets']['0'] if kind == 'centrifuge'
+                         else modules[kind]['step_labware'][intent.step_id])
+                body += [f'Trace("[CULSMA_LOAD] {module_key} plate=",{hsl_string(plate)});']
             if kind == 'transfer':
                 body += fragments[intent.step_id]
             elif kind in ('magnetic_separation', 'magnetic_release'):
-                home, dock = modules['magnet']['labware'][0], magnet_method.endpoint
+                home, dock = self.device.magnetic.operation_plate(intent, op.bindings), magnet_method.endpoint
                 body += magnet_method.route(home if kind == 'magnetic_separation' else dock,
                                             dock if kind == 'magnetic_separation' else home, magnet_records)
                 if kind == 'magnetic_separation':

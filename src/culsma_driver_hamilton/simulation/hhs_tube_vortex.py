@@ -9,14 +9,17 @@ from .models import DecodedAction, DecodedMethod, SimulationError
 
 
 def load_hhs_vortex_positions(profile):
-    if (not isinstance(profile, dict) or set(profile) != {'labware', 'positions'}
-            or not isinstance(profile['labware'], str)
-            or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', profile['labware'])
+    if not isinstance(profile, dict) or set(profile) not in ({'labware', 'positions'}, {'labwares', 'positions'}):
+        raise SimulationError('HAM_LOCAL_HHS_VORTEX_PROFILE_INVALID')
+    names = profile.get('labwares', [profile.get('labware')])
+    if (not isinstance(names, list) or not names
+            or any(not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name) for name in names)
+            or len(set(names)) != len(names)
             or not isinstance(profile['positions'], list) or not profile['positions']
             or any(not isinstance(well, str) or not well.isdecimal() for well in profile['positions'])
             or len(set(profile['positions'])) != len(profile['positions'])):
         raise SimulationError('HAM_LOCAL_HHS_VORTEX_PROFILE_INVALID')
-    return frozenset(f"{profile['labware']}/{well}" for well in profile['positions'])
+    return frozenset(f'{name}/{well}' for name in names for well in profile['positions'])
 
 
 def decode_hhs_vortex(files, entrypoint, positions):

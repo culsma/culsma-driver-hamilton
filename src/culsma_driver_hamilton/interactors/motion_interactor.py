@@ -30,10 +30,10 @@ class HamiltonMotionConfigurationInteractor:
                 or name == 'culsma_hig_bucket0'):
             raise MethodPreparationError('HAM_MOTION_GEOMETRY_UNSUPPORTED', 'E4 requires the declared plate on carrier track 29 site 4')
         centrifuge = configuration.get('processing', {}).get('centrifuge', {})
-        if centrifuge.get('labware') != [name] or centrifuge.get('loading') != 'robot_transport_simulation':
+        from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
+        compatible = HamiltonProcessingLabwareInteractor().resolve(configuration, centrifuge, 'HAM_MOTION_HIG_BINDING_REQUIRED')
+        if name not in compatible['labware'] or centrifuge.get('loading') != 'robot_transport_simulation':
             raise MethodPreparationError('HAM_MOTION_HIG_BINDING_REQUIRED', 'The HiG processing route must use transported loading')
-        if set(configuration.get('processing', {})) != {'centrifuge'}:
-            raise MethodPreparationError('HAM_MOTION_PROCESSING_ROUTE_UNSUPPORTED', 'Only the commissioned HiG route supports robot exchange')
         routes = value['before_steps']
         allowed = {self.home(name), 'module:'+centrifuge['module_id']}
         if (not isinstance(routes, dict) or any(type(k) is not str or not k or not isinstance(v, list) or not v

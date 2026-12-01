@@ -37,8 +37,6 @@ class HamiltonPassiveMagnetMethodInteractor:
 
     def transfer_fragment(self, fragment, plate):
         """Redirect the same plate identity to its native mounted address."""
-        if self.mounted:
-            plate = self.mounted.home
         return replace(fragment, sequences=tuple(
             replace(seq, position=replace(seq.position, labware_id=self.endpoint))
             if seq.position.labware_id == plate else seq for seq in fragment.sequences))
@@ -74,10 +72,14 @@ class HamiltonPassiveMagnetMethodInteractor:
                 continue
             addresses = {b.reference.container_id: b.labware for b in op.bindings}
             vessels = (intent.target, *(a.source for a in intent.aliquots))
-            if any(addresses[v.container_id] == self.mounted.home for v in vessels):
+            plate_names = sorted({addresses[v.container_id] for v in vessels}
+                                 & set(self.device.magnetic.settings['labware']))
+            if plate_names:
                 tip = tip_profiles[intent.step_id][self.mounted.plate_model]
                 selections[intent.step_id] = self.device.hardware.clearance(
-                    self.mounted, on_support, HamiltonHardwareProfileRef(**tip), snapshot)
+                    replace(self.mounted, home=plate_names[0]), on_support, HamiltonHardwareProfileRef(**tip), snapshot)
+                if not on_support:
+                    selections[intent.step_id]['endpoints'] = plate_names
         return selections
 
     def placement_report(self, tip_profiles, clearances):
@@ -99,7 +101,6 @@ class HamiltonPassiveMagnetMethodInteractor:
         bindings = d.execution_batches.transfer_inputs(operations[0].bindings)
         producer, active, routed, kinds = None, False, [], []
         retained_targets = set()
-        plate = d.magnetic.settings['labware'][0]
         for op in operations:
             intent = op.intent
             if d.execution_batches.transfer_inputs(op.bindings) != bindings:
@@ -151,7 +152,8 @@ class HamiltonPassiveMagnetMethodInteractor:
         operations = d.execution_batches.freeze_bindings(operations)
         kinds, routed = self.validate_operations(step_id, operations)
         d.execution_batches.require_station_methods(operations)
-        plate = d.magnetic.settings['labware'][0]
+        plates = self.operation_plates(operations, kinds)
+        plate = next(plates[op.intent.step_id] for op, kind in zip(operations, kinds) if kind == 'magnetic_separation')
         layout = None
         if not self.mounted:
             layout = self.geometry.execute(d.configuration['layout'], d.configuration['execution']['waste'],
@@ -213,6 +215,17 @@ class HamiltonPassiveMagnetMethodInteractor:
                 f'Trace("[CULSMA_MAGNET] {name} returned");']
         return lines
 
+    def operation_plates(self, operations, kinds):
+        result = {}
+        active = None
+        for op, kind in zip(operations, kinds, strict=True):
+            if kind in ('magnetic_separation', 'magnetic_release'):
+                active = self.device.magnetic.operation_plate(op.intent, op.bindings)
+            result[op.intent.step_id] = active
+            if kind == 'magnetic_release':
+                active = None
+        return result
+
     def emit(self, operations, kinds, routed, layout, compilation, plate):
         records = self.records()
         artifacts = [a for a in layout.artifacts if a.name.endswith(('.lay', '.res', '.json'))]
@@ -241,7 +254,7 @@ class HamiltonPassiveMagnetMethodInteractor:
             routes = {op.intent.step_id: route for op, route in zip(operations, routed)}
             for fragment in compilation.fragments:
                 if routes[fragment.plan.step_id]:
-                    fragment = self.transfer_fragment(fragment, plate)
+                    fragment = self.transfer_fragment(fragment, self.operation_plates(operations, kinds)[fragment.plan.step_id])
                 monitored_fragments.append(fragment)
                 declarations, body = self.device.execution_batches.transfer_fragment(
                     fragment, entries, compilation.profile, cleanup=bool(self.deck_transport))
@@ -275,10 +288,12 @@ class HamiltonPassiveMagnetMethodInteractor:
             if kind == 'transfer':
                 body += fragments[intent.step_id]
             elif kind == 'magnetic_separation':
+                plate = self.device.magnetic.operation_plate(intent, op.bindings)
                 body += self.route(plate, self.endpoint, records)
                 body += [f'if(magneticTimer.SetTimer({hsl_number(intent.duration_seconds)})!=hslTrue) {{ {abort} }}',
                     f'if(magneticTimer.WaitTimer(hslFalse)!=hslTrue) {{ {abort} }}']
             else:
+                plate = self.device.magnetic.operation_plate(intent, op.bindings)
                 body += self.route(self.endpoint, plate, records)
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_RETURNED " + trace_step_id)});']
         if self.deck_transport:

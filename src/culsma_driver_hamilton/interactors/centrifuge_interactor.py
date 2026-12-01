@@ -1,5 +1,6 @@
 """Prepare HiG methods through the existing OS processing port."""
 from copy import deepcopy
+from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
 from dataclasses import asdict
 from hashlib import sha256
 import json
@@ -19,6 +20,8 @@ class HamiltonCentrifugeConfigurationInteractor:
         if 'centrifuge' not in processing:
             return None
         value = processing.get('centrifuge')
+        if isinstance(value, dict):
+            value = HamiltonProcessingLabwareInteractor().resolve(configuration, value, 'HAM_HIG_PLATE_BINDING_REQUIRED')
         required = {'module_id', 'labware', 'adapter_id', 'acceleration_percent',
                     'deceleration_percent', 'loading'}
         if (not isinstance(value, dict)
@@ -39,6 +42,10 @@ class HamiltonCentrifugeConfigurationInteractor:
                     or rows.get('DWP96_CE', {}).get('native_angle_deg') != 180
                     or 'DWP96_CE' in configuration['execution']['capacities_uL']):
                 raise MethodPreparationError('HAM_MOTION_HIG_BINDING_REQUIRED', 'A native batch and empty centrifuge endpoint required')
+            value['labware'] = HamiltonProcessingLabwareInteractor().native_candidates(
+                configuration, value['labware'], 'ABg_96_VB_DWP_2200ul', 0)
+            if value.get('balance_labware') is not None and value['balance_labware'] not in value['labware']:
+                raise MethodPreparationError('HAM_HIG_BALANCE_PLATE_REQUIRED', 'The selected counterplate requires a supported pickup geometry')
         elif value['loading'] == 'robot_transport_simulation' and configuration.get('motion') is None:
             raise MethodPreparationError('HAM_MOTION_HIG_BINDING_REQUIRED', 'Transported loading requires a motion profile')
         from .centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor

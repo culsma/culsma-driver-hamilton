@@ -8,7 +8,7 @@ class HamiltonCentrifugeBalanceInteractor:
     def validate(self, configuration, settings):
         samples = settings.get('labware')
         other = settings.get('balance_labware')
-        if not isinstance(samples, list) or not samples:
+        if not isinstance(samples, list):
             raise MethodPreparationError('HAM_HIG_PLATE_BINDING_REQUIRED', 'Register the available plate sites')
         names = list(samples)
         if other is not None and other not in names:
@@ -16,11 +16,11 @@ class HamiltonCentrifugeBalanceInteractor:
         if (any(not isinstance(name, str) or not name for name in names)
                 or len(set(names)) != len(names)):
             raise MethodPreparationError('HAM_HIG_BALANCE_CONFIGURATION_INVALID', 'Plate identities must be distinct')
-        if (len(names) > 1 or other is not None) and settings.get('transport_profile') != 'native_instance_exchange_v1':
+        if other is not None and settings.get('transport_profile') != 'native_instance_exchange_v1':
             raise MethodPreparationError('HAM_HIG_BALANCE_CONFIGURATION_INVALID', 'Multiple plates require native batch transport')
         resolver = HamiltonProcessingLabwareInteractor()
         plates = [resolver.require_plate(configuration, [name], 'HAM_HIG_PLATE_BINDING_REQUIRED') for name in names]
-        if len(names) > 1 and (len({p['model'] for p in plates}) != 1
+        if settings.get('transport_profile') == 'native_instance_exchange_v1' and len(names) > 1 and (len({p['model'] for p in plates}) != 1
                 or len({(p['carrier'], p['site']) for p in plates}) != len(names)):
             raise MethodPreparationError('HAM_HIG_BALANCE_PLATE_REQUIRED', 'Load matching plate models at distinct sites')
 
@@ -38,9 +38,9 @@ class HamiltonCentrifugeBalanceInteractor:
         if settings.get('balance_labware'):
             installed.add(settings['balance_labware'])
         if settings.get('transport_profile') != 'native_instance_exchange_v1':
-            if active != installed or len(installed) != 1 or plan is not None:
-                raise MethodPreparationError('HAM_HIG_PLATE_SCOPE_UNSUPPORTED', 'Expected the configured single plate')
-            return {'buckets': {'0': settings['labware'][0]}, 'roles': {'0': 'sample'}}
+            if len(active) != 1 or not active <= installed or plan is not None:
+                raise MethodPreparationError('HAM_HIG_PLATE_SCOPE_UNSUPPORTED', 'Expected one compatible sample plate')
+            return {'buckets': {'0': next(iter(active))}, 'roles': {'0': 'sample'}}
         buckets = plan.get('buckets') if isinstance(plan, dict) else None
         roles = plan.get('roles') if isinstance(plan, dict) else None
         if (not isinstance(buckets, dict) or buckets.keys() != {'0', '1'}

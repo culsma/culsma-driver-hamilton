@@ -36,7 +36,7 @@ class HamiltonCytomatExchangeMethodInteractor:
             fields = dict(section.fields)
             rows = {fields[f"Labware.{i}.Id"]: {k[len(f"Labware.{i}."):]: v for k, v in fields.items() if k.startswith(f"Labware.{i}.")}
                     for i in range(1, int(fields["Labware.Cnt"]) + 1)}
-            if (re.fullmatch(r"DWP96_[A-Z][1-9][0-9]*", home) is None
+            if (not isinstance(home, str) or not home
                     or any(name not in rows or rows[name]["File"].replace("\\", "/").split("/")[-1] != "ABg_96_VB_DWP_2200ul.rck"
                            or rows[name]["Angle"] != "0" for name in (home, "DWP96_CY"))):
                 raise MethodPreparationError("HAM_CYTOMAT_EXCHANGE_LAYOUT_UNSUPPORTED", "Native ABgene home and Cytomat exchange endpoints required")
@@ -53,9 +53,9 @@ class HamiltonCytomatExchangeMethodInteractor:
             raise MethodPreparationError('HAM_CYTOMAT_CANDIDATE_TEMPLATE_CHANGED', marker)
         return text.replace(marker, insertion + '\r\n' + marker, 1)
 
-    def prepare(self, layout_content, temperature, seconds, environment, transport_profile=EXCHANGE_PROFILE, home="DWP96_D1", *, mode="simulation", port=1):
+    def prepare(self, layout_content, temperature, seconds, environment, transport_profile=EXCHANGE_PROFILE, home="DWP96_D1", *, mode="simulation", port=1, stacker=1, level=1):
         self.validate_layout(layout_content,transport_profile,home)
-        source = HamiltonCytomatMethodInteractor().source(temperature, seconds, port, 1, 1, environment, mode=mode).decode('ascii').split('// $$author=')[0]
+        source = HamiltonCytomatMethodInteractor().source(temperature, seconds, port, stacker, level, environment, mode=mode).decode('ascii').split('// $$author=')[0]
         source = ('global device ML_STAR ("layout_generated.lay", "ML_STAR", hslTrue);\r\n'
             + INCLUDE + '\r\n' + source)
         initialize = next(row for row in HamiltonTransportMethodInteractor().profile()['records'] if row['phase'] == 'INITIALIZE')

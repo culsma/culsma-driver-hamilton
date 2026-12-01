@@ -4,7 +4,7 @@ No compiler plans, predicted final state, vendor process or network is consulted
 OEM bodies are hash-pinned dependencies, not interpreted native firmware.
 """
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import json
@@ -92,8 +92,9 @@ class HamiltonMethodDecodeInteractor:
                 raise SimulationError('HAM_LOCAL_OEM_CHANGED', name)
             if name.endswith('.hsl'):
                 signatures[entry['function']] = tuple(entry['parameters'])
-                includes.add('#include' + json.dumps(name))
-        if set(signatures) != set(self.functions):
+                if entry['function'] in self.functions:
+                    includes.add('#include' + json.dumps(name))
+        if not set(self.functions) <= set(signatures):
             raise SimulationError('HAM_LOCAL_OEM_UNSUPPORTED')
         return signatures, includes
 
@@ -340,13 +341,14 @@ class HamiltonMethodDecodeInteractor:
     def hhs_prelude(self, body, profile):
         if profile.hhs is None:
             raise SimulationError('HAM_LOCAL_HHS_PROFILE_REQUIRED')
+        settings = profile.hhs
         expected = ['HamiltonHeaterShaker3G::SetSimulation(hslTrue);',
-            'HamiltonHeaterShaker3G::SetPeripheryBoxNodeName("B1");',
-            'Check("HHS_INITIALIZE",HamiltonHeaterShaker3G::InitializeDevices(ML_STAR,HamiltonHeaterShaker3G::ConnectionType::Vantage,5,hhsDevices));hhsOpen=hslTrue;',
-            'if(hhsDevices.GetSize()!=5){Cleanup();abort;}hhsSelected=hhsDevices.GetAt(4);']
+            f'HamiltonHeaterShaker3G::SetPeripheryBoxNodeName({json.dumps(settings.peripherybox_node)});',
+            f'Check("HHS_INITIALIZE",HamiltonHeaterShaker3G::InitializeDevices(ML_STAR,HamiltonHeaterShaker3G::ConnectionType::{settings.connection_type},{settings.device_count},hhsDevices));hhsOpen=hslTrue;',
+            f'if(hhsDevices.GetSize()!={settings.device_count}){{Cleanup();abort;}}hhsSelected=hhsDevices.GetAt({settings.device_index - 1});']
         if [v for _,v in body[:4]] != expected:
             raise SimulationError('HAM_LOCAL_HHS_PRELUDE_UNSUPPORTED')
-        return DecodedAction('hhs_connect','InitializeDevices',body[2][0],parameters=(('device','5'),))
+        return DecodedAction('hhs_connect','InitializeDevices',body[2][0],parameters=(('device', str(settings.device_index)),))
 
     def hhs_fragment(self, body, cursor, profile):
         values = [v for _, v in body[cursor:]]
@@ -427,13 +429,13 @@ class HamiltonMethodDecodeInteractor:
             raise SimulationError('HAM_LOCAL_CYTOMAT_ENVIRONMENT_UNSUPPORTED')
         expected_prefix = [values[0],
             'Check("READ_ENVIRONMENT",ThermoScientific_Cytomat_Interface::GetEnvironment(cytoId,tn,ta,hn,ha,cn,ca,o2n,o2a));',
-            'Check("STORE",ThermoScientific_Cytomat_Interface::StorePlateByPosition(cytoId,1,1,hslTrue));']
+            f'Check("STORE",ThermoScientific_Cytomat_Interface::StorePlateByPosition(cytoId,{profile.cytomat.stacker},{profile.cytomat.level},hslTrue));']
         if values[:3] != expected_prefix:
             raise SimulationError('HAM_LOCAL_CYTOMAT_FRAGMENT_UNSUPPORTED')
         parameters=tuple(zip(('temperature','humidity','co2','o2'),map(str,quantities)))
         actions=[DecodedAction('cytomat_set_environment','SetEnvironment',remaining[0][0],parameters=parameters),
             DecodedAction('cytomat_read_environment','GetEnvironment',remaining[1][0]),
-            DecodedAction('cytomat_store','StorePlateByPosition',remaining[2][0],'1:1')]
+            DecodedAction('cytomat_store','StorePlateByPosition',remaining[2][0],f'{profile.cytomat.stacker}:{profile.cytomat.level}')]
         offset, total = 3, Decimal(0)
         while offset < len(values) and values[offset].startswith('Check("TIMER",'):
             timer=re.fullmatch(r'Check\("TIMER",batchTimer.SetTimer\(([^)]+)\)\);',values[offset])
@@ -447,9 +449,9 @@ class HamiltonMethodDecodeInteractor:
                 DecodedAction('cytomat_timer_wait','WaitTimer',remaining[offset+1][0])]
             offset += 2
         if (not total or offset>=len(values) or values[offset]!=
-                'Check("RETRIEVE",ThermoScientific_Cytomat_Interface::GetPlateByPosition(cytoId,1,1,hslTrue));'):
+                f'Check("RETRIEVE",ThermoScientific_Cytomat_Interface::GetPlateByPosition(cytoId,{profile.cytomat.stacker},{profile.cytomat.level},hslTrue));'):
             raise SimulationError('HAM_LOCAL_CYTOMAT_FRAGMENT_UNSUPPORTED')
-        actions.append(DecodedAction('cytomat_retrieve','GetPlateByPosition',remaining[offset][0],'1:1'))
+        actions.append(DecodedAction('cytomat_retrieve','GetPlateByPosition',remaining[offset][0],f'{profile.cytomat.stacker}:{profile.cytomat.level}'))
         return actions,offset+1
 
     def motion_layout(self, raw, profile):
@@ -727,26 +729,43 @@ class HamiltonMethodDecodeInteractor:
             actions.append(self.hhs_prelude(body,profile))
             body=body[4:]
         if cytomat:
-            expected='Check("CYTOMAT_INITIALIZE",ThermoScientific_Cytomat_Interface::Initialize(1,ThermoScientific_Cytomat_Interface::CytomatType::C5,hslTrue,cytoId));cytoOpen=hslTrue;'
+            expected=f'Check("CYTOMAT_INITIALIZE",ThermoScientific_Cytomat_Interface::Initialize({profile.cytomat.port},ThermoScientific_Cytomat_Interface::CytomatType::C5,hslTrue,cytoId));cytoOpen=hslTrue;'
             if not body or body[0][1]!=expected:
                 raise SimulationError('HAM_LOCAL_CYTOMAT_PRELUDE_UNSUPPORTED')
             actions.append(DecodedAction('cytomat_connect','Initialize',body[0][0]))
             body=body[1:]
         block = None
+        operation_profile = profile
+        selected_module = None
+        selected_plate = None
         cursor = 0
         while cursor < len(body):
+            selection = re.fullmatch(r'Trace\("\[CULSMA_LOAD\] (hig|hhs|cytomat) plate=",("(?:\\.|[^"\\])*")\);', body[cursor][1])
+            if selection:
+                selected_module, encoded = selection.groups()
+                selected_plate = json.loads(encoded)
+                module = getattr(profile, selected_module)
+                if block is None or module is None or selected_plate not in (module.labwares or (module.labware,)):
+                    raise SimulationError('HAM_LOCAL_PLATE_UNSUPPORTED', selected_plate)
+                operation_profile = replace(profile, **{selected_module: replace(module, labware=selected_plate)})
+                cursor += 1
+                continue
             if hig or hhs or cytomat:
                 native_start = cy_exchange and body[cursor][1].startswith('Check("SET_ENVIRONMENT",')
-                fragment = exchange.batch_fragment(body,cursor,profile,self) if native_start else (
-                    self.cytomat_fragment(body,cursor,profile) if cytomat else None)
+                fragment = exchange.batch_fragment(body,cursor,operation_profile,self) if native_start else (
+                    self.cytomat_fragment(body,cursor,operation_profile) if cytomat else None)
                 if fragment is None and hhs:
-                    fragment = self.hhs_fragment(body,cursor,profile)
+                    fragment = self.hhs_fragment(body,cursor,operation_profile)
                 if fragment is None and hig:
-                    fragment = self.motion_fragment(body,cursor,profile,positions)
+                    fragment = self.motion_fragment(body,cursor,operation_profile,positions)
                 if fragment is not None:
                     decoded,consumed = fragment
                     if block is None:
                         raise SimulationError('HAM_LOCAL_MOTION_BLOCK_REQUIRED')
+                    if selected_module is not None:
+                        decoded = [replace(action, labware=selected_plate)
+                                   if action.kind.startswith(selected_module + '_') or selected_module == 'hig' or action.kind.startswith('cy_exchange_')
+                                   else action for action in decoded]
                     actions.extend(decoded)
                     cursor += consumed
                     continue
@@ -796,6 +815,8 @@ class HamiltonMethodDecodeInteractor:
                         block = match[2]
                     elif match[1] == 'RETURNED' and block == match[2]:
                         block = None
+                        operation_profile = profile
+                        selected_module = selected_plate = None
                     else:
                         raise SimulationError('HAM_LOCAL_HSL_UNSUPPORTED', 'Unbalanced step markers')
                     continue
@@ -832,7 +853,7 @@ class HamiltonTransferSimulationInteractor:
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID')
         hig = p.get('hig')
         if hig is not None:
-            if (not isinstance(hig,dict) or set(hig)!={'profile_id','labware'}
+            if (not isinstance(hig,dict) or set(hig)-{'labwares'}!={'profile_id','labware'}
                     or hig['profile_id'] not in ('m5_e4_hig_bucket0_r3','declared_simulation_fixture_r1')
                     or not isinstance(hig['labware'],str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',hig['labware'])
                     or hig['labware']=='culsma_hig_bucket0'):
@@ -840,28 +861,48 @@ class HamiltonTransferSimulationInteractor:
             p['hig'] = SimulationHiGProfile(**hig)
         hhs = p.get('hhs')
         if hhs is not None:
-            if (not isinstance(hhs,dict) or set(hhs)!={'profile_id','labware'}
+            if (not isinstance(hhs,dict) or set(hhs)-{'labwares','connection_type','device_count','device_index','peripherybox_node'}!={'profile_id','labware'}
                     or hhs['profile_id']!='vantage_b1_device5_fixture_r1'
                     or not isinstance(hhs['labware'],str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',hhs['labware'])):
                 raise SimulationError('HAM_LOCAL_HHS_PROFILE_INVALID')
             p['hhs'] = SimulationHHSProfile(**hhs)
         cytomat=p.get('cytomat')
         if cytomat is not None:
-            if (not isinstance(cytomat,dict) or set(cytomat)!={'profile_id','labware'}
-                    or cytomat['profile_id'] not in ('c5_com1_slot1_fixture_r1',*EXCHANGE_LAYOUT_BODIES)
+            if (not isinstance(cytomat,dict) or set(cytomat)-{'labwares','port','stacker','level'}!={'profile_id','labware'}
+                    or cytomat['profile_id'] not in ('c5_com1_slot1_fixture_r1','c5_native_instance_exchange_v1',*EXCHANGE_LAYOUT_BODIES)
                     or (cytomat['profile_id'] in EXCHANGE_LAYOUT_BODIES and cytomat['labware']!='DWP96_D1')
                     or not isinstance(cytomat['labware'],str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',cytomat['labware'])
-                    or (hhs is not None and hhs['labware']==cytomat['labware'])):
+):
                 raise SimulationError('HAM_LOCAL_CYTOMAT_PROFILE_INVALID')
             p['cytomat']=SimulationCytomatProfile(**cytomat)
         magnetic=p.get('magnetic')
         if magnetic is not None:
             from .models import SimulationMagneticProfile
-            if (not isinstance(magnetic,dict) or set(magnetic)!={'profile_id','labware','module_id'}
+            if (not isinstance(magnetic,dict) or set(magnetic)-{'labwares'}!={'profile_id','labware','module_id'}
                     or magnetic['profile_id']!='local_passive_magnet_v1'
                     or any(not isinstance(magnetic[k],str) or re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*',magnetic[k]) is None for k in ('labware','module_id'))):
                 raise SimulationError('HAM_LOCAL_MAGNETIC_PROFILE_INVALID')
             p['magnetic']=SimulationMagneticProfile(**magnetic)
+        for key in ('hig', 'hhs', 'cytomat', 'magnetic'):
+            module = p.get(key)
+            if module is not None:
+                candidates = module.labwares or (module.labware,)
+                if (not isinstance(candidates, (tuple, list)) or not candidates
+                        or any(not isinstance(name, str) or not name for name in candidates)
+                        or len(set(candidates)) != len(candidates) or module.labware not in candidates):
+                    raise SimulationError('HAM_LOCAL_MODULE_PROFILE_INVALID', key)
+                p[key] = replace(module, labwares=tuple(candidates))
+        if p.get('hhs') is not None:
+            from ..interactors.hhs_method_interactor import HamiltonHHSMethodInteractor
+            module = p['hhs']
+            HamiltonHHSMethodInteractor().validate_parameters('thermal_hold', 37, 2, module.connection_type,
+                module.device_count, module.device_index, module.peripherybox_node)
+        if p.get('cytomat') is not None:
+            module = p['cytomat']
+            if (type(module.port) is not int or not 1 <= module.port <= 256
+                    or type(module.stacker) is not int or module.stacker < 1
+                    or type(module.level) is not int or module.level < 1):
+                raise SimulationError('HAM_LOCAL_CYTOMAT_PROFILE_INVALID')
         if 'cytomat_tubes' in p:
             from .cytomat_tubes import HamiltonCytomatTubeSimulationInteractor
             p['cytomat_tubes'] = HamiltonCytomatTubeSimulationInteractor().load_profile(p['cytomat_tubes'])
@@ -914,13 +955,16 @@ class HamiltonTransferSimulationInteractor:
                 or any(set(groups[i]) & set(groups[j]) for i in range(3) for j in range(i))):
             raise SimulationError('HAM_LOCAL_LOADOUT_INVALID', 'Aliasing or role conflict')
         if hig is not None:
-            HamiltonHiGSimulationInteractor().validate_loadout(state,p['hig'])
+            for plate in p['hig'].labwares:
+                HamiltonHiGSimulationInteractor().validate_loadout(state, replace(p['hig'], labware=plate))
         if hhs is not None:
-            HamiltonHHSSimulationInteractor().validate_loadout(state,p['hhs'])
+            for plate in p['hhs'].labwares:
+                HamiltonHHSSimulationInteractor().validate_loadout(state, replace(p['hhs'], labware=plate))
         if cytomat is not None:
-            HamiltonCytomatSimulationInteractor().validate_loadout(state,p['cytomat'])
+            for plate in p['cytomat'].labwares:
+                HamiltonCytomatSimulationInteractor().validate_loadout(state, replace(p['cytomat'], labware=plate))
         if magnetic is not None:
-            if state.plate_locations.get(magnetic['labware'])!='deck:'+magnetic['labware']:
+            if any(state.plate_locations.get(plate) != 'deck:' + plate for plate in p['magnetic'].labwares):
                 raise SimulationError('HAM_LOCAL_MAGNETIC_LOCATION_INVALID')
         return SimulationCompatibilityProfile(**p), state
 
@@ -950,7 +994,7 @@ class HamiltonTransferSimulationInteractor:
             labware = action.location.split('/')[0]
             if labware in state.plate_locations and state.plate_locations[labware]!='deck:'+labware:
                 magnetic=profile.magnetic
-                if (magnetic is None or labware!=magnetic.labware
+                if (magnetic is None or labware not in (magnetic.labwares or (magnetic.labware,))
                         or state.plate_locations[labware]!='module:'+magnetic.module_id
                         or not state.magnetic_waited or dict(action.parameters).get('magnetic_producer')!=state.magnetic_producer):
                     raise SimulationError('HAM_LOCAL_PLATE_NOT_ON_DECK')
@@ -1128,7 +1172,7 @@ class HamiltonHHSSimulationInteractor:
             raise SimulationError('HAM_LOCAL_HHS_PIPETTOR_BUSY')
         busy = state.hhs_shaking_rpm or state.hhs_temperature_setpoint is not None or state.hhs_timer_seconds is not None
         if kind=='hhs_connect':
-            expected = {'fixture': 'tube'} if tube else {'device': '5'}
+            expected = {'fixture': 'tube'} if tube else {'device': str(profile.hhs.device_index)}
             if state.hhs_connected or busy or state.hhs_locked or params != expected:
                 raise SimulationError('HAM_LOCAL_HHS_CONNECTION_INVALID')
             state.hhs_connected=True
@@ -1207,7 +1251,7 @@ class HamiltonCytomatSimulationInteractor:
     """C5 command/slot state with explicit fixture exchange and fixed stub readback."""
 
     def validate_loadout(self,state,profile):
-        exchange = 'deck:DWP96_CY' if profile.profile_id in EXCHANGE_LAYOUT_BODIES else None
+        exchange = 'deck:DWP96_CY' if profile.profile_id in (*EXCHANGE_LAYOUT_BODIES, 'c5_native_instance_exchange_v1') else None
         if (not isinstance(state.plate_locations,dict)
                 or state.plate_locations.get(profile.labware)!='deck:'+profile.labware
                 or any(not isinstance(k,str) or not k or (v!='deck:'+k and not (exchange is not None and v==exchange))
@@ -1223,8 +1267,8 @@ class HamiltonCytomatSimulationInteractor:
         if profile.cytomat is None:
             raise SimulationError('HAM_LOCAL_CYTOMAT_PROFILE_REQUIRED')
         kind,params,plate=action.kind,dict(action.parameters),profile.cytomat.labware
-        slot='1:1';location=state.plate_locations.get(plate)
-        exchange = 'deck:DWP96_CY' if profile.cytomat.profile_id in EXCHANGE_LAYOUT_BODIES else 'deck:'+plate
+        slot=f'{profile.cytomat.stacker}:{profile.cytomat.level}';location=state.plate_locations.get(plate)
+        exchange = 'deck:DWP96_CY' if profile.cytomat.profile_id in (*EXCHANGE_LAYOUT_BODIES, 'c5_native_instance_exchange_v1') else 'deck:'+plate
         if (state.tip_attached or Decimal(state.channel_volume_uL) or state.gripper_plate is not None
                 or state.hig_spinning or state.hhs_locked or state.hhs_shaking_rpm
                 or state.hhs_temperature_setpoint is not None):
@@ -1368,6 +1412,16 @@ class HamiltonLocalSimulationInteractor:
             return self.cytomat
         return self.hig
 
+    def action_profile(self, action, profile):
+        plate = action.labware
+        if not plate:
+            return profile
+        key = 'hhs' if action.kind.startswith('hhs_') else 'cytomat' if action.kind.startswith(('cytomat_', 'cy_exchange_')) else 'hig'
+        module = getattr(profile, key)
+        if module is None or plate not in (module.labwares or (module.labware,)):
+            raise SimulationError('HAM_LOCAL_PLATE_UNSUPPORTED', str(plate))
+        return replace(profile, **{key: replace(module, labware=plate)})
+
     def preview(self, method, ledger, profile):
         """Check the complete native method against a copy of current model state.
 
@@ -1376,7 +1430,7 @@ class HamiltonLocalSimulationInteractor:
         """
         state = SimulationState(**deepcopy(ledger['state']))
         for action in method.actions:
-            self.action_handler(action).apply(action, state, profile)
+            self.action_handler(action).apply(action, state, self.action_profile(action, profile))
         return state
 
     def execute_bundle(self, directory, entrypoint, attempt_id):
@@ -1416,7 +1470,9 @@ class HamiltonLocalSimulationInteractor:
                 for action in method.actions:
                     if self.interrupt_after == len(record['events']):
                         raise SimulationError('HAM_LOCAL_INJECTED_INTERRUPTION')
-                    event = self.action_handler(action).apply(action, state, profile)
+                    event = self.action_handler(action).apply(action, state, self.action_profile(action, profile))
+                    if action.labware:
+                        event['labware'] = action.labware
                     record['events'].append(event)
                     record['consumed_tips'] += int(action.kind == 'tip_pickup')
                     record['state_revision'] = state.revision
@@ -1551,7 +1607,7 @@ class HamiltonLocalMagneticDecodeInteractor:
                 if producer is not None:
                     sources = {a.location for a in native.actions if a.kind == 'aspirate'}
                     destinations = {a.location for a in native.actions if a.kind == 'dispense'}
-                    if (not sources or any(not loc.startswith(profile.magnetic.labware + '/') for loc in sources)
+                    if (not sources or any(loc.split('/')[0] not in (profile.magnetic.labwares or (profile.magnetic.labware,)) for loc in sources)
                             or sources & destinations):
                         raise SimulationError('HAM_LOCAL_MAGNETIC_FLOWTHROUGH_INVALID')
                 actions.extend(replace(a, parameters=(*a.parameters, ('magnetic_producer', producer)))
@@ -1559,10 +1615,10 @@ class HamiltonLocalMagneticDecodeInteractor:
                                for a in native.actions)
                 if producer is not None:
                     actions.insert(len(actions)-len(native.actions),DecodedAction('magnetic_require','RequireField',ordinal,
-                        profile.magnetic.labware,parameters=(('producer',producer),('module_id',profile.magnetic.module_id))))
+                        next(iter(sources)).split('/')[0],parameters=(('producer',producer),('module_id',profile.magnetic.module_id))))
             elif kind in ('magnetic_dock','magnetic_wait','magnetic_remove'):
                 expected={'kind','labware','module_id','producer'}|({'seconds'} if kind=='magnetic_wait' else set())
-                if (set(command)!=expected or command['labware']!=profile.magnetic.labware
+                if (set(command)!=expected or command['labware'] not in (profile.magnetic.labwares or (profile.magnetic.labware,))
                         or command['module_id']!=profile.magnetic.module_id or not isinstance(command['producer'],str)
                         or not command['producer']):raise SimulationError('HAM_LOCAL_MAGNETIC_BUNDLE_INVALID')
                 if kind=='magnetic_wait':
@@ -1586,16 +1642,16 @@ class HamiltonMagneticSimulationInteractor:
         if s is None:raise SimulationError('HAM_LOCAL_MAGNETIC_PROFILE_REQUIRED')
         if state.tip_attached or Decimal(state.channel_volume_uL):raise SimulationError('HAM_LOCAL_MAGNETIC_CHANNEL_UNSAFE')
         if action.kind=='magnetic_closed':
-            if state.magnetic_producer is not None or state.plate_locations.get(s.labware)!='deck:'+s.labware:
+            if state.magnetic_producer is not None or any(v == 'module:' + s.module_id for v in state.plate_locations.values()):
                 raise SimulationError('HAM_LOCAL_MAGNETIC_RELEASE_MISSING')
         else:
-            if action.location!=s.labware or values.get('module_id')!=s.module_id:
+            if action.location not in (s.labwares or (s.labware,)) or values.get('module_id')!=s.module_id:
                 raise SimulationError('HAM_LOCAL_MAGNETIC_LOCATION_INVALID')
-            producer=values['producer'];location=state.plate_locations.get(s.labware)
+            producer=values['producer'];plate=action.location;location=state.plate_locations.get(plate)
             if action.kind=='magnetic_dock':
-                if state.magnetic_producer is not None or location!='deck:'+s.labware:
+                if state.magnetic_producer is not None or location!='deck:'+plate:
                     raise SimulationError('HAM_LOCAL_MAGNETIC_ALREADY_RETAINED')
-                state.plate_locations[s.labware]='module:'+s.module_id
+                state.plate_locations[plate]='module:'+s.module_id
                 state.magnetic_producer=producer;state.magnetic_waited=False
             else:
                 if state.magnetic_producer!=producer or location!='module:'+s.module_id:
@@ -1608,7 +1664,7 @@ class HamiltonMagneticSimulationInteractor:
                     if not state.magnetic_waited:raise SimulationError('HAM_LOCAL_MAGNETIC_NOT_READY')
                 elif action.kind=='magnetic_remove':
                     if not state.magnetic_waited:raise SimulationError('HAM_LOCAL_MAGNETIC_NOT_READY')
-                    state.plate_locations[s.labware]='deck:'+s.labware
+                    state.plate_locations[plate]='deck:'+plate
                     state.magnetic_producer=None;state.magnetic_waited=False
                 else:raise SimulationError('HAM_LOCAL_MAGNETIC_ACTION_UNSUPPORTED')
         state.revision+=1

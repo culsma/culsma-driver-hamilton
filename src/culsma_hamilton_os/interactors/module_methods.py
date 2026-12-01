@@ -72,8 +72,9 @@ class HamiltonModuleMethodInteractor:
         if module.kind == 'magnet':
             method_id, label = 'passive_magnet', 'Configured passive magnetic rack'
             schema = {'type': 'object', 'additionalProperties': False,
-                'required': ['labware'],
-                'properties': {'labware': {'const': self.magnet_settings['labware']}}}
+                'required': [],
+                'properties': {'labware': {'type': 'array', 'items': {'type': 'string'},
+                                           'deprecated': True}}}
         elif module.kind == 'pipetting':
             method_id, label = 'fixed_height_pipetting', 'Fixed-height pipetting'
             schema = {'type': 'object', 'additionalProperties': False,
@@ -127,7 +128,9 @@ class HamiltonModuleMethodInteractor:
         if len(definitions) != 1 or revision != definitions[0].definition_revision:
             raise ModuleProfileError('PROFILE_DEFINITION_STALE')
         if module.kind == 'magnet':
-            if set(parameters) != {'labware'} or plain_value(parameters['labware']) != self.magnet_settings['labware']:
+            legacy = plain_value(parameters.get('labware', []))
+            if (set(parameters) - {'labware'} or not isinstance(legacy, list)
+                    or any(not isinstance(name, str) or not name for name in legacy)):
                 raise ModuleProfileError('HAM_MODULE_MAGNET_PARAMETERS_INVALID')
         elif module.kind == 'pipetting' and method_id == 'positioned_pipetting':
             self.translate_pipetting_parameters(parameters)
@@ -194,8 +197,6 @@ class HamiltonModuleMethodInteractor:
             candidate['execution']['liquid_class'] = params['liquid_class']
             if 'aspirate_height_mm' in candidate.get('processing', {}).get('magnet', {}):
                 candidate['processing']['magnet']['aspirate_height_mm'] = params['aspiration_height_mm']
-        elif kind == 'magnet':
-            candidate['processing']['magnet']['labware'] = params['labware']
         elif kind == 'centrifuge':
             candidate['processing']['centrifuge'].update(params)
         elif kind == 'incubator':
@@ -275,7 +276,6 @@ class HamiltonModuleMethodInteractor:
             aspiration_height_mm=parameters['aspiration_height_mm'],
             dispense_height_mm=parameters['dispense_height_mm'])
         candidate['execution']['liquid_class'] = parameters['liquid_class']
-        candidate['processing']['magnet']['labware'] = plain_value(profile.parameters['labware'])
         if 'aspirate_height_mm' in candidate['processing']['magnet']:
             candidate['processing']['magnet']['aspirate_height_mm'] = parameters['aspiration_height_mm']
         try:
@@ -335,9 +335,12 @@ class HamiltonModuleMethodInteractor:
             raise ModuleProfileError('HAM_MAGNET_PREPARED_METHOD_MISMATCH')
         if not 0 < request.duration_seconds <= 3600:
             raise ModuleProfileError('HAM_MAGNET_DURATION_UNSUPPORTED')
-        plate = self.magnet_settings['labware'][0]
         targets = set(request.targets)
         bindings = request.layout.bindings
+        plates = {b.labware for b in bindings if b.reference in targets}
+        if len(plates) != 1 or not plates <= set(self.magnet_settings['labware']):
+            raise ModuleProfileError('HAM_MAGNET_PLATE_SCOPE_UNSUPPORTED')
+        plate = next(iter(plates))
         if (any(b.labware != plate for b in bindings if b.reference in targets)
                 or any(b.reference not in targets for b in bindings if b.labware == plate)):
             raise ModuleProfileError('HAM_MAGNET_PLATE_SCOPE_UNSUPPORTED')

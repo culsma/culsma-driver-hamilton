@@ -27,7 +27,7 @@ class HamiltonCytomatMethodInteractor:
         if (type(temperature) not in (int, float) or not isfinite(temperature) or not 25 <= temperature <= 50
                 or type(seconds) not in (int, float) or not isfinite(seconds) or not 0 < seconds <= self.maximum_hold_seconds
                 or type(port) is not int or not 1 <= port <= 256
-                or type(stacker) is not int or stacker != 1 or type(level) is not int or level != 1
+                or type(stacker) is not int or stacker < 1 or type(level) is not int or level < 1
                 or not isinstance(environment, dict)
                 or set(environment) != {'humidity_percent', 'co2_percent', 'o2_percent'}
                 or any(type(v) not in (int, float) or not isfinite(v) or not 0 <= v <= 100
