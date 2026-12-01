@@ -79,11 +79,25 @@ that connection, not the number of plates or the total across different connecti
 Transport endpoints must be separate, unloaded endpoints in the station layout.
 
 The OS module-pool scheduler assigns complete plates using advertised capacity.
-For example, four configured HHS devices can process eight plates across two
-allocation rounds. The driver uses each operation's selected module, device
-address and exchange endpoint, in either simulation or physical mode. Current
-execution is ordered: a plate is loaded, processed and returned before the next
-operation. This does not claim simultaneous shaking on four devices. Separate
-connections are opened and closed per operation; no single-controller restriction
-is imposed on the device list. Local simulation checks the emitted address against
-the selected module and records that identity in its receipts.
+Sibling rounds of the same OS effect, with matching treatment conditions and
+independent plates/devices, run as overlapping HHS waves. Four configured devices
+can process eight plates in two waves. Different protocol steps retain their
+ordering; the driver does not infer that unrelated effects are independent.
+
+Each wave initializes each connection once and retains the returned device
+handles. Robot loading is serial. Heating starts without waiting on each device;
+all heated devices reach temperature before the timed treatment begins. Each
+device has an independent countdown, started before any countdown is awaited.
+All treatment stops before serial unloading, so robot return time does not extend
+the remaining plates' treatment. Connection cleanup occurs after the wave, not
+after its first plate. Errors attempt to stop every selected HHS before releasing
+the connection; an unconfirmed cleanup is not reported as success. Operator abort
+still uses the existing VENUS cancellation path.
+
+The same generation path supports simulation and physical modes, separate
+connections, fractional durations and long segmented holds. Unmatched operations
+or a final single plate retain sequential execution. Local simulation decodes the
+emitted handles, commands and timers, models independent device state and a
+shared clock, and records overlapping activity. It does not measure real ramp-up,
+robot travel, command latency or temperature. This implementation has local tests;
+this revision has not yet been compiled in remote VENUS or validated on hardware.

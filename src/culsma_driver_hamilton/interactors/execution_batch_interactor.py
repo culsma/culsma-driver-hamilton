@@ -16,6 +16,7 @@ from ..hsl import make_hsl_artifact
 from .motion_method_interactor import HamiltonTransportMethodInteractor
 from .hsl_actions_interactor import hsl_string, hsl_number
 from .cytomat_environment_interactor import HamiltonCytomatEnvironmentInteractor
+from .hhs_parallel_interactor import HamiltonHHSParallelInteractor
 
 
 class HamiltonBatchPreparationInteractor:
@@ -188,6 +189,7 @@ class HamiltonExecutionBatchInteractor:
         constraints = [{'step_id':p.step_id, 'preferences':[asdict(r) for r in p.payload.constraint_resolutions]}
                        for p in compilation.plans if p.payload.constraint_resolutions] if compilation else []
         hhs_pool = isinstance(d.configuration.get('processing', {}).get('hhs'), list)
+        parallel_waves = HamiltonHHSParallelInteractor().waves(operations, kinds, modules) if hhs_pool else ()
         processing_settings = [*modules.values(), *modules.get('hhs', {}).get('step_settings', {}).values()]
         report = {'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
                   'member_step_ids': list(ids), 'operation_kinds': kinds, 'planned_tip_consumption': tip_count,
@@ -198,8 +200,9 @@ class HamiltonExecutionBatchInteractor:
                   'simulation_fidelity': 'vendor_control_flow_only' if d.configuration['mode'] == 'simulation' else None, 'physical_transport': d.configuration['mode'] == 'physical' and (any(k in ('labware_move', 'magnetic_separation') for k in kinds) or any(m.get('loading') == 'robot_transport_simulation' for m in processing_settings)),
                   'sample_temperature_measured': False, 'position_measured': False,
                   'execution': 'not_submitted', 'feedback_scope': 'batch',
-                  'hhs_per_step_sessions': hhs_pool,
-                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (hhs_pool and k == 'hhs')}
+                  'hhs_per_step_sessions': hhs_pool and any(k == 'hhs' and i not in {j for w in parallel_waves for j in w.indices} for i,k in enumerate(kinds)),
+                  'hhs_parallel_waves': [[operations[i].intent.step_id for i in wave.indices] for wave in parallel_waves],
+                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (hhs_pool and k == 'hhs' and not parallel_waves)}
                                             | ({'hig'} if 'labware_move' in kinds else set()))}
         if modules.get('cytomat', {}).get('loading') == 'robot_transport_simulation':
             report['transport_profile'] = modules['cytomat']['transport_profile']
@@ -329,6 +332,10 @@ class HamiltonExecutionBatchInteractor:
         hhs_steps = modules.get('hhs', {}).get('step_settings', {})
         hhs_exchange = any(s.get('loading') == 'robot_transport_simulation' for s in hhs_steps.values()) if hhs_steps else modules.get('hhs', {}).get('loading') == 'robot_transport_simulation'
         hhs_pool = isinstance(self.device.configuration.get('processing', {}).get('hhs'), list)
+        parallel = HamiltonHHSParallelInteractor()
+        waves = parallel.waves(operations, kinds, modules) if hhs_pool else ()
+        wave_starts = {w.indices[0]:w for w in waves}
+        wave_members = {i for w in waves for i in w.indices}
         has_magnet = 'magnet' in modules
         magnet_method = None
         if has_magnet:
@@ -416,16 +423,23 @@ class HamiltonExecutionBatchInteractor:
             header += HamiltonCytomatEnvironmentInteractor().source_lines()
         if 'hhs' in kinds:
             header += ['#include "HamiltonHeaterShaker3G\\\\HamiltonHeaterShaker3G.hsl"']
+        if waves:
+            header += parallel.declarations(waves) + parallel.cleanup_declarations()
         header += ['variable nativeError(0),batchHomed(hslFalse),cleanupDone(hslFalse),cleanupOk(hslFalse);',
                    'variable higOpen(hslFalse),hhsOpen(hslFalse),cytoOpen(hslFalse);',
                    'variable higResult(0),spinning(-2),spinError(""),firmware("");',
                    'variable hhsDevices[];', 'variable hhsSelected(-1),cytoId(-1),moduleResult(hslFalse);',
                    'variable tn(0.0),ta(0.0),hn(0.0),ha(0.0),cn(0.0),ca(0.0),o2n(0.0),o2a(0.0);',
-                   'timer batchTimer;', 'function Cleanup() void {',
+                   'timer batchTimer;']
+        if waves:
+            header += parallel.cleanup_functions()
+        header += ['function Cleanup() void {',
                    'if(cleanupDone==hslTrue) { return; } cleanupDone=hslTrue; cleanupOk=hslTrue; onerror goto CLEANUP_FAILED;']
+        if waves:
+            header += [parallel.cleanup_call()]
         if has_hig:
             header += ['if(higOpen==hslTrue) { higResult=HSLHiGCentrifugeLib::Disconnect(); if(higResult!=0) { cleanupOk=hslFalse; Trace("[CULSMA] BODY_ERROR hig_cleanup_unconfirmed"); } }']
-        if 'hhs' in kinds:
+        if 'hhs' in kinds and not waves:
             header += ['if(hhsOpen==hslTrue) { HamiltonHeaterShaker3G::Terminate(); }']
         if library_transport:
             header += ['TRANSPORTCONTROLLER::_ExitLibrary();']
@@ -482,7 +496,20 @@ class HamiltonExecutionBatchInteractor:
             s = modules['cytomat']
             body += [f'Check("CYTOMAT_INITIALIZE",ThermoScientific_Cytomat_Interface::Initialize({execution.cytomat_port(s)},ThermoScientific_Cytomat_Interface::CytomatType::C5,{execution.hsl_simulation},cytoId)); cytoOpen=hslTrue;']
         step_functions = []
+        function_index = 0
         for step_index, (op, kind) in enumerate(zip(operations, kinds)):
+            if step_index in wave_members:
+                if step_index in wave_starts:
+                    wave_body = parallel.emit(wave_starts[step_index], operations, modules['hhs'],
+                        execution, simulation_clock, deck_transport, self.device.convert_shaking_intent)
+                    if len(operations) > 32:
+                        name = f'ExecuteStep{function_index}'
+                        function_index += 1
+                        step_functions += [f'function {name}() void {{', *wave_body, '}']
+                        body += [f'{name}();']
+                    else:
+                        body += wave_body
+                continue
             intent = op.intent
             step_start = len(body)
             trace_step_id = execution_batch_trace_step_id(intent, kind)
@@ -532,6 +559,8 @@ class HamiltonExecutionBatchInteractor:
                 if hhs_pool:
                     body += [f'Trace("[CULSMA_HHS] module=",{hsl_string(s["module_id"])});']
                     body += HamiltonHHSPoolInteractor().prelude(s, execution)
+                    if waves:
+                        body += ['hhsActiveIds.SetSize(0);', 'hhsActiveIds.AddAsLast(hhsSelected);']
                 if exchange:
                     body += deck_transport.route(plate, s['transport_endpoint'])
                 thermal = getattr(intent, 'capability', '') == 'thermal_hold'
@@ -557,6 +586,8 @@ class HamiltonExecutionBatchInteractor:
                     body += deck_transport.route(s['transport_endpoint'], plate)
                 if hhs_pool:
                     body += ['HamiltonHeaterShaker3G::Terminate(); hhsOpen=hslFalse;']
+                    if waves:
+                        body += ['hhsActiveIds.SetSize(0);']
             elif kind == 'cytomat':
                 s = modules[kind]
                 e = s['step_environments'][intent.step_id]
@@ -581,7 +612,8 @@ class HamiltonExecutionBatchInteractor:
             if len(operations) > 32:
                 # VENUS 6.0.2 recursively evaluates long statement lists. Bound
                 # each function without splitting sessions or execution identity.
-                name = f'ExecuteStep{step_index}'
+                name = f'ExecuteStep{function_index}'
+                function_index += 1
                 step_functions += [f'function {name}() void {{', *body[step_start:], '}']
                 body[step_start:] = [f'{name}();']
         header += step_functions

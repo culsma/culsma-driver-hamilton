@@ -118,6 +118,7 @@ class SimulationState:
     virtual_time_seconds: str = "0"
     hhs_connected: bool = False
     hhs_module_id: str = ""
+    hhs_device_states: dict = field(default_factory=dict)
     hhs_locked: bool = False
     hhs_shaking_rpm: int = 0
     hhs_temperature_setpoint: str | None = None

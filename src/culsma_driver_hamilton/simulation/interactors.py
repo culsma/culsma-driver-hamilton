@@ -208,8 +208,11 @@ class HamiltonMethodDecodeInteractor:
 
     def framework(self, lines, includes, batch, motion=False, hig=False, hhs=False, cytomat=False, cy_exchange=False, processing_only=False):
         """Validate every lifecycle line, not just recognized device calls."""
+        parallel_slots = set()
         if batch:
             lines = self.expand_step_functions(lines)
+            from .hhs_parallel import HHSParallelDecode
+            lines, parallel_slots = HHSParallelDecode().framework(lines)
         marker = 'methodmain()void{onerrorgotoFAILED;' if batch else 'namespace_Method{methodmain()void{'
         indexes = [i for i, (_, line) in enumerate(lines) if line == marker]
         if len(indexes) != 1:
@@ -278,8 +281,10 @@ class HamiltonMethodDecodeInteractor:
                 index = expected.index('namespaceCulsmaPipetting{')
                 del expected[index:index+2]
             if hhs:
-                expected.insert(expected.index('onerrorgoto0;return;'),
-                    'if(hhsOpen==hslTrue){HamiltonHeaterShaker3G::Terminate();}')
+                cleanup_index = expected.index('onerrorgoto0;return;')
+                if parallel_slots and hig:
+                    cleanup_index = next(i for i,v in enumerate(expected) if v.startswith('if(higOpen==hslTrue)'))
+                expected.insert(cleanup_index, 'if(hhsOpen==hslTrue){HamiltonHeaterShaker3G::Terminate();}')
             if cytomat:
                 expected.insert(expected.index('onerrorgoto0;return;'),
                     'if(cytoOpen==hslTrue){moduleResult=ThermoScientific_Cytomat_Interface::Terminate(cytoId);if(moduleResult!=hslTrue){cleanupOk=hslFalse;Trace("[CULSMA] BODY_ERROR cytomat_cleanup_unconfirmed");}}')
@@ -734,6 +739,9 @@ class HamiltonMethodDecodeInteractor:
                 raise SimulationError('HAM_LOCAL_CYTOMAT_PRELUDE_UNSUPPORTED')
             actions.append(DecodedAction('cytomat_connect','Initialize',body[0][0]))
             body=body[1:]
+        from .hhs_parallel import HHSParallelDecode
+        wave_decoder = HHSParallelDecode()
+        _, parallel_slots = wave_decoder.framework(source)
         block = None
         operation_profile = profile
         selected_module = None
@@ -742,6 +750,13 @@ class HamiltonMethodDecodeInteractor:
         pool_active = False
         cursor = 0
         while cursor < len(body):
+            if body[cursor][1].startswith('Trace("[CULSMA_HHS_WAVE] BEGIN '):
+                if block is not None or pool_active:
+                    raise SimulationError('HAM_LOCAL_HHS_WAVE_ORDER_INVALID')
+                decoded, consumed = wave_decoder.decode(body, cursor, profile, parallel_slots)
+                actions.extend(decoded)
+                cursor += consumed
+                continue
             pool_selection = re.fullmatch(r'Trace\("\[CULSMA_HHS\] module=",("(?:\\.|[^"\\])*")\);', body[cursor][1])
             if pool_selection:
                 from .hhs_pool import HHSPoolSimulation
@@ -753,6 +768,10 @@ class HamiltonMethodDecodeInteractor:
                                        module_id=selected_hhs, labware=selected_plate))
                 pool_active = True
                 cursor += 5
+                if parallel_slots:
+                    if [v for _,v in body[cursor:cursor+2]] != ['hhsActiveIds.SetSize(0);','hhsActiveIds.AddAsLast(hhsSelected);']:
+                        raise SimulationError('HAM_LOCAL_HHS_WAVE_CLEANUP_INVALID')
+                    cursor += 2
                 continue
             if body[cursor][1] == 'HamiltonHeaterShaker3G::Terminate();hhsOpen=hslFalse;':
                 if not pool_active:
@@ -761,6 +780,10 @@ class HamiltonMethodDecodeInteractor:
                                              labware=selected_plate,module_id=selected_hhs))
                 pool_active = False
                 cursor += 1
+                if parallel_slots:
+                    if body[cursor][1] != 'hhsActiveIds.SetSize(0);':
+                        raise SimulationError('HAM_LOCAL_HHS_WAVE_CLEANUP_INVALID')
+                    cursor += 1
                 continue
             selection = re.fullmatch(r'Trace\("\[CULSMA_LOAD\] (hig|hhs|cytomat) plate=",("(?:\\.|[^"\\])*")\);', body[cursor][1])
             if selection:
@@ -1427,6 +1450,9 @@ class HamiltonLocalSimulationInteractor:
             self.preview(method, ledger, profile)
 
     def action_handler(self, action):
+        if dict(action.parameters).get('parallel') == '1':
+            from .hhs_parallel import HHSParallelSimulation
+            return HHSParallelSimulation()
         if action.kind.startswith('cy_tube_'):
             from .cytomat_tubes import HamiltonCytomatTubeSimulationInteractor
             return HamiltonCytomatTubeSimulationInteractor()
