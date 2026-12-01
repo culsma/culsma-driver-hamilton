@@ -28,14 +28,21 @@ class HamiltonHeaterShakerConfigurationInteractor:
                 or not isinstance(value.get('module_id'), str)
                 or re.fullmatch(r'[A-Za-z0-9_-]+', value['module_id']) is None):
             raise MethodPreparationError('HAM_HHS_SIMULATION_CONFIGURATION_REQUIRED', 'Explicit HHS station configuration required')
-        HamiltonProcessingLabwareInteractor().require_plate(configuration, value['labware'],
-            'HAM_HHS_PLATE_BINDING_REQUIRED')
+        plates = value['labware']
+        if (not isinstance(plates, list) or not plates or any(not isinstance(p, str) for p in plates)
+                or len(set(plates)) != len(plates)
+                or value['loading'] == 'declared_simulation_fixture' and len(plates) != 1):
+            raise MethodPreparationError('HAM_HHS_PLATE_BINDING_REQUIRED', 'Distinct installed exchange plates required')
+        for plate in plates:
+            HamiltonProcessingLabwareInteractor().require_plate(configuration, [plate], 'HAM_HHS_PLATE_BINDING_REQUIRED')
         if value['loading'] == 'robot_transport_simulation':
             from .device_layout_interactor import HamiltonDeviceLayoutInteractor
             rows = HamiltonDeviceLayoutInteractor.project(configuration['layout'])
             target = rows.get(value['transport_endpoint'], {})
             from .deck_transport_method_interactor import HamiltonDeckTransportMethodInteractor
-            HamiltonDeckTransportMethodInteractor().validate(rows.get(value['labware'][0], {}), target)
+            transport = HamiltonDeckTransportMethodInteractor()
+            for plate in plates:
+                transport.validate(rows[plate], target)
             if (configuration.get('execution_strategy') != 'batch' or configuration['layout']['schema'] != 'hamilton_layout_instances_v1'
                     or target.get('model') != 'ABg_96_VB_DWP_2200ul' or value['transport_endpoint'] in configuration['execution']['capacities_uL']
                     or target.get('native_angle_deg') != 0):
@@ -51,7 +58,8 @@ class HamiltonHeaterShakerConfigurationInteractor:
         settings = self.validate(configuration)
         if settings is None:
             return {}
-        common = {'labware': settings['labware'], 'loading': settings['loading'],
+        common = {**({'plates_per_round': 1} if settings['loading'] == 'robot_transport_simulation' else {}),
+                  'labware': settings['labware'], 'loading': settings['loading'],
                   'maximum_hold_seconds': HamiltonHHSMethodInteractor.maximum_hold_seconds,
                   'simulation_fidelity': 'vendor_control_flow_only'}
         return {'thermal_hold': {settings['module_id']: {**common, 'temperature_range_celsius': [25, 95]}},
@@ -87,9 +95,11 @@ class HamiltonHeaterShakerInteractor:
         ids = {t.container_id for t in intent.targets}
         if len(indexed) != len(bindings) or not ids <= set(indexed):
             raise MethodPreparationError('HAM_HHS_TARGET_UNBOUND', 'Every resolved target must be bound once')
-        plate = settings['labware'][0]
-        if ({indexed[key].labware for key in ids} != {plate}
-                or any(b.labware == plate and key not in ids for key, b in indexed.items())
+        plates = {indexed[key].labware for key in ids}
+        if len(plates) != 1 or not plates <= set(settings['labware']):
+            raise MethodPreparationError('HAM_HHS_PLATE_SCOPE_UNSUPPORTED', 'One configured plate is required per operation')
+        plate, = plates
+        if (any(b.labware == plate and key not in ids for key, b in indexed.items())
                 or any(indexed[key].carrier_position is None for key in ids)):
             raise MethodPreparationError('HAM_HHS_PLATE_SCOPE_UNSUPPORTED', 'All bound wells on the declared plate must be exposed together')
         for key in ids:

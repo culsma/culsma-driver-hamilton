@@ -312,7 +312,7 @@ class HamiltonDeviceExecutionInteractor:
             tuple(ResolvedContainerRef(t.container_id) for t in intent.targets),
             intent.rate_rpm, intent.duration_seconds, temperature)
 
-    def select_thermal_interactor(self, intent, bindings):
+    def select_thermal_interactor(self, intent, bindings, module_id=None):
         ids = {target.container_id for target in intent.targets}
         indexed = {b.reference.container_id: b for b in bindings}
         if not ids <= set(indexed):
@@ -322,6 +322,8 @@ class HamiltonDeviceExecutionInteractor:
                       if module.settings is not None and len(plates) == 1 and plates <= set(module.settings['labware'])]
         if self.cytomat_tubes.matches(plates):
             candidates.append(self.cytomat_tubes)
+        if module_id is not None:
+            candidates = [m for m in candidates if m.settings['module_id'] == module_id]
         if len(candidates) != 1:
             raise MethodPreparationError('HAM_THERMAL_MODULE_UNAVAILABLE', 'Exactly one thermal route must match the target plate')
         return candidates[0]

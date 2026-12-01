@@ -1,0 +1,10 @@
+// Bind one sample well on each matching 96-well plate to the commissioned HiG pair.
+let water = tube(capacity=2mL, load=[content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):500uL]);
+let plate1 = plate(format=PlateFormat.WELL_96, capacity=2200uL);
+let first = plate1[A1];
+let plate2 = plate(format=PlateFormat.WELL_96, capacity=2200uL);
+let second = plate2[A1];
+first << [water:200uL];
+second << [water:200uL];
+let samples = group([first[0], second[0]]);
+agit(sample=samples, mode=centrifuge, drive=1200g, duration=10s);

@@ -5,10 +5,10 @@ from hashlib import sha256
 import json
 from math import isfinite
 import re
-from .processing_labware_interactor import HamiltonProcessingLabwareInteractor
 from ..models import MethodArtifact, MethodPreparationError
 from ..processing_models import HamiltonCentrifugeIntent, PreparedHamiltonCentrifuge
 from .hig_method_interactor import HamiltonHiGMethodInteractor
+from .centrifuge_tolerance_interactor import HamiltonCentrifugeToleranceInteractor
 
 
 class HamiltonCentrifugeConfigurationInteractor:
@@ -22,7 +22,7 @@ class HamiltonCentrifugeConfigurationInteractor:
         required = {'module_id', 'labware', 'adapter_id', 'acceleration_percent',
                     'deceleration_percent', 'loading'}
         if (not isinstance(value, dict)
-                or not required <= set(value) or set(value) - required - {'method_profiles', 'transport_profile', 'balance_labware'}
+                or not required <= set(value) or set(value) - required - {'method_profiles', 'transport_profile', 'balance_labware', 'sample_pair_tolerance_mg', 'balance_policy'}
                 or value.get('loading') not in ('declared_simulation_fixture', 'robot_transport_simulation')
                 or not isinstance(value.get('adapter_id'), str) or not value['adapter_id'].isdecimal()
                 or not isinstance(value.get('module_id'), str)
@@ -41,10 +41,16 @@ class HamiltonCentrifugeConfigurationInteractor:
                 raise MethodPreparationError('HAM_MOTION_HIG_BINDING_REQUIRED', 'A native batch and empty centrifuge endpoint required')
         elif value['loading'] == 'robot_transport_simulation' and configuration.get('motion') is None:
             raise MethodPreparationError('HAM_MOTION_HIG_BINDING_REQUIRED', 'Transported loading requires a motion profile')
-        HamiltonProcessingLabwareInteractor().require_plate(configuration, value['labware'],
-            'HAM_HIG_PLATE_BINDING_REQUIRED')
         from .centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
         HamiltonCentrifugeBalanceInteractor().validate(configuration, value)
+        if 'sample_pair_tolerance_mg' in value:
+            tolerance = value['sample_pair_tolerance_mg']
+            if (value.get('transport_profile') != 'native_instance_exchange_v1' or type(tolerance) not in (float, int)
+                    or not isfinite(tolerance) or tolerance < 0):
+                raise MethodPreparationError('HAM_HIG_PAIR_TOLERANCE_INVALID', 'Expected a nonnegative paired-load tolerance in mg')
+        if 'balance_policy' in value and value.get('transport_profile') != 'native_instance_exchange_v1':
+            raise MethodPreparationError('HAM_HIG_BALANCE_POLICY_INVALID', 'Bucket policy requires native bucket exchange')
+        HamiltonCentrifugeToleranceInteractor().resolve(value)
         for key in ('acceleration_percent', 'deceleration_percent'):
             if type(value[key]) not in (int, float) or not isfinite(value[key]) or not 1 <= value[key] <= 100:
                 raise MethodPreparationError('HAM_HIG_RAMP_INVALID', 'Ramp must be 1..100 percent')
@@ -64,11 +70,20 @@ class HamiltonCentrifugeConfigurationInteractor:
         settings = self.validate(configuration)
         if settings is None:
             return {}
+        installed = list(settings['labware'])
+        other = settings.get('balance_labware')
+        if other and other not in installed:
+            installed.append(other)
         return {'centrifuge': {settings['module_id']: {
-            'labware': settings['labware'], 'method_profiles': settings.get('method_profiles', {}),
+            'labware': installed, 'method_profiles': settings.get('method_profiles', {}),
             'drive_ranges': {'g': list(HamiltonHiGMethodInteractor.drive_range_g)},
             'maximum_hold_seconds': HamiltonHiGMethodInteractor.maximum_hold_seconds,
-            'loading': settings['loading']}}}
+            'loading': settings['loading'],
+            **({'balance_labware': other} if other else {}),
+            **({'sample_bucket_count': 2,
+                **HamiltonCentrifugeToleranceInteractor().resolve(settings)}
+               if settings.get('transport_profile') == 'native_instance_exchange_v1' else {}),
+        }}}
 
 
 class HamiltonCentrifugeInteractor:
@@ -78,14 +93,11 @@ class HamiltonCentrifugeInteractor:
         self.revision, self.backend = revision, backend
         self.emitter = emitter or HamiltonHiGMethodInteractor()
 
-    def prepare(self, intent, bindings, *, for_batch=False):
+    def prepare(self, intent, bindings, *, for_batch=False, rotor_loading=None):
         if self.settings is None:
             raise MethodPreparationError('HAM_HIG_NOT_CONFIGURED', 'HiG is not configured')
-        if self.settings.get('balance_labware') is not None:
-            if not for_batch:
-                raise MethodPreparationError('HAM_HIG_BALANCE_BATCH_REQUIRED', 'Counterbalance loading requires the complete batch')
-            from .centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
-            HamiltonCentrifugeBalanceInteractor().require_binding(self.settings, bindings)
+        if self.settings.get('transport_profile') == 'native_instance_exchange_v1' and not for_batch:
+            raise MethodPreparationError('HAM_HIG_BALANCE_BATCH_REQUIRED', 'Native bucket exchange requires batch preparation')
         if (not isinstance(intent, HamiltonCentrifugeIntent) or not isinstance(intent.step_id, str)
                 or not intent.step_id or not isinstance(intent.targets, tuple) or not intent.targets
                 or len(set(intent.targets)) != len(intent.targets)):
@@ -97,15 +109,9 @@ class HamiltonCentrifugeInteractor:
                 or not isfinite(intent.duration_seconds)
                 or not 0 < intent.duration_seconds <= HamiltonHiGMethodInteractor.maximum_hold_seconds):
             raise MethodPreparationError('HAM_HIG_PARAMETERS_UNSUPPORTED', 'HiG requires 250..5000 g and 0..3600 seconds; RPM is not inferred')
-        indexed = {b.reference.container_id: b for b in bindings}
-        ids = {t.container_id for t in intent.targets}
-        if len(indexed) != len(bindings) or not ids <= set(indexed):
-            raise MethodPreparationError('HAM_HIG_TARGET_UNBOUND', 'Every resolved target must be bound')
-        plate = self.settings['labware'][0]
-        if ({indexed[key].labware for key in ids} != {plate}
-                or any(b.labware == plate and key not in ids for key, b in indexed.items())
-                or any(indexed[key].carrier_position is None for key in ids)):
-            raise MethodPreparationError('HAM_HIG_PLATE_SCOPE_UNSUPPORTED', 'All bound wells on the declared plate must be exposed together')
+        from .centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
+        loading = HamiltonCentrifugeBalanceInteractor().cycle_loading(self.settings, intent.targets, bindings, rotor_loading)
+        plate = loading['buckets']['0']
         arguments = (intent.drive_value, intent.duration_seconds,
             self.settings['acceleration_percent'], self.settings['deceleration_percent'])
         content = (self.emitter.source(*arguments, transported=True, mode=self.configuration['mode'], adapter_id=self.settings['adapter_id'])
@@ -113,7 +119,7 @@ class HamiltonCentrifugeInteractor:
         entrypoint = 'centrifuge_generated.hsl'
         report = {'entrypoint': entrypoint, 'operation_kind': 'centrifuge', 'module_id': self.settings['module_id'],
             'loading': self.settings['loading'], 'physical_transport': False,
-            'intent': asdict(intent), 'labware': plate, 'execution': 'not_submitted',
+            'intent': asdict(intent), 'labware': plate, 'rotor_loading': loading, 'execution': 'not_submitted',
             'planned_tip_consumption': 0}
         manifest = (json.dumps(report, sort_keys=True, separators=(',', ':'))+'\n').encode()
         artifacts = tuple(MethodArtifact(name, media, raw, sha256(raw).hexdigest()) for name, media, raw in (

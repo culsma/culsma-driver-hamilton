@@ -57,6 +57,8 @@ class HamiltonIncubationConfigurationInteractor:
             return {}
         return {'thermal_hold': {settings['module_id']: {'labware': settings['labware'],
             'loading': settings['loading'], 'instrument_kind': 'incubator', 'temperature_range_celsius': [25, 50],
+            # Each native exchange stores and retrieves one plate at the configured slot.
+            **({'plates_per_round': 1} if settings.get('transport_profile') == INSTANCE_EXCHANGE_PROFILE else {}),
             'maximum_hold_seconds': HamiltonCytomatMethodInteractor.maximum_hold_seconds,
             'environment_conditions': {name: {'unit':'%', 'minimum':0, 'maximum':100}
                                        for name in ('co2','o2','humidity')},

@@ -41,7 +41,7 @@ class HamiltonCytomatTubeConfigurationInteractor:
         labware = settings["labware"]
         return {"thermal_hold": {settings["module_id"]: {
             "labware": [labware], "instrument_kind": "incubator",
-            "exposure_groups": {labware: settings["holder_positions"]},
+            "holders_per_round": 1, "exposure_groups": {labware: settings["holder_positions"]},
             "temperature_range_celsius": [22, 50],
             "maximum_hold_seconds": MAXIMUM_HOLD_SECONDS,
             "environment_conditions": {name: {"unit": "%", "minimum": 0, "maximum": 100}

@@ -85,6 +85,8 @@ class HamiltonExecutionBatchInteractor:
         ids = tuple(o.intent.step_id for o in operations)
         if len(set(ids)) != len(ids) or step_id in ids:
             raise MethodPreparationError('HAM_BATCH_INPUT_INVALID', 'Distinct ordered operations required')
+        cycle_bindings = {op.intent.step_id: op.bindings for op in operations
+                          if getattr(op.intent, 'capability', None) == 'centrifuge'}
         operations = self.freeze_bindings(operations)
         self.require_station_methods(operations)
         initial = deepcopy(d.motion.state) if d.motion.settings is not None else None
@@ -127,12 +129,13 @@ class HamiltonExecutionBatchInteractor:
                     module = d.heater_shaker
                 elif capability == 'thermal_hold':
                     converted = d.convert_thermal_intent(intent)
-                    module = d.select_thermal_interactor(converted, op.bindings)
+                    module = d.select_thermal_interactor(converted, op.bindings, op.description.get('module_id'))
                 else:
                     raise MethodPreparationError('HAM_BATCH_OPERATION_UNSUPPORTED', 'Unsupported typed operation')
                 validator = copy(module)
                 validator.backend = HamiltonBatchPreparationInteractor()
-                prepared = (validator.prepare(converted, op.bindings, for_batch=True)
+                prepared = (validator.prepare(converted, cycle_bindings[intent.step_id], for_batch=True,
+                                              rotor_loading=getattr(intent, 'rotor_loading', None))
                             if capability == 'centrifuge' else validator.prepare(converted, op.bindings))
                 if initial is not None:
                     if capability != 'centrifuge':
@@ -141,12 +144,12 @@ class HamiltonExecutionBatchInteractor:
                 kind = 'cytomat' if module is d.incubation else 'hhs' if module is d.heater_shaker else 'centrifuge'
                 kinds.append(kind)
                 selected = modules.setdefault(kind, deepcopy(module.settings))
+                if kind == 'centrifuge':
+                    selected.setdefault('cycles', {})[intent.step_id] = prepared.report['rotor_loading']
                 if kind == 'cytomat':
                     selected.setdefault('step_environments', {})[intent.step_id] = module.environment(converted)
+                if kind in ('cytomat', 'hhs'):
                     selected.setdefault('step_labware', {})[intent.step_id] = prepared.report['labware']
-        if 'centrifuge' in modules:
-            from .centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
-            HamiltonCentrifugeBalanceInteractor().require_unused(modules['centrifuge'], operations)
         if initial is not None and projected.state['location'] != initial['location']:
             raise MethodPreparationError('HAM_BATCH_FINAL_PLACEMENT_UNSUPPORTED', 'This profile requires returning the plate to its initial endpoint')
         compilation = None
@@ -196,11 +199,13 @@ class HamiltonExecutionBatchInteractor:
         report['simulation_clock'] = simulation_clock.report()
         if magnetic and d.mounted:
             report.update(magnet_model=d.mounted.support_model, mounted_placement=magnetic_method.placement_report(tip_profiles, clearances))
-        if modules.get('centrifuge', {}).get('balance_labware'):
+        if modules.get('centrifuge', {}).get('transport_profile') == 'native_instance_exchange_v1':
             s = modules['centrifuge']
-            report['centrifuge_loading'] = {'buckets': {'0': s['labware'][0], '1': s['balance_labware']},
-                'return_to_source': True, 'mass_measured': False,
-                'requirements': 'Two matching empty lidless plates; operator verifies load balance and clear routes'}
+            cycles = s['cycles']
+            report['centrifuge_loading'] = {'cycles': cycles, 'return_to_source': True, 'mass_measured': False}
+            first = next(iter(cycles.values()))
+            if all(cycle == first for cycle in cycles.values()):
+                report['centrifuge_loading'].update(first)
         prepared = PreparedHamiltonExecutionBatch(HamiltonExecutionBatchIntent(step_id, ids), artifacts, report,
             d.revision, d.configuration['mode'], d.tip_resource, tip_count, d.next_tip_index, initial, deepcopy(projected.state))
         d.backend.validate(prepared)  # Commission only the combined method, never its standalone components.
@@ -487,29 +492,30 @@ class HamiltonExecutionBatchInteractor:
                 body += self.motion_fragment(intent, records)
             elif kind == 'centrifuge':
                 s = modules[kind]
+                buckets = s['cycles'][intent.step_id]['buckets']
                 if not has_motion:
                     body += ['HomeEmpty();']
                 if hig_exchange:
-                    if s.get('balance_labware'):
+                    if '1' in buckets:
                         from .centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
-                        body += HamiltonCentrifugeBalanceInteractor().load(s['balance_labware'], 1)
+                        body += HamiltonCentrifugeBalanceInteractor().load(buckets['1'], 1)
                     body += ['Stopped(); HiGCheck("OPEN_FOR_LOAD",HSLHiGCentrifugeLib::OpenShield(0));',
-                        f'TRANSPORTCONTROLLER::IPG_DeckToCentrifuge(ML_STAR,{hsl_string(s["labware"][0])});',
+                        f'TRANSPORTCONTROLLER::IPG_DeckToCentrifuge(ML_STAR,{hsl_string(buckets["0"])});',
                         'TRANSPORTCONTROLLER::IPG_Park(ML_STAR);']
                 body += ['Stopped(); HiGCheck("CLOSE_FOR_SPIN",HSLHiGCentrifugeLib::CloseShield());',
                          f'HiGCheck("SPIN_AND_WAIT",HSLHiGCentrifugeLib::SpinAndWait({hsl_number(intent.drive_value)},{s["acceleration_percent"]},{s["deceleration_percent"]},{simulation_clock.seconds(intent.duration_seconds, intent.step_id)}));',
                          'Stopped(); HiGCheck("CHECK_SPIN_ERROR",HSLHiGCentrifugeLib::CheckSpinError(spinError));']
                 if hig_exchange:
                     body += ['HiGCheck("OPEN_FOR_UNLOAD",HSLHiGCentrifugeLib::OpenShield(0));',
-                        f'TRANSPORTCONTROLLER::IPG_CentrifugeToDeck(ML_STAR,{hsl_string(s["labware"][0])});',
+                        f'TRANSPORTCONTROLLER::IPG_CentrifugeToDeck(ML_STAR,{hsl_string(buckets["0"])});',
                         'TRANSPORTCONTROLLER::IPG_Park(ML_STAR);',
                         'HiGCheck("CLOSE_AFTER_UNLOAD",HSLHiGCentrifugeLib::CloseShield());']
-                    if s.get('balance_labware'):
-                        body += HamiltonCentrifugeBalanceInteractor().unload(s['balance_labware'], 1)
+                    if '1' in buckets:
+                        body += HamiltonCentrifugeBalanceInteractor().unload(buckets['1'], 1)
             elif kind == 'hhs':
                 if hhs_exchange:
                     s = modules['hhs']
-                    body += deck_transport.route(s['labware'][0], s['transport_endpoint'])
+                    body += deck_transport.route(s['step_labware'][intent.step_id], s['transport_endpoint'])
                 thermal = getattr(intent, 'capability', '') == 'thermal_hold'
                 body += ['Check("STOP_SHAKER",HamiltonHeaterShaker3G::StopShaker(hhsSelected));',
                          'Check("STOP_HEAT",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));',
@@ -530,7 +536,7 @@ class HamiltonExecutionBatchInteractor:
                     body += ['Check("STOP",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));']
                 body += ['Check("UNLOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsSelected,hslFalse));']
                 if hhs_exchange:
-                    body += deck_transport.route(s['transport_endpoint'], s['labware'][0])
+                    body += deck_transport.route(s['transport_endpoint'], s['step_labware'][intent.step_id])
             elif kind == 'cytomat':
                 s = modules[kind]
                 e = s['step_environments'][intent.step_id]

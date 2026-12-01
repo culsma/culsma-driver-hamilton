@@ -40,7 +40,7 @@ class HamiltonTubeVortexConfigurationInteractor:
         labware = settings['labware']
         return {'vortex': {settings['module_id']: {
             'instrument_kind': 'vortexer', 'labware': [labware],
-            'exposure_groups': {labware: [[well] for well in settings['positions']]},
+            'holders_per_round': 1, 'exposure_groups': {labware: [[well] for well in settings['positions']]},
             'rate_range_rpm': list(HHS_VORTEX_RATE_RANGE_RPM), 'default_rate_rpm': settings['default_rate_rpm'],
             'maximum_hold_seconds': HHS_VORTEX_MAXIMUM_SECONDS, 'simulation_fidelity': 'local_model_only',
         }}}
