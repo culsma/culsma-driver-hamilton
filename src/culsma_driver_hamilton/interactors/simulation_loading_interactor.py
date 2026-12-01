@@ -71,6 +71,7 @@ class HamiltonSimulationLoadingInteractor:
         defaults = {'hig': 'declared_simulation_fixture_r1', 'hhs': 'vantage_b1_device5_fixture_r1',
                     'cytomat': 'c5_com1_slot1_fixture_r1', 'magnetic': 'local_passive_magnet_v1'}
         raw['state'].pop('plate_locations', None)
+        raw['profile'].pop('hhs_modules', None)
         for key in ('cytomat_tubes', 'hhs_vortex'):
             if key not in processing:
                 raw['profile'].pop(key, None)
@@ -79,7 +80,18 @@ class HamiltonSimulationLoadingInteractor:
             if module_key not in processing:
                 raw['profile'].pop(profile_key, None)
                 continue
-            settings = validators[module_key]().validate(configuration)
+            if module_key == 'hhs' and isinstance(processing[module_key], list):
+                from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+                entries = [s for s in HamiltonHHSPoolInteractor().settings(configuration) if s['labware']]
+                profiles = {s['module_id']: {'profile_id': defaults['hhs'], 'labware': s['labware'][0],
+                    'labwares': list(s['labware']), **{k: s[k] for k in ('connection_type','device_count','device_index','peripherybox_node')}}
+                    for s in entries}
+                if profiles:
+                    raw['profile']['hhs_modules'] = profiles
+                settings = ({**entries[0], 'labware': list(dict.fromkeys(p for s in entries for p in s['labware']))}
+                            if entries else {'labware': []})
+            else:
+                settings = validators[module_key]().validate(configuration)
             plates = settings['labware']
             if not plates:
                 raw['profile'].pop(profile_key, None)

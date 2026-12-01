@@ -29,9 +29,13 @@ class HamiltonProcessingConfigurationInteractor:
             raise MethodPreparationError('HAM_PROCESSING_CONFIGURATION_INVALID', 'Unknown processing configuration')
         ids = []
         for name, _, _, validator in self.modules:
-            settings = validator().validate(configuration)
-            if settings is not None:
-                ids.append(settings['module_id'])
+            if name == 'hhs':
+                from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+                ids.extend(s['module_id'] for s in HamiltonHHSPoolInteractor().settings(configuration))
+            else:
+                settings = validator().validate(configuration)
+                if settings is not None:
+                    ids.append(settings['module_id'])
         if len(set(ids)) != len(ids):
             raise MethodPreparationError('HAM_PROCESSING_MODULE_ID_DUPLICATE', 'Processing modules require distinct identities')
 
@@ -51,7 +55,8 @@ class HamiltonProcessingConfigurationInteractor:
         value = deepcopy(configuration)
         owner = HamiltonProcessingLabwareInteractor()
         for name, settings in value.get('processing', {}).items():
-            settings['labware_models'] = owner.compatible_models(configuration, settings,
-                'HAM_PROCESSING_COMPATIBILITY_INVALID', tubes=name in ('cytomat_tubes', 'hhs_vortex'))
-            settings.pop('labware', None)
+            for entry in settings if isinstance(settings, list) else [settings]:
+                entry['labware_models'] = owner.compatible_models(configuration, entry,
+                    'HAM_PROCESSING_COMPATIBILITY_INVALID', tubes=name in ('cytomat_tubes', 'hhs_vortex'))
+                entry.pop('labware', None)
         return value

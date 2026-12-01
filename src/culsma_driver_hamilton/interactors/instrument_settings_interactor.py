@@ -49,7 +49,8 @@ class HamiltonInstrumentSettingsInteractor:
         for key, settings in processing.items():
             if key in self.instrument_types:
                 kind, _ = self.instrument_types[key]
-                yield key, settings['module_id'], kind, settings['environment'] if key == 'cytomat' else settings
+                for entry in settings if isinstance(settings, list) else [settings]:
+                    yield key, entry['module_id'], kind, entry['environment'] if key == 'cytomat' else entry
         if configuration.get('motion'):
             yield 'plate_transport', 'plate_transport', 'plate_transport', {}
 

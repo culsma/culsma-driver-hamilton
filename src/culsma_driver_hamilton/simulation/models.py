@@ -64,6 +64,7 @@ class SimulationCompatibilityProfile:
     dispense_heights_mm: tuple[str, ...]
     hig: SimulationHiGProfile | None = None
     hhs: SimulationHHSProfile | None = None
+    hhs_modules: dict[str, SimulationHHSProfile] = field(default_factory=dict)
     cytomat: SimulationCytomatProfile | None = None
     magnetic: SimulationMagneticProfile | None = None
     cytomat_tubes: dict[str, tuple[frozenset[str], ...]] | None = None
@@ -80,6 +81,7 @@ class DecodedAction:
     volume_uL: str = "0"
     parameters: tuple[tuple[str, str], ...] = ()
     labware: str = ""
+    module_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,7 @@ class SimulationState:
     spin_count: int = 0
     virtual_time_seconds: str = "0"
     hhs_connected: bool = False
+    hhs_module_id: str = ""
     hhs_locked: bool = False
     hhs_shaking_rpm: int = 0
     hhs_temperature_setpoint: str | None = None

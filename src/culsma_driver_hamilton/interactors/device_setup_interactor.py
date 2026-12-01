@@ -75,12 +75,12 @@ class HamiltonDeviceSetupInteractor:
         well_positions = dict(value['well_positions'])
         processing = value.get('processing')
         hhs = processing.get('hhs') if isinstance(processing, dict) else None
-        hhs_endpoint = (hhs.get('transport_endpoint') if isinstance(hhs, dict)
-                        and hhs.get('loading') == 'robot_transport_simulation' else None)
+        hhs_endpoints = {s.get('transport_endpoint') for s in (hhs if isinstance(hhs, list) else [hhs])
+                         if isinstance(s, dict) and s.get('loading') == 'robot_transport_simulation'}
         for name, placement in self.layout.default_liquid_placements(value['layout'], placements).items():
             model = models[placement['model']]
             # A transport endpoint describes where a plate can go; it does not load a plate.
-            if (name == hhs_endpoint or (mounted is not None and name == mounted.endpoint)
+            if (name in hhs_endpoints or (mounted is not None and name == mounted.endpoint)
                     or name in capacities or model.maximum_volume_uL is None
                     or (model.validation_scope == 'custom_simulation_candidate' and value['mode'] != 'simulation')):
                 continue

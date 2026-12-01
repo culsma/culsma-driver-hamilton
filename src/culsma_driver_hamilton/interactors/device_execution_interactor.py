@@ -65,8 +65,14 @@ class HamiltonDeviceExecutionInteractor:
         self.revision = HamiltonDeviceSetupInteractor.configuration_revision(configuration)
         self.tip_resource = configuration['execution']['tips']['labware'] or configuration['device_id']+':unconfigured-tips'
         self.centrifuge = HamiltonCentrifugeInteractor(configuration, self.revision, backend)
-        self.heater_shaker = HamiltonHeaterShakerInteractor(configuration, self.revision, backend,
-            getattr(preparer, 'layout', None))
+        from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+        pool = HamiltonHHSPoolInteractor()
+        pool.settings(configuration)
+        self.heater_shakers = tuple(HamiltonHeaterShakerInteractor(c, self.revision, backend,
+            getattr(preparer, 'layout', None)) for c in pool.configurations(configuration))
+        without_hhs = {**configuration, 'processing': {k:v for k,v in configuration.get('processing', {}).items() if k != 'hhs'}}
+        self.heater_shaker = (self.heater_shakers[0] if self.heater_shakers else
+            HamiltonHeaterShakerInteractor(without_hhs, self.revision, backend, getattr(preparer, 'layout', None)))
         self.vortexer = HamiltonTubeVortexInteractor(configuration, self.revision, backend)
         self.incubation = HamiltonIncubationInteractor(configuration, self.revision, backend,
             layout_exporter=getattr(preparer.layout, 'layout', None))
@@ -263,7 +269,7 @@ class HamiltonDeviceExecutionInteractor:
             return self.prepare_selected_processing(self.select_thermal_interactor(converted, bindings), converted, intent, bindings)
         if capability == 'orbital_shake':
             converted = self.convert_shaking_intent(intent)
-            return self.prepare_selected_processing(self.heater_shaker, converted, intent, bindings)
+            return self.prepare_selected_processing(self.select_shaking_interactor(converted, bindings), converted, intent, bindings)
         if capability == 'vortex':
             if getattr(intent, 'environment_conditions', ()):
                 raise MethodPreparationError('HAM_HHS_VORTEX_ENVIRONMENT_UNSUPPORTED', 'The local tube fixture supports unheated vortex only')
@@ -279,7 +285,7 @@ class HamiltonDeviceExecutionInteractor:
         HSL entrypoint changes to the independently decoded native batch form.
         Tube methods and robot Cytomat exchange methods have dedicated decoders.
         """
-        native_module = (module in (self.heater_shaker, self.centrifuge)
+        native_module = (module in (*self.heater_shakers, self.centrifuge)
             or module is self.incubation and module.settings['loading'] == 'declared_simulation_exchange_fixture')
         if (not getattr(self.backend, 'processing_requires_native_batch', False) or not native_module):
             return module.prepare(converted, bindings)
@@ -290,7 +296,7 @@ class HamiltonDeviceExecutionInteractor:
         validator = copy(module)
         validator.backend = HamiltonBatchPreparationInteractor()
         original = validator.prepare(converted, bindings)
-        operation = SimpleNamespace(intent=intent, bindings=bindings)
+        operation = SimpleNamespace(intent=intent, bindings=bindings, description={"module_id": module.settings["module_id"]})
         native = self.execution_batches.prepare(intent.step_id + ':native', (operation,))
         self.execution_batches.preparations.pop(id(native), None)
         report = {**original.report, 'entrypoint': native.report['entrypoint'],
@@ -312,13 +318,17 @@ class HamiltonDeviceExecutionInteractor:
             tuple(ResolvedContainerRef(t.container_id) for t in intent.targets),
             intent.rate_rpm, intent.duration_seconds, temperature)
 
+    def select_shaking_interactor(self, intent, bindings, module_id=None):
+        from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+        return HamiltonHHSPoolInteractor().select(self.heater_shakers, intent, bindings, module_id)
+
     def select_thermal_interactor(self, intent, bindings, module_id=None):
         ids = {target.container_id for target in intent.targets}
         indexed = {b.reference.container_id: b for b in bindings}
         if not ids <= set(indexed):
             raise MethodPreparationError('HAM_THERMAL_TARGET_UNBOUND', 'Thermal targets must be bound')
         plates = {indexed[key].labware for key in ids}
-        candidates = [module for module in (self.heater_shaker, self.incubation)
+        candidates = [module for module in (*getattr(self, "heater_shakers", (self.heater_shaker,)), self.incubation)
                       if module.settings is not None and len(plates) == 1 and plates <= set(module.settings['labware'])]
         if self.cytomat_tubes.matches(plates):
             candidates.append(self.cytomat_tubes)

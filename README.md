@@ -68,3 +68,22 @@ a sample-plate parameter.
 The local model takes installed modules and device settings from the current
 station configuration. Unused peripheral fixtures in an older loadout template
 are omitted from the run, and module receipts identify each selected load.
+
+### Multiple heater-shakers
+
+`processing.hhs` accepts the existing single device object or a list of device
+objects. Each entry supplies its own `module_id`, `device_index`, connection
+settings, compatible `labware_models`, and (for robot exchange) `transport_endpoint`.
+An empty list means no HHS is configured. `device_count` describes the devices on
+that connection, not the number of plates or the total across different connections.
+Transport endpoints must be separate, unloaded endpoints in the station layout.
+
+The OS module-pool scheduler assigns complete plates using advertised capacity.
+For example, four configured HHS devices can process eight plates across two
+allocation rounds. The driver uses each operation's selected module, device
+address and exchange endpoint, in either simulation or physical mode. Current
+execution is ordered: a plate is loaded, processed and returned before the next
+operation. This does not claim simultaneous shaking on four devices. Separate
+connections are opened and closed per operation; no single-controller restriction
+is imposed on the device list. Local simulation checks the emitted address against
+the selected module and records that identity in its receipts.

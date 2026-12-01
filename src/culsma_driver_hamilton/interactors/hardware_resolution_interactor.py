@@ -88,7 +88,8 @@ class HamiltonHardwareResolutionInteractor:
             raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_SITE_INVALID',
                 'The mounting site must contain only the declared native plate endpoint')
         hhs = processing.get('hhs')
-        if isinstance(hhs, dict) and hhs.get('transport_endpoint') == endpoint:
+        if any(isinstance(s, dict) and s.get('transport_endpoint') == endpoint
+               for s in (hhs if isinstance(hhs, list) else [hhs])):
             raise MethodPreparationError('HAM_HARDWARE_ENDPOINT_CONFLICT',
                 f'{endpoint} is reserved by magnet installation {installation_id} and also configured as the HHS transport endpoint')
         base = installation['reference_origins_mm']

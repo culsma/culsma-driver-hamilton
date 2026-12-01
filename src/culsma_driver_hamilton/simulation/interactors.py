@@ -725,7 +725,7 @@ class HamiltonMethodDecodeInteractor:
                     raise SimulationError('HAM_LOCAL_ACTION_ORDER_UNSUPPORTED')
                 actions.append(self.action(initialize[1],self.arguments(initialize[2]),signatures,{}, {},positions,profile,body[0][0]))
                 body=body[1:]
-        if hhs:
+        if hhs and not profile.hhs_modules:
             actions.append(self.hhs_prelude(body,profile))
             body=body[4:]
         if cytomat:
@@ -738,8 +738,30 @@ class HamiltonMethodDecodeInteractor:
         operation_profile = profile
         selected_module = None
         selected_plate = None
+        selected_hhs = None
+        pool_active = False
         cursor = 0
         while cursor < len(body):
+            pool_selection = re.fullmatch(r'Trace\("\[CULSMA_HHS\] module=",("(?:\\.|[^"\\])*")\);', body[cursor][1])
+            if pool_selection:
+                from .hhs_pool import HHSPoolSimulation
+                selected_hhs = json.loads(pool_selection[1])
+                if block is None or pool_active or selected_module != 'hhs':
+                    raise SimulationError('HAM_LOCAL_HHS_MODULE_ORDER_INVALID')
+                operation_profile = HHSPoolSimulation().select(profile, selected_hhs, selected_plate)
+                actions.append(replace(self.hhs_prelude(body[cursor+1:],operation_profile),
+                                       module_id=selected_hhs, labware=selected_plate))
+                pool_active = True
+                cursor += 5
+                continue
+            if body[cursor][1] == 'HamiltonHeaterShaker3G::Terminate();hhsOpen=hslFalse;':
+                if not pool_active:
+                    raise SimulationError('HAM_LOCAL_HHS_MODULE_ORDER_INVALID')
+                actions.append(DecodedAction('hhs_disconnect','Terminate',body[cursor][0],
+                                             labware=selected_plate,module_id=selected_hhs))
+                pool_active = False
+                cursor += 1
+                continue
             selection = re.fullmatch(r'Trace\("\[CULSMA_LOAD\] (hig|hhs|cytomat) plate=",("(?:\\.|[^"\\])*")\);', body[cursor][1])
             if selection:
                 selected_module, encoded = selection.groups()
@@ -766,6 +788,10 @@ class HamiltonMethodDecodeInteractor:
                         decoded = [replace(action, labware=selected_plate)
                                    if action.kind.startswith(selected_module + '_') or selected_module == 'hig' or action.kind.startswith('cy_exchange_')
                                    else action for action in decoded]
+                    if selected_module == 'hhs' and profile.hhs_modules:
+                        if not pool_active:
+                            raise SimulationError('HAM_LOCAL_HHS_MODULE_ORDER_INVALID')
+                        decoded = [replace(action,module_id=selected_hhs) for action in decoded]
                     actions.extend(decoded)
                     cursor += consumed
                     continue
@@ -813,7 +839,7 @@ class HamiltonMethodDecodeInteractor:
                 if match:
                     if match[1] == 'BEGIN' and block is None:
                         block = match[2]
-                    elif match[1] == 'RETURNED' and block == match[2]:
+                    elif match[1] == 'RETURNED' and block == match[2] and not pool_active:
                         block = None
                         operation_profile = profile
                         selected_module = selected_plate = None
@@ -825,7 +851,7 @@ class HamiltonMethodDecodeInteractor:
         liquid = [kind for kind in kinds[1:] if kind in ('tip_pickup','aspirate','dispense','tip_eject')]
         lifecycle_invalid = (any(k in ('initialize', 'tip_pickup', 'aspirate', 'dispense', 'tip_eject') for k in kinds)
                              if processing_only else not kinds or kinds[0] != 'initialize' or 'initialize' in kinds[1:])
-        if (block is not None or lifecycle_invalid or len(kinds) <= 1
+        if (pool_active or block is not None or lifecycle_invalid or len(kinds) <= 1
                 or not self.valid_tip_cycles(actions)
                 or (not hig and not hhs and not cytomat and len(liquid)!=len(kinds)-1)):
             raise SimulationError('HAM_LOCAL_ACTION_ORDER_UNSUPPORTED')
@@ -833,7 +859,7 @@ class HamiltonMethodDecodeInteractor:
             cleanup_line = next(n for n,line in source if line=='Cleanup();if(cleanupOk!=hslTrue){abort;}')
             if hig:
                 actions.append(DecodedAction('hig_disconnect','Disconnect',cleanup_line))
-            if hhs:
+            if hhs and not profile.hhs_modules:
                 actions.append(DecodedAction('hhs_disconnect','Terminate',cleanup_line))
             if cytomat:
                 actions.append(DecodedAction('cytomat_disconnect','Terminate',cleanup_line))
@@ -848,7 +874,7 @@ class HamiltonTransferSimulationInteractor:
             raise SimulationError('HAM_LOCAL_LOADOUT_INVALID')
         p = dict(raw['profile'])
         fields = set(SimulationCompatibilityProfile.__dataclass_fields__)
-        if (not fields-{'hig','hhs','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods'} <= set(p) <= fields
+        if (not fields-{'hig','hhs','hhs_modules','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods'} <= set(p) <= fields
                 or type(p['channel_index']) is not int or not 1 <= p['channel_index'] <= 8):
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID')
         hig = p.get('hig')
@@ -860,12 +886,11 @@ class HamiltonTransferSimulationInteractor:
                 raise SimulationError('HAM_LOCAL_HIG_PROFILE_INVALID')
             p['hig'] = SimulationHiGProfile(**hig)
         hhs = p.get('hhs')
+        from .hhs_pool import HHSPoolSimulation
         if hhs is not None:
-            if (not isinstance(hhs,dict) or set(hhs)-{'labwares','connection_type','device_count','device_index','peripherybox_node'}!={'profile_id','labware'}
-                    or hhs['profile_id']!='vantage_b1_device5_fixture_r1'
-                    or not isinstance(hhs['labware'],str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',hhs['labware'])):
-                raise SimulationError('HAM_LOCAL_HHS_PROFILE_INVALID')
-            p['hhs'] = SimulationHHSProfile(**hhs)
+            p['hhs'] = HHSPoolSimulation().profile(hhs)
+        if 'hhs_modules' in p:
+            p['hhs_modules'] = HHSPoolSimulation().modules(p['hhs_modules'])
         cytomat=p.get('cytomat')
         if cytomat is not None:
             if (not isinstance(cytomat,dict) or set(cytomat)-{'labwares','port','stacker','level'}!={'profile_id','labware'}
@@ -960,6 +985,9 @@ class HamiltonTransferSimulationInteractor:
         if hhs is not None:
             for plate in p['hhs'].labwares:
                 HamiltonHHSSimulationInteractor().validate_loadout(state, replace(p['hhs'], labware=plate))
+        for module in p.get('hhs_modules', {}).values():
+            for plate in module.labwares:
+                HamiltonHHSSimulationInteractor().validate_loadout(state, replace(module, labware=plate))
         if cytomat is not None:
             for plate in p['cytomat'].labwares:
                 HamiltonCytomatSimulationInteractor().validate_loadout(state, replace(p['cytomat'], labware=plate))
@@ -1176,8 +1204,9 @@ class HamiltonHHSSimulationInteractor:
             if state.hhs_connected or busy or state.hhs_locked or params != expected:
                 raise SimulationError('HAM_LOCAL_HHS_CONNECTION_INVALID')
             state.hhs_connected=True
+            state.hhs_module_id=action.module_id
         else:
-            if not state.hhs_connected:
+            if not state.hhs_connected or state.hhs_module_id != action.module_id:
                 raise SimulationError('HAM_LOCAL_HHS_NOT_CONNECTED')
             location = state.plate_locations.get(fixture, deck_location if tube else None)
             if kind=='hhs_fixture_enter':
@@ -1197,6 +1226,7 @@ class HamiltonHHSSimulationInteractor:
                     state.hhs_cycle_count+=1
                 else:
                     state.hhs_connected=False
+                    state.hhs_module_id=''
             else:
                 if location!='module:hhs':
                     raise SimulationError('HAM_LOCAL_HHS_PLATE_NOT_LOADED')
@@ -1414,6 +1444,9 @@ class HamiltonLocalSimulationInteractor:
 
     def action_profile(self, action, profile):
         plate = action.labware
+        if action.module_id:
+            from .hhs_pool import HHSPoolSimulation
+            return HHSPoolSimulation().select(profile, action.module_id, plate)
         if not plate:
             return profile
         key = 'hhs' if action.kind.startswith('hhs_') else 'cytomat' if action.kind.startswith(('cytomat_', 'cy_exchange_')) else 'hig'
@@ -1471,6 +1504,8 @@ class HamiltonLocalSimulationInteractor:
                     if self.interrupt_after == len(record['events']):
                         raise SimulationError('HAM_LOCAL_INJECTED_INTERRUPTION')
                     event = self.action_handler(action).apply(action, state, self.action_profile(action, profile))
+                    if action.module_id:
+                        event['module_id'] = action.module_id
                     if action.labware:
                         event['labware'] = action.labware
                     record['events'].append(event)

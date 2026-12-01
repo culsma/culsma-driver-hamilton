@@ -53,7 +53,7 @@ class HamiltonModuleMethodInteractor:
         for kind, key in (('centrifuge', 'centrifuge'), ('temperature', 'hhs'),
                           ('shaker', 'hhs'), ('incubator', 'cytomat')):
             settings = self.configuration.get('processing', {}).get(key)
-            if settings is not None:
+            for settings in (settings if isinstance(settings, list) else [settings]) if settings is not None else ():
                 # A heater/shaker has two method facets sharing one physical resource.
                 physical = settings['module_id']
                 logical = physical + ':' + kind if key == 'hhs' else physical

@@ -126,7 +126,7 @@ class HamiltonExecutionBatchInteractor:
                     module = d.centrifuge
                 elif capability == 'orbital_shake':
                     converted = d.convert_shaking_intent(intent)
-                    module = d.heater_shaker
+                    module = d.select_shaking_interactor(converted, op.bindings, getattr(op, 'description', {}).get('module_id'))
                 elif capability == 'thermal_hold':
                     converted = d.convert_thermal_intent(intent)
                     module = d.select_thermal_interactor(converted, op.bindings, getattr(op, 'description', {}).get('module_id'))
@@ -141,11 +141,13 @@ class HamiltonExecutionBatchInteractor:
                     if capability != 'centrifuge':
                         raise MethodPreparationError('HAM_BATCH_MOTION_SCOPE_UNSUPPORTED', 'No commissioned exchange route')
                     projected.require_location(prepared.report['labware'], module=True)
-                kind = 'cytomat' if module is d.incubation else 'hhs' if module is d.heater_shaker else 'centrifuge'
+                kind = 'cytomat' if module is d.incubation else 'hhs' if module in d.heater_shakers else 'centrifuge'
                 kinds.append(kind)
                 selected = modules.setdefault(kind, deepcopy(module.settings))
                 if kind == 'centrifuge':
                     selected.setdefault('cycles', {})[intent.step_id] = prepared.report['rotor_loading']
+                if kind == 'hhs':
+                    selected.setdefault('step_settings', {})[intent.step_id] = deepcopy(module.settings)
                 if kind == 'cytomat':
                     selected.setdefault('step_environments', {})[intent.step_id] = module.environment(converted)
                 if kind in ('cytomat', 'hhs'):
@@ -185,15 +187,19 @@ class HamiltonExecutionBatchInteractor:
         tip_count = compilation.final_planning_context.next_tip_index if compilation else 0
         constraints = [{'step_id':p.step_id, 'preferences':[asdict(r) for r in p.payload.constraint_resolutions]}
                        for p in compilation.plans if p.payload.constraint_resolutions] if compilation else []
+        hhs_pool = isinstance(d.configuration.get('processing', {}).get('hhs'), list)
+        processing_settings = [*modules.values(), *modules.get('hhs', {}).get('step_settings', {}).values()]
         report = {'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
                   'member_step_ids': list(ids), 'operation_kinds': kinds, 'planned_tip_consumption': tip_count,
                   'physical_execution_supported': d.configuration['mode'] == 'physical', 'vendor_validation': 'not_performed',
+                  'module_assignments': {step: settings['module_id'] for step, settings in modules.get('hhs', {}).get('step_settings', {}).items()},
                   'requests': [{'step_id': op.intent.step_id, 'kind': kind, 'intent': asdict(op.intent)}
                                for op, kind in zip(operations, kinds)],
-                  'simulation_fidelity': 'vendor_control_flow_only' if d.configuration['mode'] == 'simulation' else None, 'physical_transport': d.configuration['mode'] == 'physical' and (any(k in ('labware_move', 'magnetic_separation') for k in kinds) or any(m.get('loading') == 'robot_transport_simulation' for m in modules.values())),
+                  'simulation_fidelity': 'vendor_control_flow_only' if d.configuration['mode'] == 'simulation' else None, 'physical_transport': d.configuration['mode'] == 'physical' and (any(k in ('labware_move', 'magnetic_separation') for k in kinds) or any(m.get('loading') == 'robot_transport_simulation' for m in processing_settings)),
                   'sample_temperature_measured': False, 'position_measured': False,
                   'execution': 'not_submitted', 'feedback_scope': 'batch',
-                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules}
+                  'hhs_per_step_sessions': hhs_pool,
+                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (hhs_pool and k == 'hhs')}
                                             | ({'hig'} if 'labware_move' in kinds else set()))}
         if modules.get('cytomat', {}).get('loading') == 'robot_transport_simulation':
             report['transport_profile'] = modules['cytomat']['transport_profile']
@@ -320,7 +326,9 @@ class HamiltonExecutionBatchInteractor:
         has_hig = has_motion or 'centrifuge' in kinds
         cy_exchange = modules.get('cytomat', {}).get('loading') == 'robot_transport_simulation'
         hig_exchange = modules.get('centrifuge', {}).get('transport_profile') == 'native_instance_exchange_v1'
-        hhs_exchange = modules.get('hhs', {}).get('loading') == 'robot_transport_simulation'
+        hhs_steps = modules.get('hhs', {}).get('step_settings', {})
+        hhs_exchange = any(s.get('loading') == 'robot_transport_simulation' for s in hhs_steps.values()) if hhs_steps else modules.get('hhs', {}).get('loading') == 'robot_transport_simulation'
+        hhs_pool = isinstance(self.device.configuration.get('processing', {}).get('hhs'), list)
         has_magnet = 'magnet' in modules
         magnet_method = None
         if has_magnet:
@@ -467,12 +475,9 @@ class HamiltonExecutionBatchInteractor:
         if has_hig:
             body += ['HiGCheck("WRAPPER_DISPATCH",HSLHiGCentrifugeLib::OverrideSimulation(hslFalse));',
                      f'HiGCheck("CONNECT",{execution.hig_connection(modules["centrifuge"]["adapter_id"])}); higOpen=hslTrue;', 'Stopped();']
-        if 'hhs' in kinds:
-            s = modules['hhs']
-            body += [f'HamiltonHeaterShaker3G::SetSimulation({execution.hsl_simulation});',
-                     f'HamiltonHeaterShaker3G::SetPeripheryBoxNodeName({hsl_string(s["peripherybox_node"])});',
-                     f'Check("HHS_INITIALIZE",HamiltonHeaterShaker3G::InitializeDevices(ML_STAR,HamiltonHeaterShaker3G::ConnectionType::{s["connection_type"]},{s["device_count"]},hhsDevices)); hhsOpen=hslTrue;',
-                     f'if(hhsDevices.GetSize()!={s["device_count"]}) {{ Cleanup(); abort; }} hhsSelected=hhsDevices.GetAt({s["device_index"]-1});']
+        from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+        if 'hhs' in kinds and not hhs_pool:
+            body += HamiltonHHSPoolInteractor().prelude(modules['hhs'], execution)
         if 'cytomat' in kinds:
             s = modules['cytomat']
             body += [f'Check("CYTOMAT_INITIALIZE",ThermoScientific_Cytomat_Interface::Initialize({execution.cytomat_port(s)},ThermoScientific_Cytomat_Interface::CytomatType::C5,{execution.hsl_simulation},cytoId)); cytoOpen=hslTrue;']
@@ -521,9 +526,14 @@ class HamiltonExecutionBatchInteractor:
                     if '1' in buckets:
                         body += HamiltonCentrifugeBalanceInteractor().unload(buckets['1'], 1)
             elif kind == 'hhs':
-                if hhs_exchange:
-                    s = modules['hhs']
-                    body += deck_transport.route(s['step_labware'][intent.step_id], s['transport_endpoint'])
+                s = hhs_steps.get(intent.step_id, modules['hhs'])
+                plate = modules['hhs']['step_labware'][intent.step_id]
+                exchange = s['loading'] == 'robot_transport_simulation'
+                if hhs_pool:
+                    body += [f'Trace("[CULSMA_HHS] module=",{hsl_string(s["module_id"])});']
+                    body += HamiltonHHSPoolInteractor().prelude(s, execution)
+                if exchange:
+                    body += deck_transport.route(plate, s['transport_endpoint'])
                 thermal = getattr(intent, 'capability', '') == 'thermal_hold'
                 body += ['Check("STOP_SHAKER",HamiltonHeaterShaker3G::StopShaker(hhsSelected));',
                          'Check("STOP_HEAT",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));',
@@ -543,8 +553,10 @@ class HamiltonExecutionBatchInteractor:
                 if heating:
                     body += ['Check("STOP",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));']
                 body += ['Check("UNLOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsSelected,hslFalse));']
-                if hhs_exchange:
-                    body += deck_transport.route(s['transport_endpoint'], s['step_labware'][intent.step_id])
+                if exchange:
+                    body += deck_transport.route(s['transport_endpoint'], plate)
+                if hhs_pool:
+                    body += ['HamiltonHeaterShaker3G::Terminate(); hhsOpen=hslFalse;']
             elif kind == 'cytomat':
                 s = modules[kind]
                 e = s['step_environments'][intent.step_id]

@@ -59,9 +59,14 @@ class HamiltonHeaterShakerConfigurationInteractor:
         return deepcopy(value)
 
     def capabilities(self, configuration):
-        settings = self.validate(configuration)
-        if settings is None:
-            return {}
+        from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+        result = {}
+        for settings in HamiltonHHSPoolInteractor().settings(configuration):
+            for operation, modules in self.module_capabilities(settings).items():
+                result.setdefault(operation, {}).update(modules)
+        return result
+
+    def module_capabilities(self, settings):
         common = {'plates_per_round': 1,
                   'labware': settings['labware'], 'loading': settings['loading'],
                   'maximum_hold_seconds': HamiltonHHSMethodInteractor.maximum_hold_seconds,
