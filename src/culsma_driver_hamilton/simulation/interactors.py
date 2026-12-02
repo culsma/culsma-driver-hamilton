@@ -85,10 +85,12 @@ class HamiltonMethodDecodeInteractor:
         if sha256(raw).hexdigest() != SdkPipettingCatalog.manifest_digest:
             raise SimulationError('HAM_LOCAL_OEM_UNSUPPORTED')
         entries = json.loads(raw)['files']
+        from ..monitoring_recovery import HamiltonMonitoringRecovery
+        derived = {a.name: a.sha256 for a in HamiltonMonitoringRecovery().libraries(SdkPipettingCatalog().load())}
         signatures, includes = {}, set()
         for entry in entries:
             name = directory + '/' + entry['name']
-            if sha256(files.get(name, b'')).hexdigest() != entry['sha256']:
+            if sha256(files.get(name, b'')).hexdigest() not in {entry['sha256'], derived[name]}:
                 raise SimulationError('HAM_LOCAL_OEM_CHANGED', name)
             if name.endswith('.hsl'):
                 signatures[entry['function']] = tuple(entry['parameters'])

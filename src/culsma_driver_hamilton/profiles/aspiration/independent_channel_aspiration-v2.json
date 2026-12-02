@@ -1,0 +1,20 @@
+{
+  "id": "independent_channel_aspiration",
+  "revision": 2,
+  "kind": "channel",
+  "channel": "independent-channel-1",
+  "limits": {
+    "grid_mm": 0.1,
+    "z_error_mm": 0.1,
+    "side_gap_mm": 0.1,
+    "bottom_gap_mm": 0.1
+  },
+  "default_follow_depth_mm": 2,
+  "description": "Software method policy. Automatic detection retains its following depth and immersion allowance. Fixed-height planning calculates a grid position with the inlet strictly below the terminal surface, including z uncertainty, without an additional immersion allowance. Bottom and side clearances still apply. Physical volume accuracy requires measurement.",
+  "capacitive": {
+    "min_immersion_mm": 0.5
+  },
+  "fixed": {
+    "min_immersion_mm": 0
+  }
+}

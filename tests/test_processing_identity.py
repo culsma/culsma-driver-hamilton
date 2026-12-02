@@ -62,6 +62,18 @@ def test_instrument_mount_uses_device_endpoint_for_one_or_many_samples():
     assert owner.mount('hhs', c, s) is None
 
 
+def test_magnet_mount_uses_declared_site_independently_of_sample_plate():
+    owner = HamiltonInstrumentSettingsInteractor(None)
+    config = station()
+    settings = {'placement': {'carrier': 'magnet_carrier', 'site': '3'}, 'labware': ['A']}
+    expected = {'kind': 'deck_site', 'carrier': 'magnet_carrier', 'site': '3'}
+    assert owner.mount('magnet', config, settings) == expected
+    settings['labware'] = ['B']
+    assert owner.mount('magnet', config, settings) == expected
+    del settings['placement']
+    assert owner.mount('magnet', config, settings) is None
+
+
 def test_stale_template_peripherals_do_not_define_station_devices():
     raw = {'profile': {key: {} for key in ('hig', 'hhs', 'cytomat', 'magnetic')},
            'state': {'plate_locations': {'old': 'deck:old'}, 'cytomat_slots': {}}}
@@ -291,3 +303,18 @@ def test_unusable_inventory_plate_does_not_invalidate_an_instrument(kind):
         HamiltonProcessingLabwareInteractor().select([target],[binding],candidates,'BAD')
     rows[0]['angle_deg'] = 90
     assert validator.validate(c)['labware'] == []
+
+
+def test_sdk_generated_cancel_recovery_is_accepted_and_mutations_rejected():
+    from culsma_driver_hamilton.monitoring_recovery import HamiltonMonitoringRecovery
+
+    decoder = HamiltonMethodDecodeInteractor()
+    originals = SdkPipettingCatalog().load()
+    derived = HamiltonMonitoringRecovery().libraries(originals)
+    files = decoder.artifacts(derived)
+    assert files['pipetting_sdk/Prep_Initialize_002.stp'] != next(
+        a.content for a in originals if a.name == 'pipetting_sdk/Prep_Initialize_002.stp')
+    assert decoder.libraries(files) == decoder.libraries(decoder.artifacts(originals))
+    files['pipetting_sdk/Prep_Initialize_002.stp'] += b'changed'
+    with pytest.raises(SimulationError, match='HAM_LOCAL_OEM_CHANGED'):
+        decoder.libraries(files)

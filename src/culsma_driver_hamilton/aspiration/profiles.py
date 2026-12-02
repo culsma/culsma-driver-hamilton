@@ -7,6 +7,7 @@ from ..labware_profiles.catalogue import LabwareProfiles
 from ..labware_profiles.aspiration import container_record, vessel_geometry, nozzle_geometry
 from .selection import assess_methods
 from ..interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
+from ..interactors.processing_labware_interactor import HamiltonProcessingLabwareInteractor
 from ..hardware_profile_models import HamiltonHardwareProfileRef
 from ..models import MethodPreparationError
 from ..repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
@@ -16,6 +17,9 @@ class AspirationProfiles:
     def __init__(self, configuration, profile):
         self.execution = configuration['execution']
         magnetic = (configuration.get('processing') or {}).get('magnet') or {}
+        if magnetic:
+            magnetic = HamiltonProcessingLabwareInteractor().resolve(
+                configuration, magnetic, 'HAM_MAGNETIC_PLATE_BINDING_REQUIRED')
         self.magnetic_fixed_height = magnetic.get('aspirate_height_mm')
         self.magnetic_sites = magnetic.get('labware', ())
         self.magnet_id = magnetic.get('placement', {}).get('installation_id') or magnetic.get('module_id', 'magnet')
