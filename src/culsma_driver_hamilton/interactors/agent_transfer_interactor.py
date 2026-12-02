@@ -2,6 +2,8 @@
 from hashlib import sha256
 import base64
 import json
+import time
+from contextlib import contextmanager
 from math import isfinite
 from ..device_models import HamiltonOperationOutcome
 from ..models import MethodPreparationError
@@ -27,6 +29,54 @@ class HamiltonAgentTransferInteractor:
         self.wait_timeout, self.poll_interval = wait_timeout, poll_interval
         self.simulation_backend=simulation_backend
         self.generated_methods = generated_methods
+        self.progress_observer = None
+
+    @contextmanager
+    def observe_progress(self, observer):
+        previous, self.progress_observer = self.progress_observer, observer
+        try:
+            yield
+        finally:
+            self.progress_observer = previous
+
+    def publish_progress(self, request, prepared):
+        """Progress is optional display telemetry, never an execution receipt."""
+        if self.progress_observer is None:
+            return
+        try:
+            receipt = self.read_local_receipt(request)
+            if (any(receipt.get(k) != v for k, v in vars(request).items())
+                    or receipt.get('schema') != f'culsma_venus_{prepared.mode}_receipt_v1'
+                    or receipt.get('mode') != prepared.mode
+                    or receipt.get('files') != {a.name: a.sha256 for a in prepared.artifacts}):
+                return
+            progress = receipt.get('progress')
+            if not isinstance(progress, dict):
+                return
+            from .run_progress_interactor import HamiltonRunProgressInteractor
+            described = HamiltonRunProgressInteractor.describe(progress, prepared.report)
+            if (receipt.get('native_faults') or receipt.get('pipetting', {}).get('status') in ('failed', 'invalid')
+                    or described.get('action_state') in ('error', 'failed')):
+                described['state'] = 'attention'
+            self.progress_observer(described)
+        except Exception:
+            # A partially written optional observation must not fail the method.
+            return
+
+    def wait_with_progress(self, request, prepared):
+        if self.progress_observer is None:
+            return self.client.wait(request, timeout=self.wait_timeout, interval=self.poll_interval)
+        deadline = time.monotonic() + self.wait_timeout
+        while True:
+            result = self.client.inspect(request)
+            if not self.matches(request, prepared, result):
+                return result
+            self.publish_progress(request, prepared)
+            if result['state'] not in ('accepted', 'running'):
+                return result
+            if time.monotonic() >= deadline:
+                raise TimeoutError('VENUS_EXECUTION_WAIT_EXPIRED')
+            time.sleep(max(self.poll_interval, .5))
 
     def identity(self, prepared):
         files = {artifact.name:artifact.sha256 for artifact in prepared.artifacts}
@@ -234,7 +284,7 @@ class HamiltonAgentTransferInteractor:
             return HamiltonOperationOutcome('unknown',{'diagnostic':'HAM_AGENT_RECEIPT_IDENTITY_INVALID','job_id':request.job_id})
         if result['state'] in ('accepted', 'running'):
             try:
-                observed = self.client.wait(request, timeout=self.wait_timeout, interval=self.poll_interval)
+                observed = self.wait_with_progress(request, prepared)
             except Exception as error:
                 return HamiltonOperationOutcome('unknown',{'diagnostic':'HAM_AGENT_OBSERVATION_UNCERTAIN',
                     'job_id':request.job_id,'agent_state':result['state'],

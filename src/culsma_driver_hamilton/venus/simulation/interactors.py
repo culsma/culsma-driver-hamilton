@@ -97,6 +97,8 @@ class VenusExecutionInteractor:
                     content, text = observed
                     receipt['native_faults'] = self.trace_faults(text, method_path)
                     scoped_lines = self.method_trace(text if state == 0 or text.endswith('\n') else text.rsplit('\n', 1)[0], method_path)
+                    from .progress import VenusRunProgress
+                    receipt['progress'] = VenusRunProgress.observe(scoped_lines)
                     from .centrifuge import CentrifugeEvidenceInteractor
                     receipt['centrifuge'] = CentrifugeEvidenceInteractor().evaluate(scoped_lines, self.mode)
                     from .pipetting import PipettingEvidenceInteractor
@@ -253,6 +255,7 @@ class VenusExecutionInteractor:
         except Exception:
             return ExecutionResult('rejected', 'SIMULATION_SNAPSHOT_FAILED')
         receipt = {'schema': self.schema, **asdict(request), 'mode': self.mode,
+                   'files': dict(method.files),
                    'simulation_requested': False, 'start_requests': 0, 'method_path': method_path,
                    'outcome': 'unknown', 'physical_execution': self.mode == 'physical'}
         loaded = False

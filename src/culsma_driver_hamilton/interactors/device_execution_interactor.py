@@ -30,6 +30,11 @@ from ..execution_batch_models import PreparedHamiltonExecutionBatch
 class HamiltonDeviceExecutionInteractor:
     supports_collective_execution = True
 
+    def observe_progress(self, observer):
+        from contextlib import nullcontext
+        observe = getattr(self.backend, 'observe_progress', None)
+        return observe(observer) if callable(observe) else nullcontext()
+
     def __init__(self, preparer, configuration, backend: HamiltonOperationBackendPort, motion_repository=None, layout_profile=None):
         from .simulation_clock_interactor import HamiltonSimulationClockInteractor
         HamiltonSimulationClockInteractor(configuration)
