@@ -113,11 +113,10 @@ class HamiltonHeaterShakerInteractor:
             raise MethodPreparationError('HAM_HHS_PLATE_SCOPE_UNSUPPORTED', 'All bound wells on the declared plate must be exposed together')
         for key in ids:
             b = indexed[key]
-            if (b.well != b.carrier_position
-                    or b.carrier_position not in self.configuration.get('well_positions', {}).get(plate, {})):
+            if b.well not in self.configuration.get('well_positions', {}).get(plate, {}):
                 raise MethodPreparationError('HAM_HHS_WELL_MAP_REQUIRED', 'Canonical plate positions require a declared native map')
         mapping = self.configuration['well_positions'][plate]
-        if len({mapping[indexed[key].carrier_position] for key in ids}) != len(ids):
+        if len({mapping[indexed[key].well] for key in ids}) != len(ids):
             raise MethodPreparationError('HAM_HHS_WELL_MAP_REQUIRED', 'Distinct targets require distinct physical wells')
         if self.layout is None:
             raise MethodPreparationError('HAM_HHS_LAYOUT_REQUIRED', 'A driver layout exporter is required')

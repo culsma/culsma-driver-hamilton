@@ -87,3 +87,20 @@ def test_device_processes_b_then_a_with_exact_receipts(tmp_path, module):
     assert {name: float(v['volume_uL']) for name, v in state['vessels'].items()} == {'batch_A': 100, 'batch_B': 100}
     assert backend.execute(prepared, 'trial').outcome == 'completed'
     assert backend.snapshot()['state'] == state
+
+
+@pytest.mark.parametrize('module', ['hhs', 'cytomat'])
+def test_thermal_preparation_uses_physical_well_after_logical_remapping(tmp_path, module):
+    device, _, bindings = station(tmp_path, module)
+    bindings[0].carrier_position = 'F4'
+    intent = HamiltonThermalHoldIntent('heat', (bindings[0].reference,), 37, 2)
+    interactor = device.heater_shaker if module == 'hhs' else device.incubation
+    interactor.backend = SimpleNamespace(validate=lambda prepared: None)
+    prepared = interactor.prepare(intent, bindings)
+    assert prepared.report['labware'] == 'batch_A'
+    # Logical F4 need not be a configured physical address; A1 must be valid.
+    bindings[0].well = 'Z99'
+    from culsma_driver_hamilton.models import MethodPreparationError
+    with pytest.raises(MethodPreparationError) as error:
+        interactor.prepare(intent, bindings)
+    assert error.value.code.endswith('WELL_MAP_REQUIRED')

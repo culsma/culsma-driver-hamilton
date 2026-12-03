@@ -137,7 +137,7 @@ class HamiltonIncubationInteractor:
                 or any(indexed[key].carrier_position is None for key in ids)):
             raise MethodPreparationError('HAM_CYTOMAT_PLATE_SCOPE_UNSUPPORTED', 'All bound wells on the fixture must share exposure')
         mapping = self.configuration.get('well_positions', {}).get(plate, {})
-        if (any(indexed[key].well != indexed[key].carrier_position or indexed[key].well not in mapping for key in ids)
+        if (any(indexed[key].well not in mapping for key in ids)
                 or len({mapping[indexed[key].well] for key in ids}) != len(ids)):
             raise MethodPreparationError('HAM_CYTOMAT_WELL_MAP_REQUIRED', 'Distinct canonical wells require distinct native positions')
         report = {'entrypoint': 'cytomat_generated.hsl', 'operation_kind': 'thermal_hold',
