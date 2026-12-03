@@ -213,6 +213,8 @@ class HamiltonMethodDecodeInteractor:
         parallel_slots = set()
         if batch:
             lines = self.expand_step_functions(lines)
+            from .channels import validate_channel_group_markers
+            lines = validate_channel_group_markers(lines)
             from .hhs_parallel import HHSParallelDecode
             lines, parallel_slots = HHSParallelDecode().framework(lines)
         marker = 'methodmain()void{onerrorgotoFAILED;' if batch else 'namespace_Method{methodmain()void{'
@@ -222,10 +224,10 @@ class HamiltonMethodDecodeInteractor:
         start = indexes[0]
         declarations, static, layout = {}, [], None
         for _, line in lines[:start]:
-            match = re.fullmatch(r'(sequence|variable)((?:source|target|tip|waste|volumes)\d+)(\[\])?;', line)
+            match = re.fullmatch(r'(sequence|variable)((?:source|target|tip|waste|volumes|channelPositions|channelVolumes)\d+)(\[\])?;', line)
             if match:
                 kind, name, array = match.groups()
-                if name in declarations or (kind == 'sequence') == bool(array) or (name.startswith('volumes')) != bool(array):
+                if name in declarations or (kind == 'sequence') == bool(array) or (name.startswith(('volumes','channelVolumes'))) != bool(array):
                     raise SimulationError('HAM_LOCAL_HSL_UNSUPPORTED', 'Invalid declaration')
                 declarations[name] = 'array' if array else 'sequence'
                 continue
@@ -586,6 +588,12 @@ class HamiltonMethodDecodeInteractor:
             if args['initializeAlways'] != ('number', Decimal(0)):
                 raise SimulationError('HAM_LOCAL_PARAMETER_UNSUPPORTED', 'initializeAlways')
             return DecodedAction(kind, function, line)
+        channel_value = args.get('channelVariable', ('', ''))[1]
+        sequence_argument = next((value for name,value in args.items() if name.endswith('Sequence')), None)
+        multi_sequence = sequence_argument and isinstance(sequences.get(sequence_argument[1], ('',))[0], (list,tuple))
+        if isinstance(channel_value,str) and (channel_value != '0'*(profile.channel_index-1)+'1'+'0'*(8-profile.channel_index) or multi_sequence):
+            from .channels import decode_channel_vector
+            return decode_channel_vector(self,function,values,signatures,sequences,arrays,positions,profile,line)
         pattern = '0'*(profile.channel_index-1)+'1'+'0'*(8-profile.channel_index)
         if args.get('channelVariable') != ('string', pattern):
             raise SimulationError('HAM_LOCAL_PARAMETER_UNSUPPORTED', 'Single active channel required')
@@ -632,10 +640,15 @@ class HamiltonMethodDecodeInteractor:
                 raise SimulationError('HAM_LOCAL_VOLUME_OUT_OF_RANGE')
         parameters = tuple((name, format(v, 'f') if isinstance(v, Decimal) else str(v))
                            for name, (_, v) in args.items())
-        return DecodedAction(kind, function, line, location, str(volume), parameters)
+        return DecodedAction(kind, function, line, location, str(volume), parameters, channel_index=profile.channel_index)
 
     def valid_tip_cycles(self, actions):
         """A tip may repeat complete strokes only while mixing its original well."""
+        actions = [a for a in actions if not a.kind.startswith('mounted_')]
+        channels = {a.channel_index for a in actions if a.channel_index}
+        if channels:
+            return all(self.valid_tip_cycles([replace(a,channel_index=0) for a in actions
+                       if a.channel_index==channel or not a.channel_index]) for channel in channels)
         index = 0
         while index < len(actions):
             if actions[index].kind != 'tip_pickup':
@@ -697,10 +710,15 @@ class HamiltonMethodDecodeInteractor:
             raise SimulationError('HAM_LOCAL_CYTOMAT_EXCHANGE_PROFILE_REQUIRED')
         if processing_only and not (hig or hhs or cytomat):
             raise SimulationError('HAM_LOCAL_MODULE_PROFILE_REQUIRED')
+        if any('CulsmaPipetting::MountedTraverse(' in v or 'CulsmaPipetting::MountedRetract(' in v for _, v in source):
+            from ..operations.pipetting.catalog import TRAVERSE_HEADERS
+            includes |= {'#include' + json.dumps(name) for name in (*TRAVERSE_HEADERS, 'pipetting_sdk/MountedTraverse.hsl')}
         layout, declarations, body = self.framework(source, includes, batch, motion, hig, hhs, cytomat, cy_exchange, processing_only)
         if layout not in files or not layout.endswith('.lay'):
             raise SimulationError('HAM_LOCAL_LAYOUT_MISSING')
         positions = self.layout(files[layout])
+        from .channels import native_channel_coordinates
+        profile = replace(profile,channel_coordinates=native_channel_coordinates(files[layout]))
         sequences, arrays, actions = {}, {}, []
         if cy_exchange:
             from .cytomat_exchange import HamiltonCytomatExchangeDecodeInteractor
@@ -825,9 +843,14 @@ class HamiltonMethodDecodeInteractor:
             match = re.fullmatch(r'(\w+)\.Add\(("(?:\\.|[^"\\])*"),("(?:\\.|[^"\\])*")\);', line)
             if match:
                 symbol, labware, position = match.groups()
-                if declarations.get(symbol) != 'sequence' or symbol in sequences:
+                if declarations.get(symbol) != 'sequence' or (symbol in sequences and sequences[symbol][1]):
                     raise SimulationError('HAM_LOCAL_SEQUENCE_INVALID', symbol)
-                sequences[symbol] = [json.loads(labware)+'/'+json.loads(position), False]
+                location = json.loads(labware)+'/'+json.loads(position)
+                if symbol in sequences:
+                    old=sequences[symbol][0]
+                    sequences[symbol][0]=[*old,location] if isinstance(old,list) else [old,location]
+                else:
+                    sequences[symbol] = [location, False]
                 continue
             match = re.fullmatch(r'(\w+)\.SetCurrentPosition\(1\);', line)
             if match:
@@ -843,10 +866,15 @@ class HamiltonMethodDecodeInteractor:
                     raise SimulationError('HAM_LOCAL_VOLUME_ARRAY_INVALID')
                 arrays.setdefault(symbol, []).append(self.number(match[2]))
                 continue
+            match = re.fullmatch(r'CulsmaPipetting::(MountedTraverse|MountedRetract)\((.*)\);', line)
+            if match:
+                from .mounted_travel import decode_mounted_motion
+                actions.extend(decode_mounted_motion(match[1], self.arguments(match[2]), sequences, positions, profile, line_number))
+                continue
             match = re.fullmatch(r'stepResults=CulsmaPipetting::(\w+)\((.*)\);', line)
             if match:
                 action = self.action(match[1], self.arguments(match[2]), signatures, sequences, arrays, positions, profile, line_number)
-                actions.append(action)
+                actions.extend(action.channel_actions or (action,))
                 if action.kind != 'initialize':
                     trace = body[cursor:cursor+(1 if batch else 3)]
                     if batch:
@@ -872,7 +900,9 @@ class HamiltonMethodDecodeInteractor:
                         raise SimulationError('HAM_LOCAL_HSL_UNSUPPORTED', 'Unbalanced step markers')
                     continue
             raise SimulationError('HAM_LOCAL_HSL_UNSUPPORTED', f'line {line_number}: {line[:80]}')
-        kinds = [a.kind for a in actions]
+        from .mounted_travel import validate_mounted_routes
+        validate_mounted_routes(actions)
+        kinds = [a.kind for a in actions if not a.kind.startswith('mounted_')]
         liquid = [kind for kind in kinds[1:] if kind in ('tip_pickup','aspirate','dispense','tip_eject')]
         lifecycle_invalid = (any(k in ('initialize', 'tip_pickup', 'aspirate', 'dispense', 'tip_eject') for k in kinds)
                              if processing_only else not kinds or kinds[0] != 'initialize' or 'initialize' in kinds[1:])
@@ -899,9 +929,14 @@ class HamiltonTransferSimulationInteractor:
             raise SimulationError('HAM_LOCAL_LOADOUT_INVALID')
         p = dict(raw['profile'])
         fields = set(SimulationCompatibilityProfile.__dataclass_fields__)
-        if (not fields-{'hig','hhs','hhs_modules','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods'} <= set(p) <= fields
+        if (not fields-{'hig','hhs','hhs_modules','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods','available_channels','channel_coordinates'} <= set(p) <= fields
                 or type(p['channel_index']) is not int or not 1 <= p['channel_index'] <= 8):
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID')
+        available = p.get('available_channels', (p['channel_index'],))
+        if (not isinstance(available, (tuple,list)) or not available or len(set(available)) != len(available)
+                or any(type(c) is not int or not 1 <= c <= 8 for c in available)):
+            raise SimulationError('HAM_LOCAL_PROFILE_INVALID', 'available_channels')
+        p['available_channels'] = tuple(available)
         hig = p.get('hig')
         if hig is not None:
             if (not isinstance(hig,dict) or set(hig)-{'labwares'}!={'profile_id','labware'}
@@ -1022,6 +1057,15 @@ class HamiltonTransferSimulationInteractor:
         return SimulationCompatibilityProfile(**p), state
 
     def apply(self, action, state, profile):
+        if action.kind.startswith('mounted_'):
+            from .mounted_travel import apply_mounted_motion
+            return apply_mounted_motion(action, state)
+        if action.channel_index:
+            from .channels import apply_channel_action
+            return apply_channel_action(self,action,state,profile)
+        return self.apply_scalar(action,state,profile)
+
+    def apply_scalar(self, action, state, profile):
         """One transition; validate completely before changing this action's state."""
         evidence = {}
         volume = Decimal(action.volume_uL)

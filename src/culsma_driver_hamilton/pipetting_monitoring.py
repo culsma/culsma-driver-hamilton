@@ -60,8 +60,27 @@ class PipettingMonitoring:
 class HamiltonPipettingMonitoringEmitter:
     """Use installed Hamilton libraries; never infer volume from a step return."""
     def headers(self):
+        # Keep return parsing in one HSL function. Inlining it for every active
+        # channel makes the VENUS interpreter overflow its statement stack.
         return ['#include "HSLML_STARLib.hsl"', '#include "HSLMlStarStepReturnLib.hsl"',
-                'variable monitoringReturn(""),monitoringPosition(0),monitoringError(0),monitoringIndex(0),monitoringMatches(0);']
+                'variable monitoringError(0),monitoringPhaseError(0);',
+                'namespace CulsmaMonitoring {',
+                'function CheckChannel(device deviceRef, variable results[], variable token, variable channel) variable {',
+                'variable value(""),position(0),resultError(0),index(0),matches(0);',
+                'if(results.GetSize()<3) { Trace("[CULSMA] BODY_ERROR missing_step_return"); return(-1); }',
+                'value=results.GetAt(2);',
+                'Trace("[CULSMA_NATIVE] ",token," value=",value);',
+                'StepReturn::SetFieldDelimiterEx(deviceRef);',
+                'StepReturn::SetBlockDelimiterEx(deviceRef);',
+                'for(index=1;index<=StepReturn::GetNumberOfPositions(value);index++) {',
+                'if(StepReturn::GetPosition(index,value)==channel) { matches++; }',
+                '}',
+                'if(matches!=1) { Trace("[CULSMA] BODY_ERROR ambiguous_step_return"); return(-1); }',
+                'position=StepReturn::GetPositionFromNum(channel,value);',
+                'resultError=StepReturn::GetMainError(position,value);',
+                'Trace("[CULSMA_PIPETTING] RESULT ",token," error=",resultError);',
+                'return(resultError);',
+                '} }']
 
     def before(self, action, profile):
         from .interactors.hsl_actions_interactor import hsl_string
@@ -77,27 +96,17 @@ class HamiltonPipettingMonitoringEmitter:
         lines += [f'Trace({hsl_string("[CULSMA_PIPETTING] BEGIN " + token)});']
         return lines
 
-    def after(self, action, profile, *, cleanup=False):
+    def after(self, action, profile, *, cleanup=False, defer_failure=False):
         from .interactors.hsl_actions_interactor import hsl_string
         if not profile.monitoring.enabled:
             return []
         token = self.token(action)
         failure = 'Cleanup(); abort;' if cleanup else 'abort;'
         return [
-            'if(stepResults.GetSize()<3) { Trace("[CULSMA] BODY_ERROR missing_step_return"); ' + failure + ' }',
-            'monitoringReturn=stepResults.GetAt(2);',
-            f'Trace({hsl_string("[CULSMA_NATIVE] " + token + " value=")},monitoringReturn);',
-            'StepReturn::SetFieldDelimiterEx(ML_STAR);',
-            'StepReturn::SetBlockDelimiterEx(ML_STAR);',
-            'monitoringMatches=0;',
-            'for(monitoringIndex=1;monitoringIndex<=StepReturn::GetNumberOfPositions(monitoringReturn);monitoringIndex++) {',
-            f'if(StepReturn::GetPosition(monitoringIndex,monitoringReturn)=={profile.channel_index}) {{ monitoringMatches++; }}',
-            '}',
-            'if(monitoringMatches!=1) { Trace("[CULSMA] BODY_ERROR ambiguous_step_return"); ' + failure + ' }',
-            f'monitoringPosition=StepReturn::GetPositionFromNum({profile.channel_index},monitoringReturn);',
-            'monitoringError=StepReturn::GetMainError(monitoringPosition,monitoringReturn);',
-            f'Trace({hsl_string("[CULSMA_PIPETTING] RESULT " + token + " error=")},monitoringError);',
-            'if(monitoringError!=0) { Trace("[CULSMA] BODY_ERROR pipetting_monitoring_failed"); ' + failure + ' }',
+            f'monitoringError=CulsmaMonitoring::CheckChannel(ML_STAR,stepResults,{hsl_string(token)},{profile.channel_index});',
+            'if(monitoringError<0) { ' + failure + ' }',
+            ('if(monitoringError!=0) { monitoringPhaseError=1; }' if defer_failure else
+             'if(monitoringError!=0) { Trace("[CULSMA] BODY_ERROR pipetting_monitoring_failed"); ' + failure + ' }'),
         ]
 
     def token(self, action):
@@ -111,7 +120,7 @@ class HamiltonPipettingMonitoringEmitter:
                     and b.symbol.startswith({'aspirate':'source','dispense':'target','tip_pickup':'tip','tip_eject':'waste'}[action.native_action]))
                 actions.append({'token': self.token(action), 'step_id': fragment.plan.step_id,
                     'stroke_id': action.stroke.action_id, 'action': action.native_action,
-                    'channel': str(profile.channel_index), 'labware': binding.position.labware_id,
+                    'channel': str(action.channel_index), 'labware': binding.position.labware_id,
                     'position': binding.position.position, 'volume_uL': action.stroke.volume_uL,
                     'tip_index': action.stroke.tip_index})
                 if action.native_action == 'aspirate':

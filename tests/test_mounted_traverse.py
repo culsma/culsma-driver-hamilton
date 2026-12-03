@@ -87,23 +87,25 @@ def test_compiled_and_remapped_batch_route(heights, source_site):
     assert expected in body
     for lines in (result.artifacts[0].content.decode().splitlines(), body):
         commands = [line for line in lines if 'CulsmaPipetting::' in line and 'Prep_Initialize' not in line]
-        assert len(commands) == (7 if heights else 4)
+        assert len(commands) == (10 if heights else 4)
+        commands = [c for c in commands if "::MountedRetract(" not in c]
         if heights:
             for i, (symbol, z, native) in enumerate((
-                ('source0', heights.begin_min_tip_z_mm, 'Channel_Aspirate'),
+                ('source0', max(vars(heights).values()), 'Channel_Aspirate'),
                 ('target0', max(vars(heights).values()), 'Channel_Dispense'),
-                ('waste0', heights.end_min_tip_z_mm, 'Channel_TipOrNeedleEject'),
+                ('waste0', max(vars(heights).values()), 'Channel_TipOrNeedleEject'),
             )):
-                assert commands[1+2*i] == f'CulsmaPipetting::MountedTraverse(ML_STAR, {symbol}, {z});'
+                assert commands[1+2*i] == f'CulsmaPipetting::MountedTraverse(ML_STAR, {symbol}, "10000000", {z});'
                 assert native in commands[2+2*i]
 
 
 def test_native_action_and_profile_bounds():
     height = PipetteTraverse(260.2, 260.2)
-    height.validate_vantage_channel(1)
+    for channel in range(1, 9):
+        height.validate_vantage_channel(channel)
     assert height.approach('tip_pickup', 0) == []
-    assert 'waste2, 260.2' in height.approach('tip_eject', 2)[0]
-    for channel, z in [(2, 260.2), (1, 244.9), (1, 350.1)]:
+    assert 'waste2, "10000000", 260.2' in height.approach('tip_eject', 2)[0]
+    for channel, z in [(0, 260.2), (9, 260.2), (1, 244.9), (1, 350.1)]:
         with pytest.raises(MethodPreparationError):
             PipetteTraverse(z, z).validate_vantage_channel(channel)
 
@@ -114,7 +116,9 @@ def test_imported_binding_and_travel_fields():
     native = sdk_section(files['pipetting_sdk/MountedTraverse.stp'], 'e9d1ea3b_d2ab_41b4_a25e9d1bea2c5972')
     assert b'l_strFWCommand' in native
     source = files['pipetting_sdk/MountedTraverse.hsl']
-    assert b'&th" + zField + "&zp" + zField' in source
+    assert b'&th" + th + "&zp" + zp' in source
+    assert b'positions.SetCurrentPosition(position)' in source
+    assert b'A1PMDUpn' in source
     assert b'DevGetLabwarePositionEx' in source and b'ErrRaise' in source
 
 
@@ -148,3 +152,70 @@ def test_wire_fields_with_full_or_abbreviated_arrays():
     for fields in ["", "th1234&th2602&", "th2.5&"]:
         with pytest.raises(ValueError):
             wire_field_values(fields, "th")
+
+
+def test_sparse_channel_wire_evidence_checks_every_active_destination_and_height():
+    fields = 'tm0 1 0 1 0 0 0 0&xp00000 07821 00000 07821 00000 00000 00000 00000&yp0000 2210 0000 2030 0000 0000 0000 0000&'
+    lines = []
+    for i, cmd in enumerate(('DA', 'DD', 'TR')):
+        lines += [f'A1PMDNid{2*i}{fields}th0000 2602 0000 2602 0000 0000 0000 0000&zp0000 2602 0000 2602 0000 0000 0000 0000&',
+                  f'A1PMDNid{2*i}er0', f'A1PM{cmd}id{2*i+1}{fields}th2450&te2450&']
+    result = mounted_route_evidence(lines, PipetteTraverse(260.2, 260.2), 1, 3, 5)
+    assert [c['channel'] for c in result['TR']['channels']] == [2, 4]
+    for replacement in ('th0000 2602 0000 2450', 'th0000 2602 0000'):
+        broken = list(lines)
+        broken[-3] = broken[-3].replace('th0000 2602 0000 2602', replacement)
+        with pytest.raises(ValueError):
+            mounted_route_evidence(broken, PipetteTraverse(260.2, 260.2), 1, 3, 5)
+
+
+def test_motion_mask_and_retraction_helpers():
+    height = PipetteTraverse(260.2, 263.0)
+    assert height.action_height('aspirate') == 263.0
+    assert height.action_height('dispense') == 263.0
+    assert height.approach('aspirate', 5, 6) == ['CulsmaPipetting::MountedTraverse(ML_STAR, source5, "00000100", 263.0);']
+    assert height.depart('aspirate', '01010000') == ['CulsmaPipetting::MountedRetract(ML_STAR, "01010000", 263.0);']
+    assert height.depart('tip_eject', '01010000') == []
+
+
+def test_local_motion_decode_and_application_are_per_channel():
+    from decimal import Decimal
+    from culsma_driver_hamilton.simulation.models import SimulationCompatibilityProfile, SimulationState, SimulationError
+    from culsma_driver_hamilton.simulation.mounted_travel import decode_mounted_motion, apply_mounted_motion, validate_mounted_routes
+    profile = SimulationCompatibilityProfile('test', 2, '10', '300', '.1', '300', ('Water',), ('2.5',), ('5',),
+        available_channels=(2,4), channel_coordinates=(('plate/A1',100,200),('plate/C1',100,182)))
+    args = [('reference','ML_STAR'),('reference','positions'),('string','01010000'),('number',Decimal('260.2'))]
+    actions = decode_mounted_motion('MountedTraverse', args, {'positions':(['plate/A1','plate/C1'],True)},
+        {'plate/A1','plate/C1'}, profile, 10)
+    assert [(a.channel_index, a.location) for a in actions] == [(2,'plate/A1'),(4,'plate/C1')]
+    state = SimulationState(vessels={}, aliases={}, available_tips=[], waste_positions=[], channels={'2':{'tip_attached':True,'volume_uL':'50'},'4':{'tip_attached':True,'volume_uL':'60'}})
+    for action in actions:
+        event = apply_mounted_motion(action, state)
+        assert event['kind'] == 'mounted_move' and event['physical_clearance_verified'] is False
+    assert state.channels['2']['volume_uL'] == '50' and state.channels['4']['tip_z_mm'] == '260.2'
+    with pytest.raises(SimulationError, match='ROUTE_INCOMPLETE'):
+        validate_mounted_routes(actions)
+    state.channels['2']['tip_attached'] = False
+    with pytest.raises(SimulationError, match='TIP_MISSING'):
+        apply_mounted_motion(actions[0],state)
+    with pytest.raises(SimulationError, match='CHANNEL_UNAVAILABLE'):
+        decode_mounted_motion('MountedRetract', [('reference','ML_STAR'),('string','10000000'),('number',Decimal(260))], {}, set(), profile, 11)
+
+
+@pytest.mark.parametrize('retraction_height', ['245', '260.2'])
+def test_route_checks_held_inactive_channel_clearance(retraction_height):
+    from culsma_driver_hamilton.simulation.models import DecodedAction, SimulationError
+    from culsma_driver_hamilton.simulation.mounted_travel import validate_mounted_routes
+    actions = [
+        DecodedAction('tip_pickup', 'Pickup', 1, channel_index=2),
+        DecodedAction('mounted_retract', 'MountedRetract', 2,
+                      parameters=(('height_mm', retraction_height),), channel_index=2),
+        DecodedAction('mounted_move', 'MountedTraverse', 3, 'plate/A1',
+                      parameters=(('height_mm', '260.2'),), channel_index=4),
+        DecodedAction('aspirate', 'Aspirate', 4, 'plate/A1', channel_index=4),
+    ]
+    if retraction_height == '245':
+        with pytest.raises(SimulationError, match='CLEARANCE_INSUFFICIENT'):
+            validate_mounted_routes(actions)
+    else:
+        validate_mounted_routes(actions)

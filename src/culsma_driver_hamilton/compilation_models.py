@@ -34,6 +34,11 @@ class HamiltonHslProfile:
     monitoring: PipettingMonitoring = PipettingMonitoring()
     mix_with_dispense_tip: bool = False
     pipette_traverse: PipetteTraverse | None = None
+    channel_batches: tuple = ()
+    available_channels: tuple = ()
+    position_coordinates: tuple = ()
+    channel_pitch_mm: float = 9.0
+    shared_liquid_labwares: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -49,6 +54,7 @@ class HamiltonActionSourceMapping:
     record_guid: str
     volume_uL: float
     tip_index: int
+    channel_index: int = 1
 
 
 @dataclass(frozen=True)
@@ -86,6 +92,7 @@ class HamiltonDeviceAction:
     stroke: HamiltonTransferStroke
     stroke_index: int
     arguments: tuple[HamiltonCallArgument, ...]
+    channel_index: int = 1
 
 
 @dataclass(frozen=True)

@@ -1,9 +1,8 @@
-// VANTAGE arm 1, standard pipetting channel 1. The destination sequence is
-// resolved at runtime so mounted plate moves use the current VENUS layout.
-function MountedTraverse(device ML_STAR, sequence& destination, variable height) void
+// Culsma VANTAGE motion adapter. Positions resolve against the active layout.
+// Channel indices are carried by the mask; inactive vector entries stay zero.
+function MountedCommand(device ML_STAR, variable l_strFWCommand) void
 {
-    variable x, y, z, angle;
-    variable xField, yField, zField, l_strFWCommand, reply, errorFields;
+    variable reply, errorFields;
     variable returned[];
     object registry;
     variable instrumentConfig("");
@@ -13,14 +12,6 @@ function MountedTraverse(device ML_STAR, sequence& destination, variable height)
     if (StrMakeUpper(instrumentConfig) != "VSTAR.CFG") {
         ErrRaise(101, "Mounted traverse requires VANTAGE");
     }
-    DevGetLabwarePositionEx(ML_STAR, SeqGetLabwareId(destination), SeqGetPositionId(destination), x, y, z, angle);
-    if (x <= 0 || x > 9999.9 || y <= 0 || y > 999.9 || height < 245 || height > 350) {
-        ErrRaise(101, "Invalid mounted traverse coordinates");
-    }
-    xField = StrFillLeft(StrConcat2("", MthRound(x * 10, 0)), "0", 5);
-    yField = StrFillLeft(StrConcat2("", MthRound(y * 10, 0)), "0", 4);
-    zField = StrFillLeft(StrConcat2("", MthRound(height * 10, 0)), "0", 4);
-    l_strFWCommand = "A1PMDNtm1 0&xp" + xField + " 00000&yp" + yField + " 0000&th" + zField + "&zp" + zField + " 0000&";
     Trace("[CULSMA] MOUNTED_TRAVERSE request=", l_strFWCommand);
     if (GetSimulationMode() != 0) {
         Trace("[CULSMA] MOUNTED_TRAVERSE simulated; physical travel unverified");
@@ -34,5 +25,49 @@ function MountedTraverse(device ML_STAR, sequence& destination, variable height)
     errorFields = StrReplace(reply, "er", "er");
     if (errorFields != 1 || (StrRight(reply, 3) != "er0" && StrRight(reply, 4) != "er00")) {
         ErrRaise(101, "VANTAGE rejected mounted traverse");
+    }
+}
+
+function MountedTraverse(device ML_STAR, sequence& destination, variable channelMask, variable height) void
+{
+    variable x, y, z, angle, channel, position(1), active;
+    variable tm(""), xp(""), yp(""), th(""), zp(""), separator("");
+    variable xField, yField, zField;
+    sequence positions;
+    positions = destination;
+    if (height < 245 || height > 350) { ErrRaise(101, "Invalid mounted traverse height"); }
+    zField = StrFillLeft(StrConcat2("", MthRound(height * 10, 0)), "0", 4);
+    for (channel=0; channel<8; channel++) {
+        active = StrLeft(StrRight(channelMask, 8-channel), 1);
+        xField = "00000"; yField = "0000";
+        if (active == "1") {
+            positions.SetCurrentPosition(position);
+            DevGetLabwarePositionEx(ML_STAR, SeqGetLabwareId(positions), SeqGetPositionId(positions), x, y, z, angle);
+            if (x < 0 || x > 5000 || y < 0 || y > 650) { ErrRaise(101, "Invalid mounted traverse coordinates"); }
+            xField = StrFillLeft(StrConcat2("", MthRound(x * 10, 0)), "0", 5);
+            yField = StrFillLeft(StrConcat2("", MthRound(y * 10, 0)), "0", 4);
+            position++;
+        }
+        tm = tm + separator + active;
+        xp = xp + separator + xField; yp = yp + separator + yField;
+        if (active == "1") { th = th + separator + zField; zp = zp + separator + zField; }
+        else { th = th + separator + "0000"; zp = zp + separator + "0000"; }
+        separator = " ";
+    }
+    MountedCommand(ML_STAR, "A1PMDNtm" + tm + "&xp" + xp + "&yp" + yp + "&th" + th + "&zp" + zp + "&");
+}
+
+function MountedRetract(device ML_STAR, variable channelMask, variable height) void
+{
+    variable channel, active, zField, channelField;
+    if (height < 245 || height > 350) { ErrRaise(101, "Invalid mounted retract height"); }
+    zField = StrFillLeft(StrConcat2("", MthRound(height * 10, 0)), "0", 4);
+    for (channel=0; channel<8; channel++) {
+        active = StrLeft(StrRight(channelMask, 8-channel), 1);
+        if (active == "1") {
+            channelField = StrFillLeft(StrConcat2("", channel+1), "0", 2);
+            // DU changes only Z: no horizontal travel while another tip is low.
+            MountedCommand(ML_STAR, "A1PMDUpn" + channelField + "zj" + zField);
+        }
     }
 }

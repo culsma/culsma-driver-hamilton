@@ -12,6 +12,8 @@ from ..simulation.models import SimulationError
 class HamiltonSimulationLoadingInteractor:
     def build_loadout(self, template, configuration, catalogue, loadout, supplies):
         raw = deepcopy(template)
+        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        raw['profile']['available_channels'] = list(HamiltonMultichannel().channels(configuration)['available'])
         old = raw['state']
         aliases, vessels, groups, owners = {}, {}, {}, {}
         locations = {(p['labware'], p['well']): p for p in catalogue['locations']}
@@ -28,6 +30,16 @@ class HamiltonSimulationLoadingInteractor:
                 groups[group] = key
                 vessels[key] = {'capacity_uL': str(location['capacity_uL']), 'volume_uL': '0'}
             aliases[labware + '/' + native] = groups[group]
+        # Reservoir access points are geometry aliases, not separate loads.
+        from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+        for name, placement in HamiltonDeviceLayoutInteractor.project(configuration['layout']).items():
+            model = HamiltonDeviceLayoutInteractor.models[placement['model']]
+            if model.model_id not in HamiltonDeviceLayoutInteractor.shared_vessels:
+                continue
+            owner = groups.get((name, 'reservoir'))
+            if owner is not None:
+                positions = model.position_ids or tuple(str(i+1) for i in range(model.geometry[0]*model.geometry[1]))
+                aliases.update({name+'/'+position:owner for position in positions})
         assigned = set()
         for item in loadout:
             for container in item['containers']:

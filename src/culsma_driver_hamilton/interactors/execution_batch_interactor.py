@@ -164,6 +164,8 @@ class HamiltonExecutionBatchInteractor:
             program = {'operation_order': tuple(op.intent.step_id for op in operations),
                        'transfers': [asdict(t) for t in transfers], 'containers': declarations,
                        'material_snapshots': [], 'well_positions': deepcopy(d.configuration.get('well_positions', {}))}
+            if operations[0].description.get('channel_batches',{}).get('batches'):
+                program['channel_batches']=operations[0].description['channel_batches']
             settings = deepcopy(d.configuration['execution'])
             settings['tips']['available_positions'] = d.tip_positions[d.next_tip_index:]
             if magnetic:
@@ -191,7 +193,10 @@ class HamiltonExecutionBatchInteractor:
         hhs_pool = isinstance(d.configuration.get('processing', {}).get('hhs'), list)
         parallel_waves = HamiltonHHSParallelInteractor().waves(operations, kinds, modules) if hhs_pool else ()
         processing_settings = [*modules.values(), *modules.get('hhs', {}).get('step_settings', {}).values()]
-        report = {'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
+        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        channel_summary=HamiltonMultichannel().execution_summary(next(a.content.decode() for a in artifacts
+            if a.name=='execution_batch_generated.hsl'))
+        report = {'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
                   'member_step_ids': list(ids), 'operation_kinds': kinds, 'planned_tip_consumption': tip_count,
                   'physical_execution_supported': d.configuration['mode'] == 'physical', 'vendor_validation': 'not_performed',
                   'module_assignments': {step: settings['module_id'] for step, settings in modules.get('hhs', {}).get('step_settings', {}).items()},
@@ -281,11 +286,14 @@ class HamiltonExecutionBatchInteractor:
             for action in fragment.actions:
                 if action.stroke_index == array.stroke_index:
                     if fragment.pipette_traverse:
-                        body += fragment.pipette_traverse.approach(action.native_action, action.stroke_index)
+                        body += fragment.pipette_traverse.approach(action.native_action, action.stroke_index, action.channel_index)
                     body += monitoring.before(action, profile)
                     body += [serializer.execute(action, tuple(entries[action.function_name]['parameters'])),
                              f'Trace({hsl_string("[CULSMA_BATCH] CALL_RETURNED " + action.stroke.action_id)});']
                     body += monitoring.after(action, profile, cleanup=cleanup)
+                    if fragment.pipette_traverse:
+                        mask = ''.join('1' if c == action.channel_index else '0' for c in range(1, 9))
+                        body += fragment.pipette_traverse.depart(action.native_action, mask)
         return declarations, body
 
     def motion_fragment(self, intent, records):
@@ -356,6 +364,7 @@ class HamiltonExecutionBatchInteractor:
                   '#define INCLUDED_FROM_METHOD 1', 'global device ML_STAR ("layout_generated.lay","ML_STAR",hslTrue);',
                   'variable stepResults[];']
         fragments, entries, records = {}, {}, {}
+        channel_skipped=set()
         if compilation:
             from ..pipetting_monitoring import HamiltonPipettingMonitoringEmitter
             monitoring = HamiltonPipettingMonitoringEmitter()
@@ -372,10 +381,17 @@ class HamiltonExecutionBatchInteractor:
                     fragment = magnet_method.transfer_fragment(fragment,
                         magnet_method.operation_plates(operations, kinds)[fragment.plan.step_id])
                 monitored_fragments.append(fragment)
-                declarations, body = self.transfer_fragment(fragment, entries, compilation.profile, cleanup=True)
-                header += declarations
-                fragments[fragment.plan.step_id] = body
+                if not compilation.profile.channel_batches:
+                    declarations, body = self.transfer_fragment(fragment, entries, compilation.profile, cleanup=True)
+                    header += declarations
+                    fragments[fragment.plan.step_id] = body
             contract = monitoring.contract(monitored_fragments, compilation.profile)
+            if compilation.profile.channel_batches:
+                from ..operations.pipetting.channel_batch_emission import HamiltonChannelBatchEmission
+                declarations,fragments,channel_skipped,contract=HamiltonChannelBatchEmission().render_transfer_groups(
+                    monitored_fragments,compilation.profile,entries,self.device.preparer.compiler.emitter.serializer,
+                    cleanup=True, placements=layout.placements)
+                header+=declarations
             artifacts[contract.name] = contract
         elif library_transport:
             header += ['namespace CulsmaPipetting {', '}']
@@ -498,6 +514,8 @@ class HamiltonExecutionBatchInteractor:
         step_functions = []
         function_index = 0
         for step_index, (op, kind) in enumerate(zip(operations, kinds)):
+            if op.intent.step_id in channel_skipped:
+                continue
             if step_index in wave_members:
                 if step_index in wave_starts:
                     wave_body = parallel.emit(wave_starts[step_index], operations, modules['hhs'],

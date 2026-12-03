@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "culsma-driver-hamilton"
-version = "0.1.3rc2"
+version = "0.1.3rc3"
 description = "Culsma Hamilton VENUS driver for pipetting, transport and peripheral instruments"
 readme = "README.md"
 license = "Apache-2.0 AND MIT"

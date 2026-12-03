@@ -162,7 +162,6 @@ class HamiltonMagneticInteractor:
             return [{'kind':'magnetic_remove',**common,'producer':intent.producer_step_id}]
         targets={t.container_id for t in intent.targets};indexed={b.reference.container_id:b for b in bindings}
         if (not targets or not targets<=set(indexed) or any(indexed[t].labware!=plate for t in targets)
-                or any(b.labware==plate and b.reference.container_id not in targets for b in bindings)
                 or type(intent.duration_seconds) not in (int,float) or not isfinite(intent.duration_seconds)
                 or not 0<intent.duration_seconds<=3600):
             raise MethodPreparationError('HAM_MAGNETIC_TARGET_UNSUPPORTED','One explicitly bound plate and a bounded wait are required')
@@ -215,6 +214,24 @@ class HamiltonMagneticInteractor:
         self.backend.validate(result)
         return result
 
+    def prepare_channel_group(self, device, group_id, intents, bindings, expected_material, batches):
+        """One retained-field check surrounds the group's real channel method."""
+        if self.settings['execution'] != 'local_model_only':
+            raise MethodPreparationError('HAM_MAGNETIC_BATCH_REQUIRED', 'Native magnetic processing uses the complete batch')
+        from ..device_models import HamiltonTransferGroupIntent
+        producers = {self.transfer(intent) for intent in intents}
+        if len(producers) != 1 or None in producers:
+            raise MethodPreparationError('HAM_MAGNETIC_PRODUCER_REQUIRED', 'Group members must refer to the current separation')
+        members = tuple(device.convert_intent(intent) for intent in intents)
+        native = device.prepare_method(HamiltonTransferGroupIntent(group_id,members),members,bindings,
+            validate=False,expected_material=expected_material,mounted=True,channel_batches=batches)
+        artifact = self.artifact([{'kind':'transfer','prefix':'transfer_0/',
+            'entrypoint':native.report['entrypoint'],'producer':next(iter(producers))}])
+        prepared = replace(native, artifacts=(artifact,*(replace(a,name='transfer_0/'+a.name) for a in native.artifacts)),
+                           report={**native.report,'entrypoint':artifact.name,'local_model_only':True})
+        self.backend.validate(prepared)
+        return prepared
+
     @staticmethod
     def is_flowthrough(intent):
         return (getattr(intent, 'producer_step_id', None) is not None
@@ -236,15 +253,27 @@ class HamiltonLocalMagneticBatchInteractor:
     def prepare(self, step_id, operations):
         from ..execution_batch_models import PreparedHamiltonExecutionBatch, HamiltonExecutionBatchIntent
         d=self.device;projected=copy(d);commands=[];artifacts=[];tip_count=0
+        batches=operations[0].description.get('channel_batches',{}).get('batches',[])
+        from ..operations.pipetting.channel_batch_emission import HamiltonChannelBatchEmission
+        groups=HamiltonChannelBatchEmission.statement_groups(batches)
+        starts={group[0][0]['step_id']:group for group in groups}
+        grouped={m['step_id'] for group in groups for batch in group for m in batch if m['step_id']!=group[0][0]['step_id']}
+        by_step={op.intent.step_id:op for op in operations}
         for index,op in enumerate(operations):
             intent=op.intent
+            if intent.step_id in grouped:
+                continue
             if getattr(op, 'method', None) is not None:
                 raise MethodPreparationError('HAM_STEP_PROFILE_UNSUPPORTED', 'Step method bindings have been retired')
             if hasattr(intent,'aliquots'):
                 producer=d.magnetic.transfer(intent)
                 converted=d.convert_intent(intent)
-                prepared=projected.prepare_method(converted,(converted,),op.bindings,validate=False,
-                    expected_material=getattr(op, "expected_material", ()), mounted=producer is not None)
+                group=starts.get(intent.step_id)
+                identities=dict.fromkeys(m['step_id'] for batch in group for m in batch) if group else ()
+                members=tuple(d.convert_intent(by_step[identity].intent) for identity in identities) if group else (converted,)
+                prepared=projected.prepare_method(converted,members,op.bindings,validate=False,
+                    expected_material=getattr(op, "expected_material", ()), mounted=producer is not None,
+                    channel_batches={'schema':'culsma_channel_batches_v1','batches':list(group)} if group else None)
                 prefix=f'transfer_{index}/'
                 artifacts.extend(replace(a,name=prefix+a.name) for a in prepared.artifacts)
                 commands.append({'kind':'transfer','prefix':prefix,'entrypoint':prepared.report['entrypoint'],

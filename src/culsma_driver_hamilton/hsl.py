@@ -97,7 +97,7 @@ class HamiltonHslEmitter:
         monitoring = HamiltonPipettingMonitoringEmitter()
         if profile.monitoring.enabled:
             libraries = HamiltonMonitoringRecovery().libraries(libraries)
-        validate_tip_lifecycle(plans)
+        validate_tip_lifecycle(plans, profile)
         current = plans[0].payload.planning_context
         validate_profile(current, profile)
         traverses = self.validate_traverses(plans, profile, traverses)
@@ -129,7 +129,7 @@ class HamiltonHslEmitter:
             )
         lines = [
             "// Generated Hamilton transfer method: REAL DEVICE CALLS; not VENUS validated or executed.",
-            "// Fixed-height single-channel profile. Validate layout, definitions, liquid class and recovery settings in VENUS.",
+            "// Validate channel parameters, layout, liquid class and recovery settings in VENUS.",
             "#define INCLUDED_FROM_METHOD 1",
         ]
         if profile.monitoring.enabled:
@@ -145,15 +145,22 @@ class HamiltonHslEmitter:
         lines += ["variable stepResults[];", "variable resultIndex(0);"]
         fragments = []
         offset = 0
-        retained_traverse = None
+        retained_traverses = {}
+        assignments = {m['step_id']: m['channel'] for batch in profile.channel_batches for m in batch}
         for plan in plans:
+            channel = assignments.get(plan.step_id, profile.channel_index)
             heights = traverses.get(plan.step_id, profile.pipette_traverse)
-            if not plan.payload.strokes[0].pickup and retained_traverse:
-                heights = (PipetteTraverse(max(heights.begin_min_tip_z_mm, retained_traverse.end_min_tip_z_mm),
-                                           heights.end_min_tip_z_mm) if heights else retained_traverse)
-            effective_profile = replace(profile, pipette_traverse=heights)
-            retained_traverse = None if plan.payload.strokes[-1].eject else heights
+            retained = retained_traverses.get(channel)
+            if not plan.payload.strokes[0].pickup and retained:
+                heights = (PipetteTraverse(max(heights.begin_min_tip_z_mm, retained.end_min_tip_z_mm),
+                                           max(heights.end_min_tip_z_mm, retained.end_min_tip_z_mm)) if heights else retained)
+            effective_profile = replace(profile, pipette_traverse=heights, channel_index=channel)
+            retained_traverses[channel] = None if plan.payload.strokes[-1].eject else heights
             fragment = self.fragments.execute(plan, effective_profile, offset)
+            if profile.channel_batches:
+                from .operations.pipetting.multichannel import HamiltonMultichannel
+                fragment = HamiltonMultichannel().assign_action_channels(fragment, profile)
+                fragment = HamiltonMultichannel().assign_shared_source_access_point(fragment, profile)
             fragments.append(fragment)
             offset += len(plan.payload.strokes)
         for fragment in fragments:
@@ -193,7 +200,7 @@ class HamiltonHslEmitter:
                     )
                     entry = entries[function]
                     if fragment.pipette_traverse:
-                        lines += fragment.pipette_traverse.approach(action, device_action.stroke_index)
+                        lines += fragment.pipette_traverse.approach(action, device_action.stroke_index, device_action.channel_index)
                     lines += monitoring.before(device_action, profile)
                     lines.append(
                         self.serializer.execute(
@@ -213,6 +220,7 @@ class HamiltonHslEmitter:
                             entry["record_guid"],
                             stroke.volume_uL,
                             stroke.tip_index,
+                            device_action.channel_index,
                         )
                     )
                     lines += monitoring.after(device_action, profile)
@@ -225,6 +233,9 @@ class HamiltonHslEmitter:
                         + ', " index=", resultIndex, " value=", stepResults.GetAt(resultIndex));',
                         "}",
                     ]
+                    if fragment.pipette_traverse:
+                        mask = ''.join('1' if c == device_action.channel_index else '0' for c in range(1, 9))
+                        lines += fragment.pipette_traverse.depart(action, mask)
         lines += [
             'Trace("[CULSMA] BODY_RETURNED; cleanup and final device outcome unverified");',
             "onerror goto 0;",
@@ -244,7 +255,7 @@ class HamiltonHslEmitter:
             *profile.resources,
             *libraries,
         )
-        return HamiltonCompilationResult(
+        result = HamiltonCompilationResult(
             entrypoint,
             profile.environment_id,
             artifacts,
@@ -254,3 +265,8 @@ class HamiltonHslEmitter:
             profile,
             tuple(fragments),
         )
+
+        if profile.channel_batches:
+            from .operations.pipetting.multichannel_emission import HamiltonMultichannelEmission
+            result = HamiltonMultichannelEmission().emit(result,self.serializer)
+        return result

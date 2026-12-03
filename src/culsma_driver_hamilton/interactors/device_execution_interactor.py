@@ -1,6 +1,6 @@
 """Implement the existing operation-level device port; no OS runtime or scheduler."""
 from copy import copy, deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from hashlib import sha256
 import json
 from ..device_models import HamiltonOperationBackendPort, PreparedHamiltonTransfer, HamiltonTransferGroupIntent
@@ -106,6 +106,11 @@ class HamiltonDeviceExecutionInteractor:
         self.tip_load_id = 'initial'
         self.tip_positions = list(self.configuration['execution']['tips']['available_positions'])
 
+    def prepare_channel_batch(self, step_id, operations, channel_batches):
+        from dataclasses import replace
+        first=replace(operations[0],description={**operations[0].description,'channel_batches':channel_batches})
+        return self.prepare_batch(step_id,(first,*operations[1:]))
+
     def prepare_batch(self, step_id, operations):
         if any(getattr(op, 'method', None) is not None for op in operations):
             raise MethodPreparationError('HAM_STEP_PROFILE_UNSUPPORTED', 'Step method bindings have been retired')
@@ -132,14 +137,13 @@ class HamiltonDeviceExecutionInteractor:
         catalogue = HamiltonWorkspaceInteractor(configuration, self.layout_profile, self.transfer_assessor).describe()
         # Remaining stock changes after execution; the installed configuration does not.
         catalogue['configuration_revision'] = self.revision
+        catalogue['pipetting_channels'] = self.describe_pipetting_channels()['available']
         return catalogue
 
     def carrier_geometries(self):
         return self.device_layout.geometries(self.configuration['layout'])
 
     def native_position(self, binding):
-        if binding.carrier_position is not None and binding.well != binding.carrier_position:
-            raise MethodPreparationError('HAM_DEVICE_WELL_MISMATCH', binding.well)
         mapping = self.configuration.get('well_positions', {}).get(binding.labware, {})
         if binding.carrier_position is not None or not binding.well.isdigit():
             if binding.well not in mapping:
@@ -166,6 +170,25 @@ class HamiltonDeviceExecutionInteractor:
     def prepare_with_material(self, intent, bindings, expected_material):
         return self.prepare(intent, bindings, expected_material=expected_material)
 
+    def describe_pipetting_channels(self):
+        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        return HamiltonMultichannel().channels(self.configuration)
+
+    def prepare_channel_transfer(self, intent, bindings, expected_material, channel_batches):
+        if self.magnetic.settings is not None and self.magnetic.is_flowthrough(intent):
+            prepared=self.magnetic.prepare_channel_group(self,intent.step_id,(intent,),bindings,expected_material,channel_batches)
+            return replace(prepared,intent=self.convert_intent(intent))
+        converted=self.convert_intent(intent)
+        return self.prepare_method(converted,(converted,),bindings,expected_material=expected_material,channel_batches=channel_batches)
+
+    def prepare_channel_group(self, group_id, intents, bindings, expected_material, channel_batches):
+        if self.magnetic.settings is not None and any(self.magnetic.is_flowthrough(i) for i in intents):
+            return self.magnetic.prepare_channel_group(self, group_id, intents, bindings, expected_material, channel_batches)
+        members = tuple(self.convert_intent(intent) for intent in intents)
+        group = HamiltonTransferGroupIntent(group_id, members)
+        return self.prepare_method(group, members, bindings, expected_material=expected_material,
+                                   channel_batches=channel_batches)
+
     def prepare_group_with_material(self, group_id, intents, bindings, expected_material):
         return self.prepare_group(group_id, intents, bindings, expected_material=expected_material)
 
@@ -177,7 +200,7 @@ class HamiltonDeviceExecutionInteractor:
 
     def prepare_group(self, group_id, intents, bindings, *, expected_material=()):
         if self.magnetic.settings is not None and any(self.magnetic.is_flowthrough(i) for i in intents):
-            raise MethodPreparationError('HAM_MAGNETIC_GROUP_UNSUPPORTED','Magnetic flowthrough requires individually guarded transfer actions')
+            return self.magnetic.prepare_channel_group(self,group_id,intents,bindings,expected_material,None)
         members = tuple(self.convert_intent(intent) for intent in intents)
         group = HamiltonTransferGroupIntent(group_id, members)
         return self.prepare_method(group, members, bindings, expected_material=expected_material)
@@ -193,7 +216,7 @@ class HamiltonDeviceExecutionInteractor:
             if current['load_id']!=self.tip_load_id:
                 raise MethodPreparationError('HAM_TIP_LOAD_MISMATCH','Reconcile the tip-load record before preparing a method')
 
-    def prepare_method(self, identity, intents, bindings, validate=True, *, expected_material=(), mounted=False):
+    def prepare_method(self, identity, intents, bindings, validate=True, *, expected_material=(), mounted=False, channel_batches=None):
         self.require_tip_source()
         declarations, physical = [], []
         for binding in bindings:
@@ -207,6 +230,8 @@ class HamiltonDeviceExecutionInteractor:
                              'labware':binding.labware,'position':self.native_position(binding)})
         program = {'transfers':[asdict(intent) for intent in intents],'containers':declarations,'material_snapshots':[],
                    'well_positions':deepcopy(self.configuration.get('well_positions', {}))}
+        if channel_batches is not None:
+            program['channel_batches'] = channel_batches
         execution = deepcopy(self.configuration['execution'])
         execution['tips']['available_positions'] = self.tip_positions[self.next_tip_index:]
         from ..aspiration.selection import StrokeSelection, material_snapshot
@@ -236,6 +261,9 @@ class HamiltonDeviceExecutionInteractor:
         self.describe_group(prepared)
         result = self.execute(prepared, attempt_id)
         result['payload']['member_step_ids'] = [m.step_id for m in prepared.intent.members]
+        from ..operations.pipetting.channel_receipts import HamiltonChannelReceipts
+        result['payload']['member_outcomes'] = HamiltonChannelReceipts().member_outcomes(
+            prepared, result['outcome'], result['payload']['backend'])
         return result
 
     def describe(self, prepared):

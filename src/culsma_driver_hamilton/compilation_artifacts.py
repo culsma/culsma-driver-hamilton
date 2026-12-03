@@ -19,7 +19,7 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
         raise MethodPreparationError("HAM_RESULT_INVALID", "Missing plans or environment mismatch")
     if len(result.fragments) != len(result.plans) or any(f.plan != p for f, p in zip(result.fragments, result.plans)):
         raise MethodPreparationError("HAM_FRAGMENT_INVALID", "One matching fragment per transfer is required")
-    validate_tip_lifecycle(result.plans)
+    validate_tip_lifecycle(result.plans, result.profile)
     current = result.plans[0].payload.planning_context
     validate_profile(current, result.profile)
     for plan in result.plans:
@@ -78,6 +78,12 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
         if [m.native_action for m in group] != expected_calls:
             raise MethodPreparationError("HAM_SOURCE_MAPPING_INVALID", "Native action order mismatch")
         for mapping in group:
+            if (not 1 <= mapping.channel_index <= 8
+                    or not 1 <= mapping.hsl_line <= len(source_lines)):
+                raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID','Invalid native channel or line')
+            mask=re.search(r'"([01]{8})"',source_lines[mapping.hsl_line-1])
+            if mask is None or mask[1][mapping.channel_index-1]!='1':
+                raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID','Reported channel is absent from emitted mask')
             entry = function_entries.get(mapping.function_name)
             if (entry is None or mapping.library != directory + "/" + entry["name"] or mapping.record_guid != entry["record_guid"]
                     or mapping.step_id != plan.step_id or mapping.span != plan.span or mapping.aliquot_index != stroke.aliquot_index
@@ -86,7 +92,7 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
                     or not source_lines[mapping.hsl_line-1].startswith("stepResults = CulsmaPipetting::" + mapping.function_name + "(")):
                 raise MethodPreparationError("HAM_SOURCE_MAPPING_INVALID", "Invalid source/library/line association")
     calls = re.findall(r"stepResults = CulsmaPipetting::(\w+)\(", source)
-    if calls != ["Prep_Initialize_002", *(m.function_name for m in result.source_mapping)]:
+    if calls != ["Prep_Initialize_002", *(m.function_name for m in sorted({m.hsl_line:m for m in result.source_mapping}.values(), key=lambda m:m.hsl_line))]:
         raise MethodPreparationError("HAM_SOURCE_MAPPING_INVALID", "Unmapped or reordered SDK pipetting call")
 
 

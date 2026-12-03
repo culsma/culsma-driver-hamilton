@@ -101,3 +101,36 @@ emitted handles, commands and timers, models independent device state and a
 shared clock, and records overlapping activity. It does not measure real ramp-up,
 robot travel, command latency or temperature. This implementation has local tests;
 this revision has not yet been compiled in remote VENUS or validated on hardware.
+
+### Independent pipetting channels
+
+The OS can supply `culsma_channel_batches_v1` plans through the normal transfer,
+group and batch preparation interfaces. Existing callers without a channel plan
+retain scalar execution. Declare the real channel inventory in the existing
+`execution.channel` object:
+
+```json
+{
+  "installed_indices": [1, 2, 3, 4, 5, 6, 7, 8],
+  "available_indices": [1, 2, 3, 4, 5, 6, 7, 8]
+}
+```
+
+These are additional fields, not a complete channel configuration. Without them,
+the configured `index` remains the single available channel. Do not copy the
+example inventory unless it matches the instrument.
+
+The driver emits actual per-phase SDK masks, ordered positions and individual
+volumes. It checks source and destination geometry separately; incompatible
+phases execute sequentially. Same-well mixing can retain one tip per channel
+inside a complete method. Reports include emitted call counts and channel action
+counts, not predicted hardware duration. The local model independently checks
+the emitted positions and maintains tip/liquid state per channel.
+
+Raised VANTAGE travel uses the phase's actual channel mask and destination
+sequence. `MountedTraverse` sends per-channel DN positions and heights;
+`MountedRetract` raises held tips locally in Z after each successful pickup or
+liquid phase, before another phase can move the shared arm. The batch renderer
+uses the final layout, including mounted plate endpoints. Sparse channels do not
+require channel 1. The local model checks route/channel correspondence and
+retraction order; these checks do not constitute physical commissioning.

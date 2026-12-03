@@ -61,7 +61,7 @@ def validate_profile(
     ):
         raise MethodPreparationError(
             "HAM_PROFILE_CHANNEL_UNSUPPORTED",
-            "Only one of eight independent channels is supported",
+            "Expected a pipetting channel index from 1 to 8",
         )
     if (
         isinstance(profile.channel_use, bool)
@@ -70,7 +70,7 @@ def validate_profile(
     ):
         raise MethodPreparationError(
             "HAM_PROFILE_MODE_UNSUPPORTED",
-            "Single-channel lowering requires OEM channel-pattern mode 2",
+            "SDK channel masks use channel-pattern mode 2",
         )
     if (
         isinstance(profile.dispense_mode, bool)
@@ -163,10 +163,12 @@ def shared_mix_continuations(transfers, operation_order, maximum, traverses, mix
     return continuations
 
 
-def validate_tip_lifecycle(plans):
-    held = None
+def validate_tip_lifecycle(plans, profile=None):
+    held = {}
+    assignments = {m["step_id"]: m["channel"] for batch in profile.channel_batches for m in batch} if profile else {}
     for plan in plans:
         cursor = plan.payload.planning_context.next_tip_index
+        channel = assignments.get(plan.step_id, 1)
         for stroke in plan.payload.strokes:
             same_well = stroke.source == stroke.target
             shared = not stroke.pickup or not stroke.eject
@@ -175,13 +177,16 @@ def validate_tip_lifecycle(plans):
             if shared and not (fill_then_mix or (same_well and plan.payload.tip_policy == 'same_well_mix')):
                 raise MethodPreparationError('HAM_TIP_POLICY_UNSUPPORTED', 'Shared tips require same-well mixing')
             if stroke.pickup:
-                if held is not None or stroke.tip_index != cursor:
+                if channel in held or stroke.tip_index != cursor:
                     raise MethodPreparationError('HAM_PLANNING_STATE_INVALID', 'Unexpected tip pickup')
                 cursor += 1
-            elif held != (stroke.tip_index, stroke.source):
+            elif held.get(channel) != (stroke.tip_index, stroke.source):
                 raise MethodPreparationError('HAM_PLANNING_STATE_INVALID', 'Mix tip or well changed')
-            held = None if stroke.eject else (stroke.tip_index, stroke.target)
-    if held is not None:
+            if stroke.eject:
+                held.pop(channel, None)
+            else:
+                held[channel] = (stroke.tip_index, stroke.target)
+    if held:
         raise MethodPreparationError('HAM_PLANNING_STATE_INVALID', 'Mix tip still attached at method end')
 
 
@@ -227,20 +232,33 @@ class HamiltonTransferCompiler:
             raise MethodPreparationError('HAM_BATCH_INPUT_INVALID', 'Transfer order differs from batch order')
         continuing = shared_mix_continuations(transfers, order, context.max_volume_uL, traverses or {},
                                              profile.mix_with_dispense_tip)
+        predecessors={step:ids[i-1] for i,step in enumerate(ids) if i and step in continuing}
+        if profile.channel_batches:
+            from .operations.pipetting.multichannel import HamiltonMultichannel
+            predecessors=HamiltonMultichannel().mix_tip_predecessors(transfers,order,profile,traverses or {})
+            # Splitting an oversized mix into multiple strokes uses its own same-well
+            # lifecycle. Cross-statement reuse applies only to single-stroke pairs.
+            by_id={t.step_id:t for t in transfers}
+            predecessors={step:prior for step,prior in predecessors.items()
+                          if by_id[step].aliquots[0].volume_uL<=context.max_volume_uL
+                          and by_id[prior].aliquots[0].volume_uL<=context.max_volume_uL}
+        successors=set(predecessors.values())
+        planned={}
         for index, intent in enumerate(transfers):
-            use_attached = intent.step_id in continuing
-            keep_attached = index + 1 < len(ids) and ids[index + 1] in continuing
-            # A continuation plans against the already picked position, even when stock is exhausted.
-            stock = replace(current, next_tip_index=current.next_tip_index - 1) if use_attached else current
-            plan = self.translator.prepare(intent, stock)
+            prior=planned.get(predecessors.get(intent.step_id))
+            use_attached=prior is not None
+            keep_attached=intent.step_id in successors
+            tip_index=prior.payload.strokes[-1].tip_index if prior else current.next_tip_index
+            stock=replace(current,next_tip_index=tip_index) if prior else current
+            plan=self.translator.prepare(intent,stock)
             if use_attached or keep_attached:
                 stroke, = plan.payload.strokes
-                stroke = replace(stroke, pickup=not use_attached, eject=not keep_attached)
+                stroke=replace(stroke,pickup=not use_attached,eject=not keep_attached)
                 effect, = plan.resource_effects
-                plan = replace(plan, payload=replace(plan.payload, strokes=(stroke,), planning_context=current,
-                                                      tip_policy=('same_well_mix' if stroke.source == stroke.target
-                                                                  else 'dispense_then_mix')),
-                               resource_effects=(replace(effect, consumed=int(stroke.pickup)),))
+                plan=replace(plan,payload=replace(plan.payload,strokes=(stroke,),planning_context=current,
+                    tip_policy='same_well_mix' if stroke.source==stroke.target else 'dispense_then_mix'),
+                    resource_effects=(replace(effect,consumed=int(stroke.pickup)),))
+            planned[intent.step_id]=plan
             if aspiration is not None:
                 plan = aspiration.bind(plan, intent, profile)
             current = advance_context(current, plan)

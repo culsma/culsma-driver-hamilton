@@ -163,7 +163,7 @@ def import_steps(source, target):
                             ('.stp', codec.wrap(header + (1).to_bytes(4, 'little') + record))):
         name = 'MountedTraverse' + suffix
         (target / name).write_bytes(content)
-        rows.append(dict(name=name, function='MountedTraverse', parameters=['ML_STAR', 'destination', 'height'],
+        rows.append(dict(name=name, function='MountedTraverse', parameters=['ML_STAR', 'destination', 'channelMask', 'height'],
                          command_id='1FB5DA01_3ACB_11d4_AE1F_0004ACB1DCB2', record_guid=guid,
                          source='sdk_method_structure/Library/Firmware_Helper.stp', source_sha256=digest,
                          sha256=sha256(content).hexdigest()))

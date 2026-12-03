@@ -57,8 +57,6 @@ class HamiltonProgramBundleInteractor:
                 logical = declaration['carrier']['position']
                 if not isinstance(mapping, dict) or logical not in mapping:
                     raise MethodPreparationError('HAM_BUNDLE_WELL_MAP_REQUIRED', logical)
-                if mapping[logical] != binding.get('position'):
-                    raise MethodPreparationError('HAM_BUNDLE_WELL_POSITION_MISMATCH', logical)
             if place.model not in self.models or place.model in self.tip_models or place.system_owned:
                 raise MethodPreparationError('HAM_BUNDLE_LIQUID_LOCATION_INVALID', 'Liquid binding requires a supported non-tip, non-waste model')
             shared = place.model in self.shared_vessels
@@ -88,7 +86,7 @@ class HamiltonProgramBundleInteractor:
 
     def compile(self, program, configuration, execution, bindings, *, clearances=None, aspiration=None, mounted_steps=()):
         self.fields(execution, {'environment_id','channel','liquid_class','tips','waste','pipetting','capacities_uL'}, 'HAM_BUNDLE_SETTINGS_INVALID')
-        channel = self.fields(execution['channel'], {'id','index','min_volume_uL','max_volume_uL','volume_resolution_uL'}, 'HAM_BUNDLE_CHANNEL_INVALID')
+        channel = self.fields(execution['channel'], {'id','index','min_volume_uL','max_volume_uL','volume_resolution_uL'} | ({'installed_indices','available_indices'} & execution['channel'].keys()), 'HAM_BUNDLE_CHANNEL_INVALID')
         tips = self.fields(execution['tips'], {'labware','available_positions'}, 'HAM_BUNDLE_TIPS_INVALID')
         from .tip_inventory_interactor import HamiltonTipInventoryInteractor
         tip_addresses = HamiltonTipInventoryInteractor().addresses(tips)
@@ -115,11 +113,27 @@ class HamiltonProgramBundleInteractor:
         maximum = min(self.positive(channel['max_volume_uL']), self.models[tip.model].tip_capacity_uL)
         context = HamiltonDeviceContext(execution['environment_id'], resolved, channel['id'], channel['min_volume_uL'],
             maximum, execution['liquid_class'], tips['labware'], len(available), 0, channel['volume_resolution_uL'])
-        profile = HamiltonHslProfile(context.environment_id, context.channel_id, channel['index'], native,
+        from dataclasses import replace
+        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        capability=HamiltonMultichannel().channels({'execution':execution})
+        default_channel=channel['index'] if channel['index'] in capability['available'] else capability['available'][0]
+        profile = HamiltonHslProfile(context.environment_id, context.channel_id, default_channel, native,
             context.tip_resource_id, tuple(HamiltonLiquidPosition(rack, position) for rack, position in tip_addresses),
             self.layout.waste_position(candidate, execution['waste']),
             pipetting['aspiration_height_mm'], pipetting['dispense_height_mm'], pipetting['channel_use'],
             pipetting['dispense_mode'], (), contract, monitoring, pipetting.get('mix_with_dispense_tip', False))
+        profile=replace(profile,available_channels=capability['available'])
+        if program.get('channel_batches'):
+            from dataclasses import replace
+            from ..operations.pipetting.multichannel import HamiltonMultichannel
+            capability = HamiltonMultichannel().channels({'execution': execution})
+            batches = program['channel_batches']
+            if batches.get('schema') != 'culsma_channel_batches_v1' or any(
+                    m['channel'] not in capability['available'] for b in batches['batches'] for m in b):
+                raise MethodPreparationError('HAM_CHANNEL_BATCH_INVALID', 'Unknown channel in OS plan')
+            profile = replace(profile, channel_batches=tuple(batches['batches']),
+                              position_coordinates=HamiltonMultichannel().coordinates(candidate.placements),
+                              shared_liquid_labwares=tuple(p.name for p in candidate.placements if p.model in self.shared_vessels))
         intents = tuple(TransferIntent(t['step_id'], ResolvedContainerRef(t['target']['container_id']),
             tuple(TransferAliquot(ResolvedContainerRef(a['source']['container_id']), a['volume_uL']) for a in t['aliquots']),
             Span(**t['span']) if t['span'] is not None else None, tuple(t['requirements']),
@@ -140,9 +154,11 @@ class HamiltonProgramBundleInteractor:
         output.update({a.name: a for a in candidate.artifacts if a.name != result.profile.layout.name})
         content = (json.dumps(manifest, indent=2) + '\n').encode()
         output['hamilton-method-manifest.json'] = MethodArtifact('hamilton-method-manifest.json', 'application/json', content, sha256(content).hexdigest())
+        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        summary=HamiltonMultichannel().execution_summary(output[result.entrypoint].content.decode())
         return {'artifacts': tuple({'name': a.name, 'content': a.content, 'sha256': a.sha256} for a in output.values()),
             'report': {'status': 'prepared', 'entrypoint': result.entrypoint, 'layout_sha256': result.profile.layout.sha256,
-                'constraint_resolutions': manifest['constraint_resolutions'],
+                'constraint_resolutions': manifest['constraint_resolutions'], 'channel_execution': summary,
                 'bindings': binding_report, 'planned_tip_consumption': result.final_planning_context.next_tip_index,
                 'physical_execution_supported': False, 'vendor_validation': 'not_performed', 'execution': 'not_submitted',
                 'settings_scope': 'Declared installed settings; waste origin, capacity, liquid class and calibration need onsite validation'}}

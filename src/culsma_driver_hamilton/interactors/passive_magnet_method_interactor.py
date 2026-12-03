@@ -170,6 +170,8 @@ class HamiltonPassiveMagnetMethodInteractor:
             program = {'operation_order': tuple(op.intent.step_id for op in operations),
                        'transfers': [asdict(t) for t in transfers], 'containers': declarations,
                 'material_snapshots': [], 'well_positions': deepcopy(d.configuration['well_positions'])}
+            if operations[0].description.get('channel_batches',{}).get('batches'):
+                program['channel_batches']=operations[0].description['channel_batches']
             tip_profiles = self.transfer_profiles(settings, operations)
             clearances = self.clearance_profiles(operations, routed, tip_profiles)
             from ..aspiration.selection import batch_selection
@@ -184,7 +186,10 @@ class HamiltonPassiveMagnetMethodInteractor:
         artifacts = self.emit(operations, kinds, routed, layout, compilation, plate)
         ids = tuple(op.intent.step_id for op in operations)
         count = compilation.final_planning_context.next_tip_index if compilation else 0
-        report = {'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
+        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        channel_summary=HamiltonMultichannel().execution_summary(next(a.content.decode() for a in artifacts
+            if a.name=='execution_batch_generated.hsl'))
+        report = {'channel_execution':channel_summary, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
             'member_step_ids': list(ids), 'operation_kinds': kinds, 'tip_load_id': d.tip_load_id,
             'planned_tip_consumption': count, 'feedback_scope': 'batch', 'execution': 'not_submitted',
             'simulation_fidelity': HamiltonExecutionContext(d.configuration['mode']).fidelity(), 'vendor_validation': 'not_performed',
@@ -240,6 +245,7 @@ class HamiltonPassiveMagnetMethodInteractor:
             header += ['sequence l_seqSource;', 'sequence l_seqTarget;',
                 HamiltonTransportMethodInteractor.long_grip_declaration()]
         fragments = {}
+        channel_skipped=set()
         if compilation:
             from ..pipetting_monitoring import HamiltonPipettingMonitoringEmitter
             monitoring = HamiltonPipettingMonitoringEmitter()
@@ -256,11 +262,19 @@ class HamiltonPassiveMagnetMethodInteractor:
                 if routes[fragment.plan.step_id]:
                     fragment = self.transfer_fragment(fragment, self.operation_plates(operations, kinds)[fragment.plan.step_id])
                 monitored_fragments.append(fragment)
-                declarations, body = self.device.execution_batches.transfer_fragment(
-                    fragment, entries, compilation.profile, cleanup=bool(self.deck_transport))
-                header += declarations
-                fragments[fragment.plan.step_id] = body
-            artifacts.append(monitoring.contract(monitored_fragments, compilation.profile))
+                if not compilation.profile.channel_batches:
+                    declarations, body = self.device.execution_batches.transfer_fragment(
+                        fragment, entries, compilation.profile, cleanup=bool(self.deck_transport))
+                    header += declarations
+                    fragments[fragment.plan.step_id] = body
+            contract=monitoring.contract(monitored_fragments, compilation.profile)
+            if compilation.profile.channel_batches:
+                from ..operations.pipetting.channel_batch_emission import HamiltonChannelBatchEmission
+                declarations,fragments,channel_skipped,contract=HamiltonChannelBatchEmission().render_transfer_groups(
+                    monitored_fragments,compilation.profile,entries,self.device.preparer.compiler.emitter.serializer,
+                    cleanup=bool(self.deck_transport), placements=layout.placements)
+                header+=declarations
+            artifacts.append(contract)
         elif self.deck_transport:
             header += ['namespace CulsmaPipetting {', '}']
         header += ['namespace _Method {', 'variable nativeError(0);', 'timer magneticTimer;']
@@ -282,6 +296,8 @@ class HamiltonPassiveMagnetMethodInteractor:
         body += [f'stepResults=ML_STAR._{r["command"]}("{r["guid"]}");']
         abort = 'Cleanup(); abort;' if self.deck_transport else 'abort;'
         for op, kind in zip(operations, kinds):
+            if op.intent.step_id in channel_skipped:
+                continue
             intent = op.intent
             trace_step_id = execution_batch_trace_step_id(intent, kind)
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_BEGIN " + trace_step_id)});']

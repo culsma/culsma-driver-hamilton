@@ -302,7 +302,7 @@ class HamiltonTransferFragmentInteractor:
                     for name, data in parameters.items()
                 )
                 actions.append(
-                    HamiltonDeviceAction(action, function, stroke, index, arguments)
+                    HamiltonDeviceAction(action, function, stroke, index, arguments, profile.channel_index)
                 )
         return HamiltonTransferFragment(
             plan,

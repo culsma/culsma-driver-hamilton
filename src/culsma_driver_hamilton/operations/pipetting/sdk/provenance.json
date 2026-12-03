@@ -206,13 +206,14 @@
       "parameters": [
         "ML_STAR",
         "destination",
+        "channelMask",
         "height"
       ],
       "command_id": "1FB5DA01_3ACB_11d4_AE1F_0004ACB1DCB2",
       "record_guid": "e9d1ea3b_d2ab_41b4_a25e9d1bea2c5972",
       "source": "sdk_method_structure/Library/Firmware_Helper.stp",
       "source_sha256": "f721d88573e583bb79dab3f99741837cbb1bde35f4fc7ce18c3e93e99d6c5d09",
-      "sha256": "c4da40b29f0a162f87e9b883324b309a351be2ab2adbaa1abd831da685abb94d"
+      "sha256": "8c74191416b33eab5f0ebfc4582b92cb5710cd6ede6c1971b94be517fb8dcfbc"
     },
     {
       "name": "MountedTraverse.stp",
@@ -220,6 +221,7 @@
       "parameters": [
         "ML_STAR",
         "destination",
+        "channelMask",
         "height"
       ],
       "command_id": "1FB5DA01_3ACB_11d4_AE1F_0004ACB1DCB2",

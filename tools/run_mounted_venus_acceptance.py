@@ -101,8 +101,11 @@ def main():
     assert receipts and all(item["valid"] for item in receipts), receipts
     assert len(REPORT["mounted_calls"]) == 3 and all("260.2" in line for line in REPORT["mounted_calls"]), REPORT["mounted_calls"]
     requests = [line for line in REPORT["trace_moves"] if "request=" in line]
-    assert len(requests) == 3 and all("&th2602&zp2602 0000&" in line for line in requests), requests
-    assert sum("simulated; physical travel unverified" in line for line in REPORT["trace_moves"]) == 3
+    moves = [line for line in requests if "A1PMDN" in line]
+    retracts = [line for line in requests if "A1PMDU" in line]
+    assert len(moves) == 3 and all("&th2602 0000 0000 0000 0000 0000 0000 0000&" in line for line in moves), moves
+    assert len(retracts) == 3 and all("pn01zj2602" in line for line in retracts), retracts
+    assert sum("simulated; physical travel unverified" in line for line in REPORT["trace_moves"]) == 6
     REPORT["state"] = "passed"
 
 

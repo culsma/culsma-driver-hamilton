@@ -195,3 +195,51 @@ def test_cytomat_rejects_reverting_a_configured_argument_to_a_legacy_default(tmp
     result = backend.execute(SimulationBundleRequest(artifacts, {'entrypoint':name}), 'wrong-argument')
     assert result.outcome == 'rejected', result.evidence
     assert backend.snapshot() == snapshot
+
+
+@pytest.mark.parametrize("route", ["batch", "magnet"])
+def test_native_magnet_batch_keeps_channels_after_endpoint_remapping(tmp_path, route):
+    from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
+    from culsma_driver_hamilton.operations import TransferIntent, TransferAliquot
+    from culsma_driver_hamilton.assembly import build_program_bundle_preparer
+    from culsma_driver_hamilton.operations.pipetting.traverse import MountedTravel
+    from culsma_os.device_manager.instruments.execution_models import MagneticSeparationIntent, MagneticReleaseIntent
+    device, _, _ = station(tmp_path, 'magnet')
+    config = deepcopy(device.configuration)
+    config['execution_strategy'] = 'batch'
+    config['layout']['carriers']['plates'] = {'model': 'CAR_HHS_3DWP', 'track': '29'}
+    for name in ('batch_A', 'batch_B'):
+        config['layout']['labware'][name]['model'] = 'ABg_96_VB_DWP_2200ul'
+    config['execution']['channel'].update(installed_indices=list(range(1,9)), available_indices=list(range(1,9)))
+    config['execution']['tips']['available_positions'] = [str(i) for i in range(1,9)]
+    config['processing']['magnet'].update(execution='venus_simulation', placement={'carrier':'plates', 'site':'3'})
+    config['well_positions'] = {name: {f'{r}1': f'{r}1' for r in 'ABCDEFGH'} for name in ('batch_A', 'batch_B')}
+    preparer = build_program_bundle_preparer()
+    preparer.mounted_travel = MountedTravel(182.7, 205.7, 25, 42.5, 10)
+    owner = HamiltonDeviceExecutionInteractor(preparer, config, SimpleNamespace(supports_native_magnetic=True, validate=lambda plan: None))
+    bindings = [SimpleNamespace(reference=ResolvedContainerRef(f'{name}_{row}'), allocation_step_id=f'alloc_{name}_{row}',
+        labware=name, well=f'{row}1', capacity_uL=2000, carrier_position=f'{row}1', carrier_geometry=(8,12),
+        carrier_instance_id=name, carrier_id=name) for name in ('batch_A','batch_B') for row in 'ABCDEFGH']
+    targets = tuple(b.reference for b in bindings[:8])
+    @dataclass(frozen=True)
+    class MagneticTransfer(TransferIntent):
+        producer_step_id: str = ''
+    hold = MagneticSeparationIntent('hold', targets, 2)
+    transfers = [MagneticTransfer(f'transfer_{i}', bindings[i+8].reference,
+        (TransferAliquot(bindings[i].reference,10),), producer_step_id='hold') for i in range(8)]
+    release = MagneticReleaseIntent('release', targets, 'hold')
+    description = {'channel_batches': {'schema':'culsma_channel_batches_v1', 'batches':[
+        [{'step_id':t.step_id,'channel':i+1} for i,t in enumerate(transfers)]]}}
+    ops = tuple(SimpleNamespace(intent=i, bindings=bindings, description=description) for i in (hold,*transfers,release))
+    if route == 'batch':
+        prepared = owner.execution_batches.prepare('magnetic-eight', ops)
+    else:
+        from culsma_driver_hamilton.interactors.passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+        prepared = HamiltonPassiveMagnetMethodInteractor(owner).prepare('magnetic-eight', ops, 'plates', '3')
+    hsl = next(a.content.decode() for a in prepared.artifacts if a.name == prepared.report['entrypoint'])
+    aspirates = [line for line in hsl.splitlines() if 'stepResults = CulsmaPipetting::Channel_Aspirate_002(' in line]
+    assert len(aspirates) == 1 and '"11111111"' in aspirates[0]
+    for row in 'ABCDEFGH':
+        assert f'channelPositions1.Add("culsma_magnet_plate_endpoint", "{row}1");' in hsl
+    assert 'MountedTraverse(ML_STAR, channelPositions1, "11111111", 260.2)' in hsl
+    assert 'MountedRetract(ML_STAR, "11111111", 260.2)' in hsl

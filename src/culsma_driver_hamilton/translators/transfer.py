@@ -75,7 +75,7 @@ class HamiltonTransferTranslator(
                 (volume / maximum).to_integral_value(rounding=ROUND_CEILING)
             )
         # Check stock before allocating a potentially large stroke sequence.
-        if count > stroke_budget:
+        if stroke_budget is not None and count > stroke_budget:
             raise DriverPlanningError(
                 "DRV_HAM_TIPS_INSUFFICIENT",
                 "Declared tip stock cannot cover fresh-per-stroke plan",
@@ -115,6 +115,8 @@ class HamiltonTransferTranslator(
                     intent,
                 )
         strokes = []
+        same_well_mix = (intent.self_transfer_policy == 'pipette_mix'
+                         and all(a.source == intent.target for a in intent.aliquots))
         minimum, maximum = Decimal(str(context.min_volume_uL)), Decimal(
             str(context.max_volume_uL)
         )
@@ -125,7 +127,8 @@ class HamiltonTransferTranslator(
                 else None
             )
             volumes = self.stroke_volumes(aliquot.volume_uL, minimum, maximum, quantum,
-                                          context.tip_capacity - context.next_tip_index - len(strokes), intent)
+                                          (None if same_well_mix and context.tip_capacity > context.next_tip_index
+                                           else context.tip_capacity - context.next_tip_index - len(strokes)), intent)
             for amount in volumes:
                 stroke_index = len(strokes)
                 strokes.append(
@@ -138,12 +141,16 @@ class HamiltonTransferTranslator(
                         context.next_tip_index + stroke_index,
                     )
                 )
-        payload = HamiltonTransferPayload(context, tuple(strokes), constraint_resolutions=resolutions)
+        if same_well_mix:
+            strokes = [replace(stroke,tip_index=context.next_tip_index,pickup=i==0,eject=i==len(strokes)-1)
+                       for i,stroke in enumerate(strokes)]
+        payload = HamiltonTransferPayload(context, tuple(strokes),
+            tip_policy='same_well_mix' if same_well_mix else 'fresh_per_stroke', constraint_resolutions=resolutions)
         return TransferPlan(
             intent.step_id,
             payload,
             tuple(ActionMapping(s.action_id, s.aliquot_index) for s in strokes),
-            (DeviceResourceEffect(context.tip_resource_id, len(strokes)),),
+            (DeviceResourceEffect(context.tip_resource_id, sum(s.pickup for s in strokes)),),
             context.environment_id,
             intent.span,
         )

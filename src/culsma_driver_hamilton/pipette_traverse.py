@@ -13,23 +13,33 @@ class PipetteTraverse:
 
     def validate_vantage_channel(self, channel):
         PipetteTraverse.from_json(vars(self))
-        if channel != 1:
-            raise MethodPreparationError('HAM_TRAVERSE_CHANNEL_UNSUPPORTED', 'Expected VANTAGE A1 PM channel 1')
-        # Preserve the normal SDK travel floor and the moveAxis coordinate domain.
+        if type(channel) is not int or not 1 <= channel <= 8:
+            raise MethodPreparationError('HAM_TRAVERSE_CHANNEL_UNSUPPORTED', 'Expected an installed pipetting channel index from 1 to 8')
+        # Preserve the configured raised-route envelope (not a hardware travel limit).
         if not all(245 <= height <= 350 for height in vars(self).values()):
             raise MethodPreparationError('HAM_TRAVERSE_INVALID', 'Mounted transit requires 245 to 350 mm')
 
-    def approach(self, action, stroke_index):
-        """Pre-position at transit Z before the native step can travel horizontally."""
-        approach = {
-            'aspirate': ('source', self.begin_min_tip_z_mm),
-            'dispense': ('target', max(self.begin_min_tip_z_mm, self.end_min_tip_z_mm)),
-            'tip_eject': ('waste', self.end_min_tip_z_mm),
-        }
+    def action_height(self, action):
+        """Use a common obstacle envelope for every held-tip leg."""
+        return dict.fromkeys(('tip_pickup', 'aspirate', 'dispense', 'tip_eject'),
+                             max(vars(self).values()))[action]
+
+    def approach(self, action, stroke_index, channel=1):
+        symbol = {'aspirate': 'source', 'dispense': 'target', 'tip_eject': 'waste', 'tip_pickup': 'tip'}[action]
+        mask = ''.join('1' if c == channel else '0' for c in range(1, 9))
+        return self.approach_sequence(action, f'{symbol}{stroke_index}', mask)
+
+    def approach_sequence(self, action, sequence, mask):
         if action == 'tip_pickup':
             return []
-        symbol, height = approach[action]
-        return [f'CulsmaPipetting::MountedTraverse(ML_STAR, {symbol}{stroke_index}, {height});']
+        return [f'CulsmaPipetting::MountedTraverse(ML_STAR, {sequence}, "{mask}", {self.action_height(action)});']
+
+    def depart(self, action, mask):
+        # Native liquid calls may end at their default height. Raise locally in Z
+        # before another channel's next phase can move the shared arm in X/Y.
+        if action == 'tip_eject':
+            return []
+        return [f'CulsmaPipetting::MountedRetract(ML_STAR, "{mask}", {max(vars(self).values())});']
 
     @classmethod
     def from_json(cls, row):
@@ -92,15 +102,33 @@ def mounted_route_evidence(lines, profile, aspirate_id, dispense_id, eject_id):
                 or not re.fullmatch(r'er0+\s*', ack[2])):
             raise ValueError(f'Missing acknowledged DN move before {command} {identity}')
         channels = wire_field_values(move[2], 'tm')
-        if channels[0] != 1 or any(channels[1:]):
-            raise ValueError('Expected a DN move for channel 1 only')
-        observed = {key: wire_field_values(move[2], key)[0] for key in ('th', 'zp', 'xp', 'yp')}
-        if min(observed['th'], observed['zp']) < round(expected * 10):
-            raise ValueError(f'DN did not request the configured height before {command} {identity}')
-        for key in ('xp', 'yp'):
-            if wire_field_values(wire[index][2], key)[0] != observed[key]:
-                raise ValueError(f'DN destination differs from {command} {identity} in {key}')
+        active = [i for i, value in enumerate(channels) if value == 1]
+        native_channels = wire_field_values(wire[index][2], 'tm')
+        if (not active or any(value not in (0, 1) for value in channels)
+                or active != [i for i, value in enumerate(native_channels) if value == 1]):
+            raise ValueError('DN channel mask differs from the native operation')
+        observed = {key: wire_field_values(move[2], key) for key in ('th', 'zp', 'xp', 'yp')}
+        channel_evidence = []
+        for channel in active:
+            values = {}
+            for key, vector in observed.items():
+                # Legacy scalar th is a shared height; position arrays are indexed.
+                offset = 0 if key == 'th' and len(vector) == 1 else channel
+                if offset >= len(vector):
+                    raise ValueError(f'Missing {key} for channel {channel + 1}')
+                values[key] = vector[offset]
+            if min(values['th'], values['zp']) < round(expected * 10):
+                raise ValueError(f'DN did not request the configured height for channel {channel + 1}')
+            for key in ('xp', 'yp'):
+                destination = wire_field_values(wire[index][2], key)
+                if channel >= len(destination) or destination[channel] != values[key]:
+                    raise ValueError(f'DN destination differs from {command} {identity} in {key}')
+            channel_evidence.append({'channel': channel + 1, 'traverse_mm': values['th'] / 10,
+                                     'target_z_mm': values['zp'] / 10})
         result[command] = {'move_id': int(move[1]), 'command_id': identity,
-                           'traverse_mm': observed['th'] / 10, 'target_z_mm': observed['zp'] / 10}
+                           'traverse_mm': min(c['traverse_mm'] for c in channel_evidence),
+                           'target_z_mm': min(c['target_z_mm'] for c in channel_evidence)}
+        if active != [0]:
+            result[command]['channels'] = channel_evidence
         previous = index
     return result

@@ -43,7 +43,15 @@ class PipettingEvidenceInteractor:
         by_token = {a['token']:a for a in expected}
         if len(by_token) != len(expected) or not expected:
             raise ValueError('PIPETTING_CONTRACT_INVALID')
-        begins, results, observations, faults = [], [], [], []
+        phases = []
+        for index, action in enumerate(expected):
+            phase = action.get('phase', index)
+            if not phases or phases[-1][0] != phase:
+                phases.append((phase, []))
+            phases[-1][1].append(action['token'])
+        schedule = [(kind, token) for _, tokens in phases
+                    for kind in ('BEGIN', 'RESULT') for token in tokens]
+        begins, results, observations, faults, observed = [], [], [], [], []
         invalid = False
         for line in lines:
             if '[CULSMA_PIPETTING]' not in line:
@@ -53,21 +61,24 @@ class PipettingEvidenceInteractor:
                 invalid = True
                 continue
             kind, token, error = match.groups()
+            observed.append((kind, token))
             if kind == 'BEGIN':
-                if error is not None or len(begins) != len(results): invalid = True
+                if error is not None:
+                    invalid = True
                 begins.append(token)
-                continue
-            if error is None or not begins or begins[-1] != token or len(begins) != len(results) + 1:
-                invalid = True
-                continue
-            results.append(token)
-            row = {**by_token[token], 'main_error':int(error)}
-            observations.append(row)
-            if int(error): faults.append(row)
+            else:
+                if error is None:
+                    invalid = True
+                    continue
+                results.append(token)
+                row = {**by_token[token], 'main_error':int(error)}
+                observations.append(row)
+                if int(error):
+                    faults.append(row)
         order = [a['token'] for a in expected]
-        if begins != order[:len(begins)] or results != order[:len(results)]: invalid = True
-        if len(set(begins)) != len(begins) or len(set(results)) != len(results): invalid = True
+        if observed != schedule[:len(observed)]:
+            invalid = True
         status = ('invalid' if invalid else 'failed' if faults else 'incomplete' if results != order
                   else pipetting_success_status(contract, mode))
         return {**base, 'status':status, 'policy':contract['policy'], 'actions':observations,
-                'faults':faults, 'interrupted_action':by_token[begins[-1]] if len(begins)>len(results) else None}
+                'faults':faults, 'interrupted_action':next((by_token[t] for t in begins if t not in results), None)}

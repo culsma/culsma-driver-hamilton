@@ -70,6 +70,8 @@ class SimulationCompatibilityProfile:
     cytomat_tubes: dict[str, tuple[frozenset[str], ...]] | None = None
     hhs_vortex: frozenset[str] | None = None
     aspiration_methods: tuple = ()
+    available_channels: tuple[int, ...] = ()
+    channel_coordinates: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,8 @@ class DecodedAction:
     parameters: tuple[tuple[str, str], ...] = ()
     labware: str = ""
     module_id: str = ""
+    channel_index: int = 0
+    channel_actions: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -105,6 +109,7 @@ class SimulationState:
     channel_volume_uL: str = "0"
     revision: int = 0
     blocked: bool = False
+    channels: dict = field(default_factory=dict)
     plate_locations: dict[str, str] = field(default_factory=dict)
     gripper_plate: str | None = None
     gripper_parked: bool = False
