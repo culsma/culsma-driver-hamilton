@@ -3,6 +3,13 @@ from ..models import MethodPreparationError
 
 
 class HamiltonTipInventoryInteractor:
+    def validate_planned_pickups(self, planned, prepared_supports):
+        """A planned pickup must exist in the support's declared physical load."""
+        for rack, position in planned:
+            if rack in prepared_supports and position not in prepared_supports[rack]:
+                raise MethodPreparationError('HAM_TIP_LOAD_CONFLICT',
+                    f'Planned tip {rack}/{position} is absent from the declared tip support')
+
     def addresses(self, tips):
         primary = tips.get('labware')
         available = tips.get('available_positions')

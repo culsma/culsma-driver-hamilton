@@ -20,6 +20,7 @@ from ..models import MethodPreparationError
 from .models import (CYTOMAT_FIXED_READBACK, DecodedAction, DecodedMethod, SimulationCompatibilityProfile, SimulationHiGProfile, SimulationHHSProfile, SimulationCytomatProfile,
                      SimulationError, SimulationResult, SimulationState, SimulationBundleRequest)
 from .repository import HamiltonSimulationRepositoryPort
+from .head96 import HEAD96, decode_head96
 from .cytomat_exchange import EXCHANGE_LAYOUT_BODIES
 
 
@@ -578,11 +579,13 @@ class HamiltonMethodDecodeInteractor:
         return actions,offset+len(expected)
 
     def action(self, function, values, signatures, sequences, arrays, positions, profile, line):
-        if function not in self.functions or len(values) != len(signatures[function]):
+        if function not in signatures or (function not in self.functions and function not in HEAD96) or len(values) != len(signatures[function]):
             raise SimulationError('HAM_LOCAL_CALL_UNSUPPORTED', function)
         args = dict(zip(signatures[function], values))
         if args.get('ML_STAR') != ('reference', 'ML_STAR'):
             raise SimulationError('HAM_LOCAL_CALL_UNSUPPORTED', 'Wrong device')
+        if function in HEAD96:
+            return decode_head96(function, args, sequences, positions, profile, line)
         kind = self.functions[function]
         if kind == 'initialize':
             if args['initializeAlways'] != ('number', Decimal(0)):
@@ -701,6 +704,12 @@ class HamiltonMethodDecodeInteractor:
             signatures, includes = {}, set()
         else:
             signatures, includes = self.libraries(files)
+            for name in HEAD96:
+                include = '#include"pipetting_sdk/' + name + '.hsl"'
+                if any(v == include for _,v in source):
+                    includes.add(include)
+                else:
+                    signatures.pop(name, None)
         hig = any(v=='#include"BioNex HiG\\\\HSLHiGCentrifugeLib.hsl"' for _,v in source)
         hhs = any(v=='#include"HamiltonHeaterShaker3G\\\\HamiltonHeaterShaker3G.hsl"' for _,v in source)
         cytomat = any(v=='#include"ThermoScientific Cytomat Interface\\\\ThermoScientific Cytomat Interface.hsl"' for _,v in source)
@@ -929,7 +938,7 @@ class HamiltonTransferSimulationInteractor:
             raise SimulationError('HAM_LOCAL_LOADOUT_INVALID')
         p = dict(raw['profile'])
         fields = set(SimulationCompatibilityProfile.__dataclass_fields__)
-        if (not fields-{'hig','hhs','hhs_modules','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods','available_channels','channel_coordinates'} <= set(p) <= fields
+        if (not fields-{'hig','hhs','hhs_modules','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods','available_channels','channel_coordinates','head96_liquid_classes'} <= set(p) <= fields
                 or type(p['channel_index']) is not int or not 1 <= p['channel_index'] <= 8):
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID')
         available = p.get('available_channels', (p['channel_index'],))

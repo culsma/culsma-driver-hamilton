@@ -21,11 +21,30 @@ class HamiltonMultichannelEmission:
         travel = (PipetteTraverse(max(h.begin_min_tip_z_mm for h in heights),
                                  max(h.end_min_tip_z_mm for h in heights)) if heights else None)
         for index, phase in enumerate(phases,first_phase):
-            declarations += [f'sequence channelPositions{index};',f'variable channelVolumes{index}[];']
-            for fragment, action in phase.members:
-                position=planner.action_position(fragment,action)
-                body.append(f'channelPositions{index}.Add({hsl_string(position.labware_id)}, {hsl_string(position.position)});')
-            body.append(f'channelPositions{index}.SetCurrentPosition(1);')
+            if not (phase.head96 and phase.members[0][1].native_action == 'tip_eject'):
+                declarations.append(f'sequence channelPositions{index};')
+                for fragment, action in phase.members:
+                    position=planner.action_position(fragment,action)
+                    body.append(f'channelPositions{index}.Add({hsl_string(position.labware_id)}, {hsl_string(position.position)});')
+                body.append(f'channelPositions{index}.SetCurrentPosition(1);')
+            if phase.head96:
+                from .head96_emission import head96_call
+                function, call = head96_call(phase, profile, index)
+                body.append(call)
+                entry = entries[function]
+                for fragment, action in phase.members:
+                    stroke = action.stroke
+                    mapping.append(HamiltonActionSourceMapping(fragment.plan.step_id, fragment.plan.span,
+                        stroke.aliquot_index, stroke.action_id, action.native_action, len(body), function,
+                        'pipetting_sdk/'+entry['name'], entry['record_guid'], stroke.volume_uL,
+                        stroke.tip_index, action.channel_index))
+                if batch:
+                    body.append(f'Trace("[CULSMA_BATCH] CALL_RETURNED channel_phase_{index}");')
+                else:
+                    body += ['for (resultIndex=0; resultIndex<stepResults.GetSize(); resultIndex++) {',
+                        'Trace('+hsl_string('[CULSMA] CALL_RETURNED batch_'+str(index)+' '+phase.members[0][1].native_action)+', " index=", resultIndex, " value=", stepResults.GetAt(resultIndex));','}']
+                continue
+            declarations.append(f'variable channelVolumes{index}[];')
             volumes={a.channel_index:a.stroke.volume_uL for _,a in phase.members}
             body += [f'channelVolumes{index}.AddAsLast({hsl_number(volumes.get(c,0))});' for c in range(1,17)]
             merged=planner.merged_arguments(phase,index)
@@ -61,13 +80,21 @@ class HamiltonMultichannelEmission:
         monitoring=HamiltonPipettingMonitoringEmitter()
         contract=json.loads(monitoring.contract(fragments,profile).content)
         tokens={a['token']:a for a in contract['actions']}
-        contract['actions']=[{**tokens[monitoring.token(action)],'phase':index}
+        contract['actions']=[{**tokens[monitoring.token(action)],'channel':str(action.channel_index),'phase':index,
+                              **({'labware':'Head96','position':'default_waste'} if phase.head96 and action.native_action=='tip_eject' else {})}
                              for index,phase in enumerate(phases) for _,action in phase.members]
         raw=json.dumps(contract,sort_keys=True).encode()
         return MethodArtifact('pipetting-monitoring.json','application/json',raw,sha256(raw).hexdigest())
 
     def emit(self,result,serializer):
-        phases=HamiltonMultichannel().build_phase_batches(result.fragments,result.profile)
+        from .head_selection import HamiltonHeadSelection
+        # This serializer applies one traversal envelope to the whole move block.
+        # Only the independent channels currently implement its raised transit.
+        selection_profile = result.profile
+        if selection_profile.head96 and any(f.pipette_traverse for f in result.fragments):
+            selection_profile = replace(selection_profile, head96=None)
+        phases = [phase for choice in HamiltonHeadSelection().choose(result.fragments, selection_profile)
+                  for phase in choice.phases]
         artifacts={a.name:a for a in result.artifacts}
         source=artifacts[result.entrypoint].content.decode('ascii').splitlines()
         start=source.index('namespace _Method { method main() void {')

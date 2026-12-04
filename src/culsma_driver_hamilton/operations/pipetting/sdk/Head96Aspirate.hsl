@@ -1,0 +1,6 @@
+function Head96Aspirate(device ML_STAR, sequence& l_seqPositions, variable mask, variable l_fltVolume, variable l_fltFixedHeight, variable l_blnLiquidFollowing, variable l_fltSubmergeDepth, variable l_intCLLD, variable l_fltRetractDistance, variable l_intMixCycles, variable l_fltMixPosition, variable l_fltMixVolume, variable l_strLiquidClass, variable l_intAspMode) variable[] {
+variable result[];
+result=ML_STAR._827392A0_B7E8_4472_9ED3_B45B71B5D27A("a0543635_56f9_4c0b_85507a9c1b6e3e04");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=b51961fe$$length=085$$

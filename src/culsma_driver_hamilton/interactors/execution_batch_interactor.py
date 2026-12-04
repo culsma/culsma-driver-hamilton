@@ -375,7 +375,8 @@ class HamiltonExecutionBatchInteractor:
             directory, libraries, entries = method_libraries(compilation.artifacts)
             artifacts.update({a.name: a for a in libraries})
             header += method_includes(directory, (e['name'] for e in entries.values()
-                if e['function'] != 'MountedTraverse' or any(f.pipette_traverse for f in compilation.fragments)), compilation.profile.monitoring)
+                if (compilation.profile.head96 or not e['function'].startswith('Head96'))
+                and (e['function'] != 'MountedTraverse' or any(f.pipette_traverse for f in compilation.fragments))), compilation.profile.monitoring)
             for fragment in compilation.fragments:
                 if has_magnet and modules['magnet']['routed'][fragment.plan.step_id]:
                     fragment = magnet_method.transfer_fragment(fragment,

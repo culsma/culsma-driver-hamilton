@@ -1,0 +1,9 @@
+function Head96PickUpRows(device ML_STAR, sequence& l_seqTips, variable mask) variable[] {
+variable result[];
+variable l_intPreAirAspirate(0), l_fltPreAspirateVolume(0);
+variable l_arrChannelPatterns[], l_intNumberPickupSequences(1);
+l_arrChannelPatterns.AddAsLast(mask);
+result=ML_STAR._BD0D210B_0816_4C86_A903_D6B2DF73F78B("d7f0cf92_020e_432d_b3af29ee467207c8");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=018a6d82$$length=085$$

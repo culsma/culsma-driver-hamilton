@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from culsma.common.source import Span
 from .operations import TransferIntent, TransferPlan
 from .models import MethodArtifact
@@ -14,6 +14,10 @@ from .transfer_models import (
     HamiltonTransferPayload,
     HamiltonTransferStroke,
 )
+
+
+if TYPE_CHECKING:
+    from .operations.pipetting.head_selection import Head96Capability
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,7 @@ class HamiltonHslProfile:
     mix_with_dispense_tip: bool = False
     pipette_traverse: PipetteTraverse | None = None
     channel_batches: tuple = ()
+    head96: Head96Capability | None = None
     available_channels: tuple = ()
     position_coordinates: tuple = ()
     channel_pitch_mm: float = 9.0

@@ -10,7 +10,7 @@ from ...models import MethodArtifact, MethodPreparationError
 
 class SdkPipettingCatalog:
     """Self-contained STAR 1 mL records taken from the pinned MIT SDK."""
-    manifest_digest = "5abc791e81d4428432f0ae97f30d3def334acefcb4c241a2e8f627c7f9e647e5"
+    manifest_digest = "9cd2c20c19f6120d35474c0dfffa97c04ef3f2f12e8913b8181a418f2717f254"
 
     def load(self) -> tuple[MethodArtifact, ...]:
         root = files(__package__).joinpath("sdk")

@@ -73,4 +73,4 @@ class HamiltonMonitoringRecovery:
 
     def libraries(self, libraries):
         return tuple(replace(a, content=(raw := self.cancel_without_dialog(a.content)), sha256=sha256(raw).hexdigest())
-            if a.name.endswith('.stp') and a.name != 'pipetting_sdk/MountedTraverse.stp' else a for a in libraries)
+            if a.name.endswith('.stp') and not a.name.startswith(('pipetting_sdk/MountedTraverse.', 'pipetting_sdk/Head96')) else a for a in libraries)

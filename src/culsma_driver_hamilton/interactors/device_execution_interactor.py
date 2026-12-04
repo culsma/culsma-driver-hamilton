@@ -281,7 +281,8 @@ class HamiltonDeviceExecutionInteractor:
         if (prepared.configuration_revision != self.revision or prepared.start_tip_index != self.next_tip_index
                 or prepared.report.get('tip_load_id','initial') != self.tip_load_id):
             raise MethodPreparationError('HAM_DEVICE_PLAN_STALE','Configuration or tip stock changed')
-        return {'step_id':prepared.intent.step_id,'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
+        return {**({'channel_execution':deepcopy(prepared.report['channel_execution'])} if 'channel_execution' in prepared.report else {}),
+                'step_id':prepared.intent.step_id,'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
                 'resource_requirements':{self.tip_resource:prepared.tip_count},
                 'artifact_hashes':{a.name:a.sha256 for a in prepared.artifacts},
                 'entrypoint':prepared.report['entrypoint'],'execution_status':'prepared'}

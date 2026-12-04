@@ -86,7 +86,7 @@ class HamiltonProgramBundleInteractor:
 
     def compile(self, program, configuration, execution, bindings, *, clearances=None, aspiration=None, mounted_steps=()):
         self.fields(execution, {'environment_id','channel','liquid_class','tips','waste','pipetting','capacities_uL'}, 'HAM_BUNDLE_SETTINGS_INVALID')
-        channel = self.fields(execution['channel'], {'id','index','min_volume_uL','max_volume_uL','volume_resolution_uL'} | ({'installed_indices','available_indices'} & execution['channel'].keys()), 'HAM_BUNDLE_CHANNEL_INVALID')
+        channel = self.fields(execution['channel'], {'id','index','min_volume_uL','max_volume_uL','volume_resolution_uL'} | ({'installed_indices','available_indices','head96'} & execution['channel'].keys()), 'HAM_BUNDLE_CHANNEL_INVALID')
         tips = self.fields(execution['tips'], {'labware','available_positions'}, 'HAM_BUNDLE_TIPS_INVALID')
         from .tip_inventory_interactor import HamiltonTipInventoryInteractor
         tip_addresses = HamiltonTipInventoryInteractor().addresses(tips)
@@ -131,7 +131,10 @@ class HamiltonProgramBundleInteractor:
             if batches.get('schema') != 'culsma_channel_batches_v1' or any(
                     m['channel'] not in capability['available'] for b in batches['batches'] for m in b):
                 raise MethodPreparationError('HAM_CHANNEL_BATCH_INVALID', 'Unknown channel in OS plan')
-            profile = replace(profile, channel_batches=tuple(batches['batches']),
+            from ..operations.pipetting.head_selection import Head96Capability
+            head96 = Head96Capability.from_station(channel.get('head96'), execution, candidate.placements,
+                                                   batches.get('independent_steps', ()))
+            profile = replace(profile, head96=head96, channel_batches=tuple(batches['batches']),
                               position_coordinates=HamiltonMultichannel().coordinates(candidate.placements),
                               shared_liquid_labwares=tuple(p.name for p in candidate.placements if p.model in self.shared_vessels))
         intents = tuple(TransferIntent(t['step_id'], ResolvedContainerRef(t['target']['container_id']),
@@ -145,6 +148,12 @@ class HamiltonProgramBundleInteractor:
             traverses = self.mounted_travel.step_heights((intent.step_id for intent in intents), mounted_steps, traverses)
         result = self.compiler.compile(intents, context, profile, traverses or None,
                                        operation_order=program.get('operation_order'), **({'aspiration': aspiration} if aspiration is not None else {}))
+        tip_model = (channel.get('head96') or {}).get('tip_models', {}).get(tip.model, {})
+        supports = tip_model.get('prepared_tip_supports')
+        if supports:
+            planned = (tip_addresses[action.stroke.tip_index] for fragment in result.fragments
+                       for action in fragment.actions if action.native_action == 'tip_pickup')
+            HamiltonTipInventoryInteractor().validate_planned_pickups(planned, supports)
         return result, candidate, binding_report
 
     def prepare(self, program, configuration, execution, bindings, *, aspiration=None, mounted_steps=()):

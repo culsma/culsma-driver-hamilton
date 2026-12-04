@@ -231,6 +231,216 @@
       "sha256": "dc43b88ebf1e6b298932b16b748fc0f8515534388da41cdadd392281f20a0524"
     },
     {
+      "name": "Head96PickUp.hsl",
+      "function": "Head96PickUp",
+      "command_id": "BD0D210B_0816_4C86_A903_D6B2DF73F78B",
+      "record_guid": "882da965_e573_40a3_a4ba3d78fb862f7a",
+      "parameters": [
+        "ML_STAR",
+        "l_seqTips",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "b0f1f1865d732d2e9a7969805371d9ac13a096ca3c77eab40d01790bcd337ef0"
+    },
+    {
+      "name": "Head96PickUp.stp",
+      "function": "Head96PickUp",
+      "command_id": "BD0D210B_0816_4C86_A903_D6B2DF73F78B",
+      "record_guid": "882da965_e573_40a3_a4ba3d78fb862f7a",
+      "parameters": [
+        "ML_STAR",
+        "l_seqTips",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "9aa6e55c3f5b68a1a75fb2de1b60a185ca3f7d0240f413da8a030e459a7450de"
+    },
+    {
+      "name": "Head96PickUpPartial.hsl",
+      "function": "Head96PickUpPartial",
+      "command_id": "BD0D210B_0816_4C86_A903_D6B2DF73F78B",
+      "record_guid": "532e4d60_c0d6_4f86_94222e406545ff0c",
+      "parameters": [
+        "ML_STAR",
+        "l_seqTips",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "b8390e56759bc30c3b9c84be921af670393312252a58f46f9e42e19247497c86"
+    },
+    {
+      "name": "Head96PickUpPartial.stp",
+      "function": "Head96PickUpPartial",
+      "command_id": "BD0D210B_0816_4C86_A903_D6B2DF73F78B",
+      "record_guid": "532e4d60_c0d6_4f86_94222e406545ff0c",
+      "parameters": [
+        "ML_STAR",
+        "l_seqTips",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "d56965921cf5dee167d58cfb0e642e05ce4d37905a2007064985a954ad5296fd"
+    },
+    {
+      "name": "Head96PickUpRows.hsl",
+      "function": "Head96PickUpRows",
+      "command_id": "BD0D210B_0816_4C86_A903_D6B2DF73F78B",
+      "record_guid": "d7f0cf92_020e_432d_b3af29ee467207c8",
+      "parameters": [
+        "ML_STAR",
+        "l_seqTips",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "330c5f21a2a187e939440744e1e0a55718fe55502421874e2a3738b2d6213faa"
+    },
+    {
+      "name": "Head96PickUpRows.stp",
+      "function": "Head96PickUpRows",
+      "command_id": "BD0D210B_0816_4C86_A903_D6B2DF73F78B",
+      "record_guid": "d7f0cf92_020e_432d_b3af29ee467207c8",
+      "parameters": [
+        "ML_STAR",
+        "l_seqTips",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "ef2b39332af9e163e85f5c0a9d0aa14b692671a580966a1c7c196ff0079bd64e"
+    },
+    {
+      "name": "Head96Aspirate.hsl",
+      "function": "Head96Aspirate",
+      "command_id": "827392A0_B7E8_4472_9ED3_B45B71B5D27A",
+      "record_guid": "a0543635_56f9_4c0b_85507a9c1b6e3e04",
+      "parameters": [
+        "ML_STAR",
+        "l_seqPositions",
+        "mask",
+        "l_fltVolume",
+        "l_fltFixedHeight",
+        "l_blnLiquidFollowing",
+        "l_fltSubmergeDepth",
+        "l_intCLLD",
+        "l_fltRetractDistance",
+        "l_intMixCycles",
+        "l_fltMixPosition",
+        "l_fltMixVolume",
+        "l_strLiquidClass",
+        "l_intAspMode"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "5724cf82bedd5ec664a42e5d5778181795bd63fd6cbbf7afd5e362fb6602049d"
+    },
+    {
+      "name": "Head96Aspirate.stp",
+      "function": "Head96Aspirate",
+      "command_id": "827392A0_B7E8_4472_9ED3_B45B71B5D27A",
+      "record_guid": "a0543635_56f9_4c0b_85507a9c1b6e3e04",
+      "parameters": [
+        "ML_STAR",
+        "l_seqPositions",
+        "mask",
+        "l_fltVolume",
+        "l_fltFixedHeight",
+        "l_blnLiquidFollowing",
+        "l_fltSubmergeDepth",
+        "l_intCLLD",
+        "l_fltRetractDistance",
+        "l_intMixCycles",
+        "l_fltMixPosition",
+        "l_fltMixVolume",
+        "l_strLiquidClass",
+        "l_intAspMode"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "11a6a994ded791e88f00bb0ae68280ef95da9731d5044cac6119db5697f7983a"
+    },
+    {
+      "name": "Head96Dispense.hsl",
+      "function": "Head96Dispense",
+      "command_id": "A48573A5_62ED_4951_9EF9_03207EFE34FB",
+      "record_guid": "70c6b44c_5668_4021_89bc769a0af5de43",
+      "parameters": [
+        "ML_STAR",
+        "l_seqPositions",
+        "mask",
+        "l_fltVolume",
+        "l_fltFixedHeight",
+        "l_blnLiquidFollowing",
+        "l_fltSubmergeDepth",
+        "l_intCLLD",
+        "l_fltRetractDistance",
+        "l_intMixCycles",
+        "l_fltMixPosition",
+        "l_fltMixVolume",
+        "l_intDispenseMode",
+        "l_blnUseSideTouch"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "107050c7e91df0b546fc913321630fa1054124c3ce1b944ad89bb0d433357e17"
+    },
+    {
+      "name": "Head96Dispense.stp",
+      "function": "Head96Dispense",
+      "command_id": "A48573A5_62ED_4951_9EF9_03207EFE34FB",
+      "record_guid": "70c6b44c_5668_4021_89bc769a0af5de43",
+      "parameters": [
+        "ML_STAR",
+        "l_seqPositions",
+        "mask",
+        "l_fltVolume",
+        "l_fltFixedHeight",
+        "l_blnLiquidFollowing",
+        "l_fltSubmergeDepth",
+        "l_intCLLD",
+        "l_fltRetractDistance",
+        "l_intMixCycles",
+        "l_fltMixPosition",
+        "l_fltMixVolume",
+        "l_intDispenseMode",
+        "l_blnUseSideTouch"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "979c8ddaf2762b32a5280a2a0a48281b917b71634c8c477dc36846db7a2abe83"
+    },
+    {
+      "name": "Head96Eject.hsl",
+      "function": "Head96Eject",
+      "command_id": "2880E77A_3D6D_40FE_AF57_1BD1FE13960C",
+      "record_guid": "d525d897_8546_4281_9d30b0c041ec0e4d",
+      "parameters": [
+        "ML_STAR",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "dbb91592a61ef9d4f479e691360688afe5bfbd77956fb5bca46f4e26db7fb089"
+    },
+    {
+      "name": "Head96Eject.stp",
+      "function": "Head96Eject",
+      "command_id": "2880E77A_3D6D_40FE_AF57_1BD1FE13960C",
+      "record_guid": "d525d897_8546_4281_9d30b0c041ec0e4d",
+      "parameters": [
+        "ML_STAR",
+        "mask"
+      ],
+      "source": "sdk_method_structure/Library/Controllers/MPH96Controller.stp",
+      "source_sha256": "25278271cb3192778aca43144cfaaabb724f781cacb24fe70422a51e7797fc2d",
+      "sha256": "522ce7c7b983ede8e537cbd74a15ac721f49efe731ee80e31d6dc738a7424cdd"
+    },
+    {
       "name": "LICENSE.txt",
       "sha256": "68f390cee7a8769bf09a224ad6d2206a41ff0fdb62ade8144465fe18f315e00d"
     }

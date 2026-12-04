@@ -1,0 +1,6 @@
+function Head96Eject(device ML_STAR, variable mask) variable[] {
+variable result[];
+result=ML_STAR._2880E77A_3D6D_40FE_AF57_1BD1FE13960C("d525d897_8546_4281_9d30b0c041ec0e4d");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=9e295288$$length=085$$

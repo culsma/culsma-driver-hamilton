@@ -78,10 +78,18 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
         if [m.native_action for m in group] != expected_calls:
             raise MethodPreparationError("HAM_SOURCE_MAPPING_INVALID", "Native action order mismatch")
         for mapping in group:
-            if (not 1 <= mapping.channel_index <= 8
+            if mapping.function_name.startswith('Head96'):
+                from .operations.pipetting.head96_emission import FUNCTIONS
+                allowed = {FUNCTIONS[mapping.native_action]}
+                if mapping.native_action == 'tip_pickup':
+                    allowed.update(('Head96PickUpPartial', 'Head96PickUpRows'))
+                if result.profile.head96 is None or mapping.function_name not in allowed:
+                    raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID','Unexpected MPH96 action')
+            width = 96 if mapping.function_name.startswith("Head96") else 8
+            if (not 1 <= mapping.channel_index <= width
                     or not 1 <= mapping.hsl_line <= len(source_lines)):
                 raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID','Invalid native channel or line')
-            mask=re.search(r'"([01]{8})"',source_lines[mapping.hsl_line-1])
+            mask=re.search(rf'"([01]{{{width}}})"',source_lines[mapping.hsl_line-1])
             if mask is None or mask[1][mapping.channel_index-1]!='1':
                 raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID','Reported channel is absent from emitted mask')
             entry = function_entries.get(mapping.function_name)

@@ -21,13 +21,13 @@ class HamiltonChannelBatchEmission:
     def render_transfer_groups(self, fragments, profile, entries, serializer, *, cleanup=False, placements=None):
         if placements is not None:
             profile = replace(profile, position_coordinates=HamiltonMultichannel().coordinates(placements))
-        by_step={f.plan.step_id:f for f in fragments}
         declarations, bodies, skipped, all_phases = [], {}, set(), []
         emitter=HamiltonMultichannelEmission()
-        for batches in self.statement_groups(profile.channel_batches):
+        from .head_selection import HamiltonHeadSelection
+        for choice in HamiltonHeadSelection().choose(fragments, profile):
+            batches = choice.batches
             members=list(dict.fromkeys(member['step_id'] for batch in batches for member in batch))
-            selected=tuple(by_step[identity] for identity in members)
-            phases=HamiltonMultichannel().build_phase_batches(selected,replace(profile,channel_batches=batches))
+            phases = choice.phases
             header,body,_=emitter.render_phases(phases,profile,entries,serializer,
                 first_phase=len(all_phases),cleanup=cleanup,batch=True)
             declarations+=header

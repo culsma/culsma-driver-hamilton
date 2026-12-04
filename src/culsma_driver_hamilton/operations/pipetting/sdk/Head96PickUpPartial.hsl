@@ -1,0 +1,9 @@
+function Head96PickUpPartial(device ML_STAR, sequence& l_seqTips, variable mask) variable[] {
+variable result[];
+variable l_intPreAirAspirate(0), l_fltPreAspirateVolume(0);
+variable l_arrChannelPatterns[], l_intNumberPickupSequences(1);
+l_arrChannelPatterns.AddAsLast(mask);
+result=ML_STAR._BD0D210B_0816_4C86_A903_D6B2DF73F78B("532e4d60_c0d6_4f86_94222e406545ff0c");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=25c75869$$length=085$$

@@ -1,0 +1,6 @@
+function Head96Dispense(device ML_STAR, sequence& l_seqPositions, variable mask, variable l_fltVolume, variable l_fltFixedHeight, variable l_blnLiquidFollowing, variable l_fltSubmergeDepth, variable l_intCLLD, variable l_fltRetractDistance, variable l_intMixCycles, variable l_fltMixPosition, variable l_fltMixVolume, variable l_intDispenseMode, variable l_blnUseSideTouch) variable[] {
+variable result[];
+result=ML_STAR._A48573A5_62ED_4951_9EF9_03207EFE34FB("70c6b44c_5668_4021_89bc769a0af5de43");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=3a9922fb$$length=085$$

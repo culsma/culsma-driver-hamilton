@@ -7,6 +7,7 @@ from ...models import MethodPreparationError
 @dataclass(frozen=True)
 class ChannelPhase:
     members: tuple  # (fragment, action); each preserves original statement/stroke identity
+    head96: bool = False
 
 
 class HamiltonMultichannel:
@@ -41,7 +42,7 @@ class HamiltonMultichannel:
                 or not available or any(type(c) is not int for c in available)
                 or len(set(available)) != len(available) or not set(available) <= set(installed)):
             raise MethodPreparationError('HAM_CHANNEL_CAPABILITY_INVALID', 'Declare installed and available channel indices')
-        return {'installed': installed, 'available': available, 'basis': 'station_configuration'}
+        return {'installed': installed, 'available': available, 'basis': 'station_configuration', **({'head96': True} if channel.get('head96') else {})}
 
     def coordinates(self, placements):
         """Use product geometry and placement rotation, never infer spacing from well labels."""
@@ -179,12 +180,21 @@ class HamiltonMultichannel:
         calls={kind:0 for kind in functions.values()}
         channel_actions={kind:0 for kind in functions.values()}
         parallel=0
+        from .head96_emission import FUNCTIONS
+        functions.update({name: kind for kind, name in FUNCTIONS.items()})
+        functions.update(dict.fromkeys(('Head96PickUpPartial','Head96PickUpRows'), 'tip_pickup'))
+        head96_calls = 0
+        aspiration_batches = []
         for line in source.splitlines():
             call=re.match(r'stepResults = CulsmaPipetting::(\w+)\(',line)
             if call and call[1] in functions:
-                mask=re.search(r'"([01]{8})"',line)
+                head96_calls += call[1].startswith('Head96')
+                mask=re.search(r'"([01]{8}|[01]{96})"',line)
                 active=mask[1].count('1') if mask else 0
                 kind=functions[call[1]]
+                if kind == 'aspirate':
+                    aspiration_batches.append({'head':'CO-RE 96' if call[1].startswith('Head96') else 'independent',
+                                               'positions':active})
                 calls[kind]+=1
                 channel_actions[kind]+=active
                 parallel+=active>1
@@ -192,7 +202,7 @@ class HamiltonMultichannel:
                 'parallel_calls':parallel,'tips_picked':channel_actions['tip_pickup'],
                 'raised_transit_calls':source.count('CulsmaPipetting::MountedTraverse('),
                 'raised_retraction_calls':source.count('CulsmaPipetting::MountedRetract('),
-                'duration_seconds':None}
+                'duration_seconds':None, **({'head96_calls':head96_calls,'aspiration_batches':aspiration_batches} if head96_calls else {})}
 
     def merged_arguments(self, phase, index):
         _, first = phase.members[0]

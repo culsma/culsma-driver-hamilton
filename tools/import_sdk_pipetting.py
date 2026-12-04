@@ -167,6 +167,8 @@ def import_steps(source, target):
                          command_id='1FB5DA01_3ACB_11d4_AE1F_0004ACB1DCB2', record_guid=guid,
                          source='sdk_method_structure/Library/Firmware_Helper.stp', source_sha256=digest,
                          sha256=sha256(content).hexdigest()))
+    from tools.import_sdk_mph96 import import_mph96
+    rows.extend(import_mph96(source.with_name('MPH96Controller.stp'), target))
     rows.append(dict(name='LICENSE.txt',sha256=sha256((target/'LICENSE.txt').read_bytes()).hexdigest()))
     manifest = {'repository':'https://github.com/hamilton-software/venus-python-sdk','commit':COMMIT,
                 'source':'sdk_method_structure/Library/Controllers/Channel1mLController.stp',

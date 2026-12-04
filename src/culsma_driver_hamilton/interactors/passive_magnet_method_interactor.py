@@ -256,7 +256,8 @@ class HamiltonPassiveMagnetMethodInteractor:
             directory, libraries, entries = method_libraries(compilation.artifacts)
             artifacts.extend(libraries)
             header += method_includes(directory, (e['name'] for e in entries.values()
-                if e['function'] != 'MountedTraverse' or any(f.pipette_traverse for f in compilation.fragments)), compilation.profile.monitoring)
+                if (compilation.profile.head96 or not e['function'].startswith('Head96'))
+                and (e['function'] != 'MountedTraverse' or any(f.pipette_traverse for f in compilation.fragments))), compilation.profile.monitoring)
             routes = {op.intent.step_id: route for op, route in zip(operations, routed)}
             for fragment in compilation.fragments:
                 if routes[fragment.plan.step_id]:

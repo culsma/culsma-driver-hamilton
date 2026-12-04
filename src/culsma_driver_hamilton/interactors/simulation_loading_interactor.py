@@ -14,6 +14,10 @@ class HamiltonSimulationLoadingInteractor:
         raw = deepcopy(template)
         from ..operations.pipetting.multichannel import HamiltonMultichannel
         raw['profile']['available_channels'] = list(HamiltonMultichannel().channels(configuration)['available'])
+        tip_models = configuration['execution']['channel'].get('head96', {}).get('tip_models', {})
+        if tip_models:
+            raw['profile']['head96_liquid_classes'] = {liquid: original for model in tip_models.values()
+                for original, liquid in model['liquid_classes'].items() if original == configuration['execution']['liquid_class']}
         old = raw['state']
         aliases, vessels, groups, owners = {}, {}, {}, {}
         locations = {(p['labware'], p['well']): p for p in catalogue['locations']}
@@ -73,6 +77,8 @@ class HamiltonSimulationLoadingInteractor:
         self.configure_peripherals(raw, configuration)
         self.configure_tube_incubator(raw, configuration)
         self.configure_tube_vortex(raw, configuration)
+        if tip_models and 'Head96/default_waste' not in raw['state']['waste_positions']:
+            raw['state']['waste_positions'].append('Head96/default_waste')
         return raw
 
     def configure_peripherals(self, raw, configuration):

@@ -105,3 +105,25 @@ class ProgramBundleFixture:
         bindings = [{'container_id':'resolved_source','allocation_id':'alloc_resolved_source','labware':'source'},
                     {'container_id':'resolved_target','allocation_id':'alloc_resolved_target','labware':'target','position':'1'}]
         return program, layout, execution, bindings
+
+
+def multichannel_inputs(count=8, volumes=None):
+    program,layout,execution,bindings=ProgramBundleFixture.inputs()
+    layout['labware']['source']={'model':'Ham_DW_Rgt_96_L','carrier':'plates','site':'2'}
+    execution['capacities_uL']['source']=2000
+    execution['tips']['available_positions']=[str(i+1) for i in range(count)]
+    execution['channel'].update(installed_indices=list(range(1,9)),available_indices=list(range(1,9)))
+    program={'containers':[],'transfers':[],'material_snapshots':[],'channel_batches':{
+        'schema':'culsma_channel_batches_v1','batches':[]}}
+    bindings=[]
+    for i in range(count):
+        for role in ('source','target'):
+            identity=f'{role}{i}'
+            program['containers'].append({'container_id':identity,'allocation_id':identity,'kind':'tube','capacity_uL':2000})
+            bindings.append({'container_id':identity,'allocation_id':identity,'labware':role,'position':str(i+1)})
+        program['transfers'].append({'step_id':f'step{i}','target':{'container_id':f'target{i}'},
+            'aliquots':[{'source':{'container_id':f'source{i}'},'volume_uL':volumes[i] if volumes else 50}],
+            'span':None,'requirements':[],'constraint_options':[],'environment_requirements':[]})
+    for i in range(0,count,8):
+        program['channel_batches']['batches'].append([{'step_id':f'step{n}','channel':n-i+1} for n in range(i,min(i+8,count))])
+    return program,layout,execution,bindings

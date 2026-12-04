@@ -1,0 +1,7 @@
+function Head96PickUp(device ML_STAR, sequence& l_seqTips, variable mask) variable[] {
+variable result[];
+variable l_intPreAirAspirate(0), l_fltPreAspirateVolume(0);
+result=ML_STAR._BD0D210B_0816_4C86_A903_D6B2DF73F78B("882da965_e573_40a3_a4ba3d78fb862f7a");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=ab68920f$$length=085$$

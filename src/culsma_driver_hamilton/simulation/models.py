@@ -72,6 +72,7 @@ class SimulationCompatibilityProfile:
     aspiration_methods: tuple = ()
     available_channels: tuple[int, ...] = ()
     channel_coordinates: tuple = ()
+    head96_liquid_classes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

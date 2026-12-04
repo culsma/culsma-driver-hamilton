@@ -121,6 +121,8 @@ class HamiltonHslEmitter:
             "Channel_Dispense_002",
             "Channel_TipOrNeedleEject_001",
         )
+        if profile.head96:
+            functions += tuple(name for name in entries if name.startswith('Head96'))
         if traverses or profile.pipette_traverse is not None:
             functions += ("MountedTraverse",)
         if any(f not in entries for f in functions):
