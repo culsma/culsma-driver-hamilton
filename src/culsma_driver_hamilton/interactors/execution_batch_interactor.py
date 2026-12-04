@@ -195,7 +195,7 @@ class HamiltonExecutionBatchInteractor:
         processing_settings = [*modules.values(), *modules.get('hhs', {}).get('step_settings', {}).values()]
         from ..operations.pipetting.multichannel import HamiltonMultichannel
         channel_summary=HamiltonMultichannel().execution_summary(next(a.content.decode() for a in artifacts
-            if a.name=='execution_batch_generated.hsl'))
+            if a.name=='execution_batch_generated.hsl'), artifacts)
         report = {'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
                   'member_step_ids': list(ids), 'operation_kinds': kinds, 'planned_tip_consumption': tip_count,
                   'physical_execution_supported': d.configuration['mode'] == 'physical', 'vendor_validation': 'not_performed',

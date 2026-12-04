@@ -60,6 +60,7 @@ class HamiltonActionSourceMapping:
     volume_uL: float
     tip_index: int
     channel_index: int = 1
+    purpose: str = "transfer"
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,7 @@ class HamiltonCompilationResult:
     final_planning_context: HamiltonDeviceContext
     profile: HamiltonHslProfile
     fragments: tuple[HamiltonTransferFragment, ...] = ()
+    preparation_fragments: tuple[HamiltonTransferFragment, ...] = ()
     # Status is derived by manifest construction; callers cannot assert execution here.
 
 

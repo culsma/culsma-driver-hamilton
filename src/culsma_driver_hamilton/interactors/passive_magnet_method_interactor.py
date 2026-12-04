@@ -188,7 +188,7 @@ class HamiltonPassiveMagnetMethodInteractor:
         count = compilation.final_planning_context.next_tip_index if compilation else 0
         from ..operations.pipetting.multichannel import HamiltonMultichannel
         channel_summary=HamiltonMultichannel().execution_summary(next(a.content.decode() for a in artifacts
-            if a.name=='execution_batch_generated.hsl'))
+            if a.name=='execution_batch_generated.hsl'), artifacts)
         report = {'channel_execution':channel_summary, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
             'member_step_ids': list(ids), 'operation_kinds': kinds, 'tip_load_id': d.tip_load_id,
             'planned_tip_consumption': count, 'feedback_scope': 'batch', 'execution': 'not_submitted',

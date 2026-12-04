@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from math import isclose, isfinite
 from ...models import MethodPreparationError
 from .multichannel import ChannelPhase, HamiltonMultichannel
+from .timing import PipettingTiming
 
 CYCLE = ('tip_pickup', 'aspirate', 'dispense', 'tip_eject')
 
@@ -17,6 +18,8 @@ class Head96Capability:
     windows: tuple
     grids: dict
     head_change_cost: float
+    staging_supports: tuple = ()
+    timing: PipettingTiming | None = None
 
     @classmethod
     def from_station(cls, settings, execution, placements, windows):
@@ -30,6 +33,7 @@ class Head96Capability:
         change_cost = settings.get('head_change_cost', 1)
         if type(change_cost) not in (int, float) or not isfinite(change_cost) or change_cost < 0:
             raise MethodPreparationError('HAM_HEAD96_PROFILE_INVALID', 'Head change cost must be non-negative')
+        timing = PipettingTiming.from_settings(settings.get('timing'))
         settings = settings.get('tip_models', {}).get(model, {})
         liquid = settings.get('liquid_classes', {}).get(execution['liquid_class'])
         if not liquid:
@@ -47,13 +51,22 @@ class Head96Capability:
             grid = record.get('rack', {}).get('grid', {})
             if tuple(grid.get('size', ())) == (8, 12) and all(isclose(v, 9.0) for v in grid['pitch_mm']):
                 grids[p.name] = {well: index for index, well in enumerate(p.positions)}
-        return cls(liquid, low, high, settings.get('prepared_tip_supports', {}), tuple(map(tuple, windows)), grids, change_cost)
+        staging = tuple(settings.get('staging_supports', ()))
+        models = {p.name: p.model for p in placements}
+        if len(set(staging)) != len(staging) or any(r not in grids or models[r] != model for r in staging):
+            raise MethodPreparationError('HAM_HEAD96_PROFILE_INVALID', 'Staging supports must be distinct compatible tip racks')
+        return cls(liquid, low, high, settings.get('prepared_tip_supports', {}), tuple(map(tuple, windows)),
+                   grids, change_cost, staging, timing)
 
 
 @dataclass(frozen=True)
 class HeadChoice:
     batches: tuple
     phases: tuple
+    estimated_seconds: float | None = None
+    timing_profile: str | None = None
+    phase_estimates: tuple = ()
+    head_switches: int = 0
 
 
 def pickup_strip(tips):
@@ -70,9 +83,9 @@ def translated_grid(tips, wells):
 
 
 class HamiltonHeadSelection:
-    def candidate(self, fragments, profile):
+    def candidate(self, fragments, profile, *, staged=False):
         cap = profile.head96
-        if not cap or profile.monitoring.enabled or not 1 < len(fragments) <= 96:
+        if not cap or profile.monitoring.enabled or not 1 <= len(fragments) <= 96:
             return ()
         if any(f.pipette_traverse or tuple(a.native_action for a in f.actions) != CYCLE for f in fragments):
             return ()
@@ -114,18 +127,23 @@ class HamiltonHeadSelection:
         if len(tips) < 96:
             # A reservation is not evidence that the other holes physically are empty.
             occupied = cap.supports.get(labwares[0], ())
-            reserved_from = min(f.actions[0].stroke.tip_index for f in fragments)
+            reserved_from = 0 if staged else min(f.actions[0].stroke.tip_index for f in fragments)
             available = {p.position for p in profile.tip_positions[reserved_from:] if p.labware_id == labwares[0]}
             if available != set(occupied):
                 return ()
             grid = cap.grids[labwares[0]]
             if any(p not in grid for p in occupied) or {grid[p] for p in occupied} != set(tips):
                 return ()
-            if not pickup_strip(tips):
-                return ()
+
         ordered = sorted(zip(tips, fragments), key=lambda lane: lane[0])
+        from ...transfer_models import HamiltonLiquidPosition
+        full = tuple(HamiltonLiquidPosition(labwares[0], p) for p in sorted(cap.grids[labwares[0]], key=cap.grids[labwares[0]].get))
+        # Whole-head descent for an explicitly sparse support. The mask describes
+        # physically mounted tips; it is not a selective pickup instruction.
         return tuple(ChannelPhase(tuple((f, replace(f.actions[i], channel_index=lane+1))
-                                        for lane,f in ordered), head96=True) for i in range(4))
+                                        for lane,f in ordered), head96=True,
+                                  full_pickup_positions=full if i == 0 and (staged or not pickup_strip(tips)) else ())
+                     for i in range(4))
 
     def choose(self, fragments, profile):
         from .channel_batch_emission import HamiltonChannelBatchEmission
@@ -143,12 +161,13 @@ class HamiltonHeadSelection:
         if not cap:
             return regular
         window = {step:i for i, steps in enumerate(cap.windows) for step in steps}
-        # Dynamic programming. A head change is charged in native-call equivalents.
-        # Compare (total cost, number of switches) to retain the current head on a tie.
-        best = {(len(groups), head): (0, 0) for head in (False, True)}
-        links = {}
-        for start in reversed(range(len(groups))):
-            options = [(start+1, False, regular[start])]
+        from .tip_staging import HamiltonTipStaging
+        from .timing import schedule_cost
+        # Generate candidates first. A partial timing table must not mix seconds
+        # with native-call counts or bias a candidate with unknown staging cost.
+        alternatives = []
+        for start in range(len(groups)):
+            options = [(start+1, regular[start])]
             candidate_fragments, batches = [], []
             group_id = window.get(members[start][0].plan.step_id)
             for end in range(start, len(groups)):
@@ -158,17 +177,30 @@ class HamiltonHeadSelection:
                     break
                 candidate_fragments.extend(fs)
                 batches.extend(groups[end])
-                phases = self.candidate(candidate_fragments, profile)
-                if phases:
-                    options.append((end+1, True, HeadChoice(tuple(batches), phases)))
+                candidates = [self.candidate(candidate_fragments, profile)]
+                candidates.extend(HamiltonTipStaging().candidates(candidate_fragments, profile, self))
+                for phases in candidates:
+                    if phases:
+                        options.append((end+1, HeadChoice(tuple(batches), phases)))
+            alternatives.append(options)
+        timing = cap.timing
+        if timing and not timing.covers(p for options in alternatives for _, c in options for p in c.phases):
+            timing = None
+        best = {(len(groups), head): (0, 0) for head in (False, True)}
+        links = {}
+        for start in reversed(range(len(groups))):
             for previous in (False, True):
-                for following, head, choice in options:
+                for following, choice in alternatives[start]:
+                    cost, changes, head = schedule_cost(choice.phases, previous, timing, cap.head_change_cost)
                     future, switches = best[following, head]
-                    switch = previous != head
-                    score = (len(choice.phases) + cap.head_change_cost * switch + future, switches + switch)
+                    score = (cost + future, switches + changes)
                     if (start, previous) not in best or score < best[start, previous]:
                         best[start, previous] = score
-                        links[start, previous] = following, head, choice
+                        links[start, previous] = following, head, replace(choice,
+                            estimated_seconds=cost if timing else None,
+                            timing_profile=timing.profile_id if timing else None,
+                            phase_estimates=tuple(timing.phase_seconds(p) for p in choice.phases) if timing else (),
+                            head_switches=changes)
         result = []
         index, head = 0, False
         while index < len(groups):

@@ -124,7 +124,8 @@ The driver emits actual per-phase SDK masks, ordered positions and individual
 volumes. It checks source and destination geometry separately; incompatible
 phases execute sequentially. Same-well mixing can retain one tip per channel
 inside a complete method. Reports include emitted call counts and channel action
-counts, not predicted hardware duration. The local model independently checks
+counts. Optional head-selection estimates are labelled separately from measured
+duration, as described below. The local model independently checks
 the emitted positions and maintains tip/liquid state per channel.
 
 Raised VANTAGE travel uses the phase's actual channel mask and destination
@@ -134,3 +135,54 @@ liquid phase, before another phase can move the shared arm. The batch renderer
 uses the final layout, including mounted plate endpoints. Sparse channels do not
 require channel 1. The local model checks route/channel correspondence and
 retraction order; these checks do not constitute physical commissioning.
+
+### Choosing a head with tip-staging cost
+
+The normal channel planner now compares direct independent-channel execution,
+ready 96-head supports, and independent-channel tip placement into a declared
+empty support followed by a 96-head cycle. Source and target nozzle geometry and
+equal-volume settings still determine which candidates are executable. Each
+staging pickup and rack return is emitted through the SDK; it is not an implicit
+inventory change. Empty supports must be placed in the normal layout with the
+same compatible tip model and listed under that model's existing `head96`
+settings:
+
+```json
+{
+  "prepared_tip_supports": {"empty_support": []},
+  "staging_supports": ["empty_support"]
+}
+```
+
+These are additional model settings. An absent occupancy declaration does not
+mean empty. The planner leaves actual inventory unchanged; execution receipts
+advance it. Sparse prepared supports use a whole-head descent onto the physically
+present tips, not individually programmable nozzle pickup. Generated sequences
+include the entire support for that descent. Staging preserves tip identity, so
+moving and picking up the same tip twice does not double its consumption.
+
+Optional `execution.channel.head96.timing` accepts a `profile_id`,
+`head_change_seconds`, and `call_seconds` dictionaries for `channels` and `head96`.
+Their keys are `tip_pickup`, `aspirate`, `dispense`, `tip_eject`, and (for independent
+channels) `tip_return`. A numeric value estimates the **whole native call**,
+including travel and settling. Alternatively a liquid call accepts
+`{"overhead_seconds": ..., "flow_uL_s": ...}`; its duration is overhead plus the
+maximum per-channel pumped volume divided by flow, including native mix cycles.
+Use values applicable to the selected tip/liquid and station route. Do not copy
+synthetic test times into a commissioned station configuration. No hardware
+speed, flow rate or fixed well-count threshold is assumed by default.
+
+If any feasible candidate lacks a duration, the entire comparison uses native
+call counts and the existing head-change weight; it never mixes counts with
+seconds. The chosen plan's `head_selection` report records preparation calls,
+head switches, individual phase estimates and the timing profile. Its
+`estimated_duration_seconds` is separate from measured `duration_seconds`.
+`head-selection.json` and the monitoring contract preserve the corresponding
+plan. The costs represent current generated schedules, including any serialized
+waste access, rather than a claim about the instrument's theoretical maximum.
+
+The implementation is locally tested through CULS, OS and decoded native
+methods. No real timing calibration or physical sparse-tip commissioning is
+implied. Per-route kinematic estimation and retaining 96-head tips across
+ordered dependent rounds are not implemented here: existing reuse semantics
+remain intact, and every actually required new preparation is charged again.

@@ -663,6 +663,9 @@ class HamiltonMethodDecodeInteractor:
             start = index
             while index + 1 < len(actions) and actions[index].kind == 'aspirate' and actions[index + 1].kind == 'dispense':
                 index += 2
+            if index == start and index < len(actions) and actions[index].kind == 'tip_eject' and dict(actions[index].parameters).get('return_to_support') == 'true':
+                index += 1
+                continue
             if index == start or index >= len(actions) or actions[index].kind != 'tip_eject':
                 return False
             if index - start > 2 and any(a.location != actions[start+1].location for a in actions[start+2:index]):
@@ -909,6 +912,11 @@ class HamiltonMethodDecodeInteractor:
                         raise SimulationError('HAM_LOCAL_HSL_UNSUPPORTED', 'Unbalanced step markers')
                     continue
             raise SimulationError('HAM_LOCAL_HSL_UNSUPPORTED', f'line {line_number}: {line[:80]}')
+        # A non-waste ejection into a subsequent pickup position is a physical
+        # rack return, not disposal. This is derived from generated commands.
+        pickup_positions = {a.location for a in actions if a.kind == 'tip_pickup'}
+        actions = [replace(a, parameters=(*a.parameters, ('return_to_support', 'true')))
+                   if a.kind == 'tip_eject' and a.location in pickup_positions else a for a in actions]
         from .mounted_travel import validate_mounted_routes
         validate_mounted_routes(actions)
         kinds = [a.kind for a in actions if not a.kind.startswith('mounted_')]
@@ -1089,10 +1097,20 @@ class HamiltonTransferSimulationInteractor:
             if state.tip_attached or held:
                 raise SimulationError('HAM_LOCAL_INITIALIZATION_UNSAFE')
         elif action.kind == 'tip_pickup':
+            params = dict(action.parameters)
+            if params.get('first_mounted_channel') == str(action.channel_index):
+                support = set(json.loads(params['full_pickup_support']))
+                expected = set(json.loads(params['mounted_positions']))
+                if support & set(state.available_tips) != expected:
+                    raise SimulationError('HAM_LOCAL_TIP_PATTERN_MISMATCH')
             if state.tip_attached or action.location not in state.available_tips:
                 raise SimulationError('HAM_LOCAL_TIP_UNAVAILABLE')
             state.available_tips.remove(action.location)
-            state.used_tips.append(action.location)
+            identity = state.returned_tip_origins.pop(action.location, action.location)
+            evidence['fresh_tip'] = identity not in state.used_tips
+            if evidence['fresh_tip']:
+                state.used_tips.append(identity)
+            state.tip_identity = identity
             state.tip_attached = True
         elif action.kind in ('aspirate','dispense'):
             if not state.tip_attached or action.location not in state.aliases:
@@ -1121,9 +1139,15 @@ class HamiltonTransferSimulationInteractor:
             vessel['volume_uL'] = str(inventory)
             state.channel_volume_uL = str(held)
         elif action.kind == 'tip_eject':
-            if not state.tip_attached or held or action.location not in state.waste_positions:
+            returned = dict(action.parameters).get('return_to_support') == 'true'
+            if (not state.tip_attached or held or (not returned and action.location not in state.waste_positions)
+                    or (returned and action.location in state.available_tips)):
                 raise SimulationError('HAM_LOCAL_EJECT_INVALID')
+            if returned:
+                state.available_tips.append(action.location)
+                state.returned_tip_origins[action.location] = state.tip_identity or action.location
             state.tip_attached = False
+            state.tip_identity = None
         else:
             raise SimulationError('HAM_LOCAL_ACTION_UNSUPPORTED')
         state.revision += 1
@@ -1573,7 +1597,8 @@ class HamiltonLocalSimulationInteractor:
             self.require_ready(ledger)
             state = SimulationState(**deepcopy(ledger['state']))
             needed = {a.location for a in method.actions if a.kind in ('tip_pickup','aspirate','dispense','tip_eject')}
-            if not needed <= set(state.aliases) | set(state.available_tips) | set(state.used_tips) | set(state.waste_positions):
+            planned_returns = {a.location for a in method.actions if dict(a.parameters).get('return_to_support') == 'true'}
+            if not needed <= set(state.aliases) | set(state.available_tips) | set(state.used_tips) | set(state.waste_positions) | planned_returns:
                 return HamiltonOperationOutcome('rejected', {'source':'local_model','vendor_simulation':False,
                     'diagnostic':'HAM_LOCAL_LOADOUT_POSITION_MISSING'})
             record = {'bundle_sha256':method.bundle_sha256,'outcome':'running','consumed_tips':0,'events':[],
@@ -1590,7 +1615,7 @@ class HamiltonLocalSimulationInteractor:
                     if action.labware:
                         event['labware'] = action.labware
                     record['events'].append(event)
-                    record['consumed_tips'] += int(action.kind == 'tip_pickup')
+                    record['consumed_tips'] += int(action.kind == 'tip_pickup' and event.get('fresh_tip', True))
                     record['state_revision'] = state.revision
                     ledger['state'] = asdict(state)
                     self.repository.save(ledger)

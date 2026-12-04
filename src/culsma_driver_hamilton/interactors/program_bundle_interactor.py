@@ -164,7 +164,7 @@ class HamiltonProgramBundleInteractor:
         content = (json.dumps(manifest, indent=2) + '\n').encode()
         output['hamilton-method-manifest.json'] = MethodArtifact('hamilton-method-manifest.json', 'application/json', content, sha256(content).hexdigest())
         from ..operations.pipetting.multichannel import HamiltonMultichannel
-        summary=HamiltonMultichannel().execution_summary(output[result.entrypoint].content.decode())
+        summary=HamiltonMultichannel().execution_summary(output[result.entrypoint].content.decode(), result.artifacts)
         return {'artifacts': tuple({'name': a.name, 'content': a.content, 'sha256': a.sha256} for a in output.values()),
             'report': {'status': 'prepared', 'entrypoint': result.entrypoint, 'layout_sha256': result.profile.layout.sha256,
                 'constraint_resolutions': manifest['constraint_resolutions'], 'channel_execution': summary,

@@ -85,6 +85,7 @@ def apply_channel_action(interactor, action, state, profile):
     # The scalar transition remains the single volume/geometry rule implementation.
     state.tip_attached=current['tip_attached']
     state.channel_volume_uL=current['volume_uL']
+    state.tip_identity=current.get('tip_identity')
     try:
         event=interactor.apply_scalar(action,state,replace(profile,channel_index=action.channel_index))
         if 'tip_z_mm' in current:
@@ -97,7 +98,8 @@ def apply_channel_action(interactor, action, state, profile):
                 current.update(tip_z_mm='245', location=action.location)
         return {**event,'channel':action.channel_index,'native_action_line':action.line}
     finally:
-        current.update(tip_attached=state.tip_attached,volume_uL=state.channel_volume_uL)
+        current.update(tip_attached=state.tip_attached,volume_uL=state.channel_volume_uL,tip_identity=state.tip_identity)
+        state.tip_identity=None
         state.tip_attached=any(c['tip_attached'] for c in state.channels.values())
         state.channel_volume_uL=str(sum((Decimal(c['volume_uL']) for c in state.channels.values()),Decimal(0)))
 

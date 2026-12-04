@@ -16,7 +16,7 @@ def head96_call(phase, profile, index):
     if kind != 'tip_eject':
         args.append(seq)
     args.append(hsl_string(mask))
-    if kind == 'tip_pickup' and len(lanes) != 96:
+    if kind == 'tip_pickup' and len(lanes) != 96 and not phase.full_pickup_positions:
         from .head_selection import pickup_strip
         function = 'Head96PickUpRows' if pickup_strip([i-1 for i in lanes]) == 'rows' else 'Head96PickUpPartial'
     if kind in ('aspirate','dispense'):

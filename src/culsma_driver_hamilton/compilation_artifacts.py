@@ -67,15 +67,21 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
             raise MethodPreparationError("HAM_OEM_LIBRARY_CHANGED", entry["name"])
     function_entries = {e["function"]: e for e in entries if e["name"].endswith(".hsl")}
     source_lines = source.splitlines()
-    expected_strokes = [(p, s) for p in result.plans for s in p.payload.strokes]
-    if len(result.source_mapping) != sum(len(s.native_actions()) for _, s in expected_strokes):
+    expected_strokes = [(p, s, s.native_actions(), 'transfer') for p in result.plans for s in p.payload.strokes]
+    for fragment in result.preparation_fragments:
+        actions = fragment.actions
+        if (len(actions) != 2 or [a.native_action for a in actions] != ['tip_pickup', 'tip_eject']
+                or actions[0].stroke != actions[1].stroke or actions[0].stroke.volume_uL != 0
+                or fragment.plan not in result.plans):
+            raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID', 'Invalid tip preparation')
+        expected_strokes.append((fragment.plan, actions[0].stroke, ['tip_pickup', 'tip_eject'], 'tip_staging'))
+    if len(result.source_mapping) != sum(len(calls) for _, _, calls, _ in expected_strokes):
         raise MethodPreparationError("HAM_SOURCE_MAPPING_INVALID", "Incomplete native call mapping")
     offset = 0
-    for plan, stroke in expected_strokes:
-        expected_calls = stroke.native_actions()
+    for plan, stroke, expected_calls, purpose in expected_strokes:
         group = result.source_mapping[offset:offset + len(expected_calls)]
         offset += len(expected_calls)
-        if [m.native_action for m in group] != expected_calls:
+        if [m.native_action for m in group] != expected_calls or any(m.purpose != purpose for m in group):
             raise MethodPreparationError("HAM_SOURCE_MAPPING_INVALID", "Native action order mismatch")
         for mapping in group:
             if mapping.function_name.startswith('Head96'):
@@ -132,6 +138,7 @@ def build_compilation_manifest(result: HamiltonCompilationResult) -> dict:
             "declared_objects": [asdict(o) for o in profile.layout_contract.objects] if profile.layout_contract else [],
             "installed_definition_validation": "not_performed",
         },
+        "head_selection": json.loads(next((a.content for a in result.artifacts if a.name == "head-selection.json"), b"null")),
         "statement_fragments": [{"step_id": f.plan.step_id,
             **({"pipette_traverse": asdict(f.pipette_traverse)} if f.pipette_traverse else {}),
             "required_functions": list(f.required_functions),

@@ -24,7 +24,8 @@ class HamiltonChannelBatchEmission:
         declarations, bodies, skipped, all_phases = [], {}, set(), []
         emitter=HamiltonMultichannelEmission()
         from .head_selection import HamiltonHeadSelection
-        for choice in HamiltonHeadSelection().choose(fragments, profile):
+        choices = HamiltonHeadSelection().choose(fragments, profile)
+        for choice in choices:
             batches = choice.batches
             members=list(dict.fromkeys(member['step_id'] for batch in batches for member in batch))
             phases = choice.phases
@@ -43,4 +44,4 @@ class HamiltonChannelBatchEmission:
                       f'Trace({hsl_string("[CULSMA_CHANNEL_GROUP] END "+group)});']
             bodies[members[0]]=body
             skipped.update(members[1:])
-        return declarations,bodies,skipped,emitter.monitoring_contract(fragments,profile,all_phases)
+        return declarations,bodies,skipped,emitter.monitoring_contract(fragments,profile,all_phases,choices)

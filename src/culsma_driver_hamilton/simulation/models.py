@@ -106,6 +106,8 @@ class SimulationState:
     available_tips: list[str]
     waste_positions: list[str]
     used_tips: list[str] = field(default_factory=list)
+    returned_tip_origins: dict[str, str] = field(default_factory=dict)
+    tip_identity: str | None = None
     tip_attached: bool = False
     channel_volume_uL: str = "0"
     revision: int = 0

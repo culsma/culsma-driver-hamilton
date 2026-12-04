@@ -8,6 +8,8 @@ from ...models import MethodPreparationError
 class ChannelPhase:
     members: tuple  # (fragment, action); each preserves original statement/stroke identity
     head96: bool = False
+    purpose: str = "transfer"
+    full_pickup_positions: tuple = ()
 
 
 class HamiltonMultichannel:
@@ -168,7 +170,7 @@ class HamiltonMultichannel:
                     lanes[i].pop(0)
         return tuple(phases)
 
-    def execution_summary(self, source):
+    def execution_summary(self, source, artifacts=()):
         """Count emitted SDK work, not Python simulation wall time."""
         import re
         functions={
@@ -198,7 +200,15 @@ class HamiltonMultichannel:
                 calls[kind]+=1
                 channel_actions[kind]+=active
                 parallel+=active>1
-        return {'basis':'emitted_sdk_calls','native_calls':calls,'channel_actions':channel_actions,
+        import json
+        selection = None
+        for artifact in artifacts:
+            if artifact.name == 'pipetting-monitoring.json':
+                selection = json.loads(artifact.content).get('head_selection')
+                break
+        estimates = [c['estimated_seconds'] for c in selection['choices']] if selection else []
+        estimated = sum(estimates) if estimates and all(t is not None for t in estimates) else None
+        return {'head_selection': selection, 'estimated_duration_seconds': estimated, 'basis':'emitted_sdk_calls','native_calls':calls,'channel_actions':channel_actions,
                 'parallel_calls':parallel,'tips_picked':channel_actions['tip_pickup'],
                 'raised_transit_calls':source.count('CulsmaPipetting::MountedTraverse('),
                 'raised_retraction_calls':source.count('CulsmaPipetting::MountedRetract('),
