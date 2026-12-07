@@ -89,6 +89,26 @@ def test_device_processes_b_then_a_with_exact_receipts(tmp_path, module):
     assert backend.snapshot()['state'] == state
 
 
+@pytest.mark.parametrize('count', [1, 25, 32, 33])
+def test_batch_main_is_bounded_even_below_old_operation_threshold(tmp_path, count):
+    device, backend, bindings = station(tmp_path, 'cytomat')
+    operations = tuple(SimpleNamespace(
+        intent=HamiltonThermalHoldIntent(f'hold_{i}', (bindings[i % 2].reference,), 37, 2),
+        bindings=bindings, description={}) for i in range(count))
+    prepared = device.prepare_batch('batch', operations)
+    text = next(a.content.decode('latin1') for a in prepared.artifacts
+                if a.name == prepared.report['entrypoint'])
+    main = text.split('method main() void {', 1)[1]
+    assert 'StorePlateByPosition' not in main
+    assert 'STEP_BEGIN' not in main
+    assert all(main.count(f'ExecuteStep{i}();') == 1 for i in range(count))
+    result = backend.execute(prepared, 'trial')
+    assert result.outcome == 'completed', result
+    assert float(backend.snapshot()['state']['virtual_time_seconds']) == count * 2
+    assert backend.snapshot()['state']['plate_locations'] == {
+        'batch_A': 'deck:batch_A', 'batch_B': 'deck:batch_B'}
+
+
 @pytest.mark.parametrize('module', ['hhs', 'cytomat'])
 def test_thermal_preparation_uses_physical_well_after_logical_remapping(tmp_path, module):
     device, _, bindings = station(tmp_path, module)

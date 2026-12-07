@@ -521,13 +521,10 @@ class HamiltonExecutionBatchInteractor:
                 if step_index in wave_starts:
                     wave_body = parallel.emit(wave_starts[step_index], operations, modules['hhs'],
                         execution, simulation_clock, deck_transport, self.device.convert_shaking_intent)
-                    if len(operations) > 32:
-                        name = f'ExecuteStep{function_index}'
-                        function_index += 1
-                        step_functions += [f'function {name}() void {{', *wave_body, '}']
-                        body += [f'{name}();']
-                    else:
-                        body += wave_body
+                    name = f'ExecuteStep{function_index}'
+                    function_index += 1
+                    step_functions += [f'function {name}() void {{', *wave_body, '}']
+                    body += [f'{name}();']
                 continue
             intent = op.intent
             step_start = len(body)
@@ -628,13 +625,13 @@ class HamiltonExecutionBatchInteractor:
                              'TRANSPORTCONTROLLER::IPG_Park(ML_STAR);']
             body[step_start+1:step_start+1] = simulation_clock.traces(intent.step_id)
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_RETURNED " + trace_step_id)});']
-            if len(operations) > 32:
-                # VENUS 6.0.2 recursively evaluates long statement lists. Bound
-                # each function without splitting sessions or execution identity.
-                name = f'ExecuteStep{function_index}'
-                function_index += 1
-                step_functions += [f'function {name}() void {{', *body[step_start:], '}']
-                body[step_start:] = [f'{name}();']
+            # A small number of logical operations can expand into thousands
+            # of SDK statements. Bound the main statement list for every batch;
+            # operation count is not a measure of VENUS interpreter stack use.
+            name = f'ExecuteStep{function_index}'
+            function_index += 1
+            step_functions += [f'function {name}() void {{', *body[step_start:], '}']
+            body[step_start:] = [f'{name}();']
         header += step_functions
         body += ['Cleanup(); if(cleanupOk!=hslTrue) { abort; }', 'Trace("[CULSMA] BODY_RETURNED;"); return;',
                  'FAILED: {} nativeError=err.GetId(); onerror goto 0;',
