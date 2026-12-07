@@ -1,0 +1,58 @@
+{
+  "id": "material_liquid_methods",
+  "revision": 1,
+  "rules": [
+    {
+      "material_types": [
+        "whole_blood",
+        "serum",
+        "plasma"
+      ],
+      "tip_model": "ST_L.rck",
+      "dispense_mode": 1,
+      "liquid_class": "StandardVolume_Serum_DispenseJet_Empty",
+      "liquid_level": "capacitive",
+      "priority": 100,
+      "basis": "Hamilton blood-products starting class; sample-specific volume recovery not yet calibrated"
+    },
+    {
+      "material_types": [
+        "whole_blood",
+        "serum",
+        "plasma"
+      ],
+      "tip_model": "ST_L.rck",
+      "dispense_mode": 3,
+      "liquid_class": "StandardVolume_Serum_DispenseSurface_Empty",
+      "liquid_level": "capacitive",
+      "priority": 100,
+      "basis": "Hamilton blood-products starting class; sample-specific volume recovery not yet calibrated"
+    },
+    {
+      "material_types": [
+        "whole_blood",
+        "serum",
+        "plasma"
+      ],
+      "tip_model": "HTF_L",
+      "dispense_mode": 1,
+      "liquid_class": "HighVolume_Serum_DispenseJet_Empty",
+      "liquid_level": "capacitive",
+      "priority": 100,
+      "basis": "Hamilton blood-products starting class; sample-specific volume recovery not yet calibrated"
+    },
+    {
+      "material_types": [
+        "whole_blood",
+        "serum",
+        "plasma"
+      ],
+      "tip_model": "HTF_L",
+      "dispense_mode": 3,
+      "liquid_class": "HighVolume_Serum_DispenseSurface_Empty",
+      "liquid_level": "capacitive",
+      "priority": 100,
+      "basis": "Hamilton blood-products starting class; sample-specific volume recovery not yet calibrated"
+    }
+  ]
+}

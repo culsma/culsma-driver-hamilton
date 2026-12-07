@@ -22,8 +22,9 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
         for vessel in self.execution['capacities_uL']:
             for rack in racks:
                 for support in { 'home', self.support_for(vessel, True) }:
-                    key = vessel, rack, channel, liquid_class, support
-                    self.loaded_methods[key] = super().resolve(*key)
+                    for liquid_class in self.liquid_methods.classes_for(rack):
+                        key = vessel, rack, channel, liquid_class, support
+                        self.loaded_methods[key] = super().resolve(*key)
 
     def resolve(self, labware, tip_rack, channel, liquid_class, support):
         if support not in ('home', self.support_for(labware, True)):
@@ -72,8 +73,10 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
                                 'after_uL': None if after is None else float(after)})
                 try:
                     tip_rack = tip_addresses[stroke_index][0] if stroke_index < len(tip_addresses) else tips['labware']
+                    liquid_class, basis = self.liquid_methods.select(getattr(aliquot, 'material_types', ()), tip_rack)
+                    results[-1].update(liquid_class=liquid_class, liquid_method_basis=basis)
                     selected = self.select(binding.labware, native, tip_rack, channel['id'],
-                        self.execution['liquid_class'], self.support_for(binding.labware,
+                        liquid_class, self.support_for(binding.labware,
                             getattr(intent, 'producer_step_id', None) is not None
                             and getattr(intent, 'selection_kind', None) is None),
                         before, amount)

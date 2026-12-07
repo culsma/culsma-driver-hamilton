@@ -85,7 +85,7 @@ class HamiltonProgramBundleInteractor:
         return tuple(resolved), report
 
     def compile(self, program, configuration, execution, bindings, *, clearances=None, aspiration=None, mounted_steps=()):
-        self.fields(execution, {'environment_id','channel','liquid_class','tips','waste','pipetting','capacities_uL'}, 'HAM_BUNDLE_SETTINGS_INVALID')
+        self.fields(execution, {'environment_id','channel','liquid_class','tips','waste','pipetting','capacities_uL'} | ({'liquid_methods'} & execution.keys()), 'HAM_BUNDLE_SETTINGS_INVALID')
         channel = self.fields(execution['channel'], {'id','index','min_volume_uL','max_volume_uL','volume_resolution_uL'} | ({'installed_indices','available_indices','head96'} & execution['channel'].keys()), 'HAM_BUNDLE_CHANNEL_INVALID')
         tips = self.fields(execution['tips'], {'labware','available_positions'}, 'HAM_BUNDLE_TIPS_INVALID')
         from .tip_inventory_interactor import HamiltonTipInventoryInteractor
@@ -138,7 +138,7 @@ class HamiltonProgramBundleInteractor:
                               position_coordinates=HamiltonMultichannel().coordinates(candidate.placements),
                               shared_liquid_labwares=tuple(p.name for p in candidate.placements if p.model in self.shared_vessels))
         intents = tuple(TransferIntent(t['step_id'], ResolvedContainerRef(t['target']['container_id']),
-            tuple(TransferAliquot(ResolvedContainerRef(a['source']['container_id']), a['volume_uL']) for a in t['aliquots']),
+            tuple(TransferAliquot(ResolvedContainerRef(a['source']['container_id']), a['volume_uL'], tuple(a.get('material_types', ()))) for a in t['aliquots']),
             Span(**t['span']) if t['span'] is not None else None, tuple(t['requirements']),
             tuple(t['constraint_options']), tuple(t['environment_requirements']),
             t.get('self_transfer_policy')) for t in program['transfers'])
@@ -146,7 +146,9 @@ class HamiltonProgramBundleInteractor:
                      for step, selection in (clearances or {}).items() if 'pipette_traverse' in selection}
         if self.mounted_travel:
             traverses = self.mounted_travel.step_heights((intent.step_id for intent in intents), mounted_steps, traverses)
-        result = self.compiler.compile(intents, context, profile, traverses or None,
+        from ..operations.pipetting.liquid_methods import HamiltonLiquidMethods
+        liquid_methods = HamiltonLiquidMethods(execution, {p.name: p.model for p in candidate.placements})
+        result = self.compiler.compile(intents, context, profile, traverses or None, liquid_methods=liquid_methods,
                                        operation_order=program.get('operation_order'), **({'aspiration': aspiration} if aspiration is not None else {}))
         tip_model = (channel.get('head96') or {}).get('tip_models', {}).get(tip.model, {})
         supports = tip_model.get('prepared_tip_supports')

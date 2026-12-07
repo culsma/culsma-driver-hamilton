@@ -156,7 +156,7 @@ class HamiltonDeviceExecutionInteractor:
         if selection not in (None, 'pipette_mix', 'centrifuge_supernatant'):
             raise MethodPreparationError('HAM_TRANSFER_SELECTION_UNSUPPORTED', 'No method for this fraction')
         return TransferIntent(intent.step_id, ResolvedContainerRef(intent.target.container_id),
-            tuple(TransferAliquot(ResolvedContainerRef(a.source.container_id),a.volume_uL) for a in intent.aliquots),
+            tuple(TransferAliquot(ResolvedContainerRef(a.source.container_id),a.volume_uL, tuple(getattr(a, "material_types", ()))) for a in intent.aliquots),
             intent.span, tuple(intent.requirements), tuple(intent.constraint_options), tuple(intent.environment_requirements),
             'pipette_mix' if selection == 'pipette_mix' else None)
 

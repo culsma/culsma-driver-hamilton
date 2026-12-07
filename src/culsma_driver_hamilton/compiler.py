@@ -207,7 +207,7 @@ class HamiltonTransferCompiler:
         context: HamiltonDeviceContext,
         profile: HamiltonHslProfile,
         traverses: Mapping[str, PipetteTraverse] | None = None,
-        *, operation_order: tuple[str, ...] | None = None, aspiration=None,
+        *, operation_order: tuple[str, ...] | None = None, aspiration=None, liquid_methods=None,
     ) -> HamiltonCompilationResult:
         validate_profile(context, profile)
         if (
@@ -259,6 +259,8 @@ class HamiltonTransferCompiler:
                     tip_policy='same_well_mix' if stroke.source==stroke.target else 'dispense_then_mix'),
                     resource_effects=(replace(effect,consumed=int(stroke.pickup)),))
             planned[intent.step_id]=plan
+            if liquid_methods is not None:
+                plan = liquid_methods.bind(plan, intent, profile)
             if aspiration is not None:
                 plan = aspiration.bind(plan, intent, profile)
             current = advance_context(current, plan)

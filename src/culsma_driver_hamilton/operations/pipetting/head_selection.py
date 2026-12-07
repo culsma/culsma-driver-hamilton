@@ -1,5 +1,5 @@
 """Choose between legal channel batches and an equal-volume CO-RE 96 stroke."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, field
 from math import isclose, isfinite
 from ...models import MethodPreparationError
 from .multichannel import ChannelPhase, HamiltonMultichannel
@@ -20,6 +20,7 @@ class Head96Capability:
     head_change_cost: float
     staging_supports: tuple = ()
     timing: PipettingTiming | None = None
+    liquid_classes: dict = field(default_factory=dict)
 
     @classmethod
     def from_station(cls, settings, execution, placements, windows):
@@ -56,7 +57,7 @@ class Head96Capability:
         if len(set(staging)) != len(staging) or any(r not in grids or models[r] != model for r in staging):
             raise MethodPreparationError('HAM_HEAD96_PROFILE_INVALID', 'Staging supports must be distinct compatible tip racks')
         return cls(liquid, low, high, settings.get('prepared_tip_supports', {}), tuple(map(tuple, windows)),
-                   grids, change_cost, staging, timing)
+                   grids, change_cost, staging, timing, dict(settings['liquid_classes']))
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,9 @@ class HamiltonHeadSelection:
                 if a.stroke.volume_uL != volume:
                     return ()
                 params = {p.name:p.value for p in a.arguments}
+                supported = cap.liquid_classes or {f.plan.payload.planning_context.liquid_class: cap.liquid_class}
+                if params.get('liquidClass') not in supported:
+                    return ()
                 if any(params.get(k, 0) for k in ('pressureLLD','capacitiveLLD','touchOff','zMoveAfterStep')):
                     return ()
                 keys.add(tuple((k,v) for k,v in params.items() if not k.endswith('Sequence')

@@ -186,3 +186,32 @@ methods. No real timing calibration or physical sparse-tip commissioning is
 implied. Per-route kinematic estimation and retaining 96-head tips across
 ordered dependent rounds are not implemented here: existing reuse semantics
 remain intact, and every actually required new preparation is charged again.
+
+### Source-material liquid methods
+
+OS carries each aliquot's actual source `ContentType` values into the driver. This
+also applies after mixing and when selecting a separated fraction. The driver selects
+one method per stroke using material types, the actual tip model and dispense mode;
+it writes that liquid class to both generated aspirate and dispense calls. The geometry
+resolver continues to choose capacitive detection or calculated fixed height separately.
+
+Default rules live in `profiles/liquids/material_methods_v1.json`. The optional station
+`execution.liquid_methods` list replaces those defaults. Each rule has `material_types`,
+`tip_model`, `dispense_mode`, `liquid_class`, `liquid_level` (`capacitive` or
+`fixed_height`), integer `priority`, and `basis`. Highest matching priority wins;
+equal-priority conflicting classes are reported. Sources without a matching rule retain
+`execution.liquid_class`, with that fallback recorded in the preparation report.
+
+The current blood/plasma/serum rules select Hamilton's Serum starting classes for
+standard-volume and high-volume tips in jet/surface empty mode. These are starting
+methods, not a calibration of a particular donor, anticoagulant, bead product or blood/PBS
+mixture. No correction factor is inferred from one recovery measurement. Unknown bead
+products keep the station's configured default until a corresponding method is supplied.
+The requested transfer volume does not change. The installed VENUS method and actual
+recovery still require station verification. Multichannel/96-head selection preserves
+the chosen liquid class; an unavailable 96-head equivalent falls back to independent
+channels rather than silently using the default water class.
+
+Regression: `tests/test_liquid_methods.py`, `tests/aspiration`, and the OS material-source
+and local-model checks. Driver updates can use the OS component-update channel on Apps
+that include its startup loader; the native App need not be rebuilt for each driver release.

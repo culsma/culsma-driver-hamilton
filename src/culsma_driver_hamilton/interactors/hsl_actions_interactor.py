@@ -166,7 +166,7 @@ class HamiltonTransferFragmentInteractor:
                     "reference",
                     "stroke.volume_uL:16-element-array",
                 ),
-                "liquidClass": (context.liquid_class, "string", "context.liquid_class"),
+                "liquidClass": (stroke.liquid_class or context.liquid_class, "string", stroke.liquid_method_basis or "context.liquid_class"),
                 "capacitiveLLD": (
                     0,
                     "number",

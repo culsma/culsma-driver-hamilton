@@ -25,6 +25,8 @@ class AspirationProfiles:
         self.magnet_id = magnetic.get('placement', {}).get('installation_id') or magnetic.get('module_id', 'magnet')
         layout = configuration['layout']
         self.placements = HamiltonDeviceLayoutInteractor.project(layout)
+        from ..operations.pipetting.liquid_methods import HamiltonLiquidMethods
+        self.liquid_methods = HamiltonLiquidMethods(self.execution, {name: p["model"] for name, p in self.placements.items()})
         self.well_positions = configuration.get('well_positions', {})
         self.native_files = {}
         if layout['schema'] == 'hamilton_layout_instances_v1':
@@ -99,7 +101,8 @@ class AspirationProfiles:
             geometry = Geometry.from_records(vessel, nozzle)
             limits = dict(channel_profile['limits'], fixed={**channel_profile.get('fixed', {}), **container.get('fixed', {})},
                           max_height_mm=str(geometry.wall[-1][0]))
-            if (tip_model, channel, liquid_class) in self.capacitive_classes:
+            if ((tip_model, channel, liquid_class) in self.capacitive_classes
+                    or self.liquid_methods.allows_capacitive(tip_rack, liquid_class)):
                 limits['capacitive'] = {**channel_profile.get('capacitive', {}), 'follow_depth_mm': monitoring.get(
                     'submerge_depth_mm', channel_profile['default_follow_depth_mm']), **container.get('capacitive', {})}
             evidence = '/'.join([self.repository.index_sha256,
@@ -128,9 +131,9 @@ class AspirationProfiles:
         for labware in liquid_positions:
             for rack in racks:
                 for support in dict.fromkeys(('home', self.support_for(labware, True))):
-                    liquid_class = self.execution['liquid_class']
-                    record = self.resolve(labware, rack, self.execution['channel']['id'], liquid_class, support)
-                    if record:
-                        rules.append(dict(deepcopy(record), labware=labware, rack=rack, liquid_class=liquid_class,
-                                          mounted=support != 'home'))
+                    for liquid_class in self.liquid_methods.classes_for(rack):
+                        record = self.resolve(labware, rack, self.execution['channel']['id'], liquid_class, support)
+                        if record:
+                            rules.append(dict(deepcopy(record), labware=labware, rack=rack, liquid_class=liquid_class,
+                                              mounted=support != 'home'))
         return rules

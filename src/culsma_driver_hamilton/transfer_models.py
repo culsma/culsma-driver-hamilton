@@ -101,6 +101,8 @@ class HamiltonTransferStroke:
     pickup: bool = True
     eject: bool = True
     aspiration: Decision | None = None
+    liquid_class: str | None = None
+    liquid_method_basis: str | None = None
 
     def native_actions(self):
         actions = ['aspirate', 'dispense']

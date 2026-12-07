@@ -15,9 +15,13 @@ class HamiltonSimulationLoadingInteractor:
         from ..operations.pipetting.multichannel import HamiltonMultichannel
         raw['profile']['available_channels'] = list(HamiltonMultichannel().channels(configuration)['available'])
         tip_models = configuration['execution']['channel'].get('head96', {}).get('tip_models', {})
+        from ..operations.pipetting.liquid_methods import HamiltonLiquidMethods
+        from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+        methods = HamiltonLiquidMethods(configuration['execution'], {name: p['model'] for name, p in HamiltonDeviceLayoutInteractor.project(configuration['layout']).items()})
+        raw['profile']['liquid_classes'] = list(dict.fromkeys([*raw['profile']['liquid_classes'], *methods.classes_for(configuration['execution']['tips']['labware'])]))
         if tip_models:
             raw['profile']['head96_liquid_classes'] = {liquid: original for model in tip_models.values()
-                for original, liquid in model['liquid_classes'].items() if original == configuration['execution']['liquid_class']}
+                for original, liquid in model['liquid_classes'].items() if original in raw['profile']['liquid_classes']}
         old = raw['state']
         aliases, vessels, groups, owners = {}, {}, {}, {}
         locations = {(p['labware'], p['well']): p for p in catalogue['locations']}

@@ -197,7 +197,7 @@ class StrokeSelection:
             tip = profile.tip_positions[stroke.tip_index]
             support = self.supports.get((intent.step_id, pos.labware_id), 'home')
             decision = self.profiles.select(pos.labware_id, pos.position, tip.labware_id, context.channel_id,
-                                            context.liquid_class, support, before, amount)
+                                            (stroke.liquid_class or context.liquid_class), support, before, amount)
             strokes.append(replace(stroke, aspiration=decision))
             if before is not None:
                 self.volumes[source] = remaining_after_aspiration(before, amount)

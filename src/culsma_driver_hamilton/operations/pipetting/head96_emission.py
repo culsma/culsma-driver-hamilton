@@ -26,7 +26,7 @@ def head96_call(phase, profile, index):
                     ('liquidHeight','liquidFollowing','submergeDepth','capacitiveLLD',
                      'airTransportRetractDist','mixCycles','mixPosition','mixVolume'))
         if kind == 'aspirate':
-            args.extend((hsl_string(profile.head96.liquid_class), hsl_number(params['aspirateMode'])))
+            args.extend((hsl_string(profile.head96.liquid_classes.get(params['liquidClass'], profile.head96.liquid_class)), hsl_number(params['aspirateMode'])))
         else:
             args.extend(hsl_number(params[key]) for key in ('dispenseMode','sideTouch'))
     return function, f'stepResults = CulsmaPipetting::{function}(' + ', '.join(args) + ');'

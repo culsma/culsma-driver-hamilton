@@ -418,5 +418,10 @@
     "path": "labware/cell_assays_abg_96_vb_dwp_2200ul_ctr_x96_clearance.json",
     "revision": 1,
     "sha256": "195ea3a03b76a294ca78c6101a9d1cc332c4db7f04607faeec07fe9b9e870503"
+  },
+  "material_liquid_methods": {
+    "path": "liquids/material_methods_v1.json",
+    "revision": 1,
+    "sha256": "abaf90e564407d61deecc5c0f0fa036c112a189927209dbd7befd6e76d7f9172"
   }
 }
