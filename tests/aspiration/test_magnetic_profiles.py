@@ -1,5 +1,6 @@
 """Saved model compatibility must retain mounted aspiration in the local model."""
 import pytest
+from decimal import Decimal as D
 
 from culsma_driver_hamilton.assembly import build_configuration_profile
 from culsma_driver_hamilton.aspiration.profiles import AspirationProfiles
@@ -59,3 +60,61 @@ def test_deep_well_low_volume_uses_calculated_fixed_height(tip_model):
     assert arguments['aspirateMode'][0] == 0
     assert profiles.select('sample', 'F4', 'rack', 'independent-channel-1',
         config['execution']['liquid_class'], 'home', 400, 50).mode == 'capacitive'
+
+
+@pytest.mark.parametrize('support', ['home', 'magnet'])
+@pytest.mark.parametrize('amount', ['65', '200'])
+@pytest.mark.parametrize('remaining', ['0', '0.001', '2.5', '7.5', '20', '25', '100'])
+def test_nominal_fixed_height_policy_covers_residuals_without_special_cases(support, amount, remaining):
+    from culsma_driver_hamilton.aspiration.geometry import Geometry
+    from culsma_driver_hamilton.aspiration.selection import method_bounds
+
+    config = magnetic_configuration()
+    config['layout']['labware']['rack']['model'] = 'ST_L.rck'
+    liquid = config['execution']['liquid_class'] = 'StandardVolume_Water_DispenseJet_Empty'
+    profiles = AspirationProfiles(config, build_configuration_profile())
+    record = profiles.resolve('sample', 'rack', 'independent-channel-1', liquid, support)
+    geometry = Geometry.from_records(record['container'], record['tip'])
+    fixed, low, _ = method_bounds(geometry, record['limits'], 'fixed')
+    automatic, auto_low, _ = method_bounds(geometry, record['limits'], 'capacitive')
+    assert fixed['bottom_gap_mm'] == fixed['z_error_mm'] == low == 0
+    assert automatic['z_error_mm'] == automatic['bottom_gap_mm'] == .1
+    assert auto_low == D('.2')
+    before = D(amount) + D(remaining)
+    decision = profiles.select('sample', 'F4', 'rack', 'independent-channel-1',
+                               liquid, support, before, D(amount))
+    args = decision.arguments()
+    if D(remaining) == 0:
+        assert decision.mode == 'aspirate_all'
+        assert decision.height_mm == 0
+        assert args['aspirateMode'][0] == 2
+    elif decision.mode == 'fixed':
+        assert args['aspirateMode'][0] == 0  # A small remainder is not emptying.
+        assert geometry.fits(decision.height_mm, D('.1'))
+        assert geometry.volume_at(decision.height_mm) < D(remaining)
+        assert geometry.volume_at(decision.height_mm + D('.1')) >= D(remaining)
+        assert args['capacitiveLLD'][0] == args['liquidFollowing'][0] == 0
+        assert args['liquidHeight'][0] == float(decision.height_mm)
+    else:
+        assert D(remaining) == 100 and decision.mode == 'capacitive'
+
+
+def test_nominal_fixed_policy_preserves_geometry_and_explicit_error_constraints():
+    from dataclasses import replace
+    from culsma_driver_hamilton.aspiration.geometry import Geometry
+    from culsma_driver_hamilton.aspiration.selection import assess_methods
+
+    config = magnetic_configuration()
+    config['layout']['labware']['rack']['model'] = 'ST_L.rck'
+    profiles = AspirationProfiles(config, build_configuration_profile())
+    record = profiles.resolve('sample', 'rack', 'independent-channel-1',
+                              'StandardVolume_Water_DispenseJet_Empty', 'home')
+    geometry = Geometry.from_records(record['container'], record['tip'])
+    limits = record['limits']
+    assert assess_methods(geometry, limits, 207.5, 200, 'test').decision.height_mm == D('.2')
+    assert assess_methods(replace(geometry, native_floor=D('.4')), limits, 207.5, 200, 'test').decision is None
+    oversized = replace(geometry, tip=((D(0), D(5)), (D(52), D(5))))
+    assert assess_methods(oversized, limits, 207.5, 200, 'test').decision is None
+    explicit = dict(limits, fixed={**limits['fixed'], 'z_error_mm': .1, 'bottom_gap_mm': .1})
+    assert assess_methods(geometry, explicit, 207.5, 200, 'test').decision is None
+    assert assess_methods(geometry, limits, 200, 201, 'test').decision is None

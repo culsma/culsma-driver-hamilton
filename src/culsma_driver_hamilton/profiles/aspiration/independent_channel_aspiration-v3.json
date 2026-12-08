@@ -1,0 +1,22 @@
+{
+  "id": "independent_channel_aspiration",
+  "revision": 3,
+  "kind": "channel",
+  "channel": "independent-channel-1",
+  "limits": {
+    "grid_mm": 0.1,
+    "z_error_mm": 0.1,
+    "side_gap_mm": 0.1,
+    "bottom_gap_mm": 0.1
+  },
+  "default_follow_depth_mm": 2,
+  "description": "Software method policy. Automatic detection retains its bottom clearance, positioning allowance and following depth. Fixed-height planning uses nominal container and tip geometry without an added bottom gap, vertical positioning allowance or immersion allowance; the inlet must still be below the terminal surface. Side clearance, container floor and command grid remain applicable. Zero height is allowed when geometry admits it. This is model feasibility, not measured positioning or volume accuracy.",
+  "capacitive": {
+    "min_immersion_mm": 0.5
+  },
+  "fixed": {
+    "min_immersion_mm": 0,
+    "bottom_gap_mm": 0,
+    "z_error_mm": 0
+  }
+}

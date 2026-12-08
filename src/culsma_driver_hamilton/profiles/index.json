@@ -128,10 +128,15 @@
     "sha256": "ff2fefec76d1a9912b57be1f2ff0530371d41e441dc6d814cde7a5d596460a17"
   },
   "independent_channel_aspiration": {
-    "path": "aspiration/independent_channel_aspiration-v2.json",
-    "revision": 2,
-    "sha256": "987c79231fbfade7da8864f7f1d709b8cc4b7b0bff3b4ac636393261cf10f77a",
+    "path": "aspiration/independent_channel_aspiration-v3.json",
+    "revision": 3,
+    "sha256": "ebb18d27cc9890494e053ad14469fe6d7ae2c173325b31f91efeb9a0607c3ee9",
     "previous": [
+      {
+        "path": "aspiration/independent_channel_aspiration-v2.json",
+        "revision": 2,
+        "sha256": "987c79231fbfade7da8864f7f1d709b8cc4b7b0bff3b4ac636393261cf10f77a"
+      },
       {
         "path": "aspiration/independent_channel_aspiration-v1.json",
         "revision": 1,
