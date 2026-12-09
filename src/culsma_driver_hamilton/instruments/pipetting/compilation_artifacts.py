@@ -1,4 +1,5 @@
 """Validate/export generated method bundles; no runtime/device outcome inference."""
+from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import TipLifecycle
 from dataclasses import asdict
 from hashlib import sha256
 import json
@@ -8,7 +9,7 @@ import shutil
 import tempfile
 import zlib
 from culsma_driver_hamilton.instruments.pipetting.compilation_models import HamiltonCompilationResult
-from culsma_driver_hamilton.instruments.pipetting.compiler import validate_profile, validate_tip_lifecycle
+from culsma_driver_hamilton.instruments.pipetting.compiler import validate_profile
 from culsma_driver_hamilton.models import MethodPreparationError
 from culsma_driver_hamilton.instruments.pipetting.catalog import library_directory, SdkPipettingCatalog, TRAVERSE_HEADERS
 from culsma_driver_hamilton.instruments.pipetting.planning import advance_context
@@ -19,7 +20,7 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
         raise MethodPreparationError("HAM_RESULT_INVALID", "Missing plans or environment mismatch")
     if len(result.fragments) != len(result.plans) or any(f.plan != p for f, p in zip(result.fragments, result.plans)):
         raise MethodPreparationError("HAM_FRAGMENT_INVALID", "One matching fragment per transfer is required")
-    validate_tip_lifecycle(result.plans, result.profile)
+    TipLifecycle().validate_plan(result.plans, result.profile)
     current = result.plans[0].payload.planning_context
     validate_profile(current, result.profile)
     for plan in result.plans:
@@ -182,3 +183,6 @@ class HamiltonCompilationWriter:
         finally:
             shutil.rmtree(staging)
         return destination / "manifest.json"
+
+# Compatibility re-export; production calls the owning class directly.
+from .tips.lifecycle import validate_tip_lifecycle

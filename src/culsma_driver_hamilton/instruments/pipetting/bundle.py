@@ -1,4 +1,5 @@
 """Prepare one complete offline transfer method from OS-issued resolved identities."""
+from culsma_driver_hamilton.instruments.pipetting.tips.selection import TipSelector
 from dataclasses import replace
 from hashlib import sha256
 from copy import deepcopy
@@ -178,10 +179,9 @@ class HamiltonProgramBundleInteractor:
 
     def tip_selection_report(self, result):
         from dataclasses import asdict
-        from .tips.selection import volume_range_warnings
         context = result.final_planning_context
         warnings = [warning for plan in result.plans
-                    for warning in volume_range_warnings(plan.payload.planning_context, plan.payload.strokes)]
+                    for warning in TipSelector().warnings(plan.payload.planning_context, plan.payload.strokes)]
         if not context.tip_capabilities:
             return {'warnings': warnings}
         selections, resources = [], {}

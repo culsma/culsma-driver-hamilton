@@ -1,4 +1,5 @@
 """Independent numerical and native-record checks; no device or liquid simulation."""
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import AspirationMethodSelector
 from collections import Counter
 from decimal import Decimal as D
 from pathlib import Path
@@ -9,7 +10,6 @@ import pytest
 from culsma_driver_hamilton.assembly import build_configuration_profile
 from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
 from culsma_driver_hamilton.instruments.pipetting.aspiration.profiles import AspirationProfiles
-from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods
 from culsma_driver_hamilton.interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 
 
@@ -23,7 +23,7 @@ def test_two_mm_following_checks_terminal_surface_not_starting_surface(remaining
         dict(outer_radius_mm=[[0, '.2'], [40, '.2']], inlet_top_mm=0))
     limits = dict(grid_mm='.1', bottom_gap_mm='.1', z_error_mm='.1', side_gap_mm='.1',
                   min_immersion_mm='.5', max_height_mm=30, capacitive=dict(follow_depth_mm=2))
-    result = assess_methods(geometry, limits, D(remaining) + amount, amount, 'analytic cylinder')
+    result = AspirationMethodSelector().assess(geometry, limits, D(remaining) + amount, amount, 'analytic cylinder')
     assert (result.decision is not None) is automatic
     if not automatic:
         assert 'terminal surface >= 2.2 mm' in result.automatic_reason

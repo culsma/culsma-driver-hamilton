@@ -1,3 +1,4 @@
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import AspirationMethodSelector
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import PureWindowsPath
@@ -10,7 +11,6 @@ from culsma_driver_hamilton.labware_profiles.native import (
     scalar, polynomial, common_fields, container_fields, rack_fields, carrier_fields, cover_fields, encode,
 )
 from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
-from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods
 from culsma_driver_hamilton.interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 from culsma_driver_hamilton.repositories.labware import BundledHamiltonLabwareRepository
 from culsma_driver_hamilton.assembly import build_configuration_profile
@@ -97,9 +97,9 @@ def test_profile_geometry_selects_original_low_volume_case():
     limits = dict(grid_mm=.1, z_error_mm=.1, side_gap_mm=.1, bottom_gap_mm=.1,
                   max_height_mm=38.6, fixed={'min_immersion_mm': 0},
                   capacitive={'min_immersion_mm': .5, 'follow_depth_mm': 2, 'bottom_gap_mm': 1})
-    low = assess_methods(geometry, limits, 40, 30, 'test').decision
+    low = AspirationMethodSelector().assess(geometry, limits, 40, 30, 'test').decision
     assert low.mode == 'fixed' and low.arguments()['liquidHeight'][0] == 0.2
-    assert assess_methods(geometry, limits, 160, 30, 'test').decision.mode == 'capacitive'
+    assert AspirationMethodSelector().assess(geometry, limits, 160, 30, 'test').decision.mode == 'capacitive'
     assert vessel['native_floor_mm'] == 0
     assert nozzle['outer_radius_mm'] == [['0', '0.2'], ['52', '3.4']]
 

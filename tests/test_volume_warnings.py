@@ -1,4 +1,5 @@
 """Below-range requests warn, retain volume, and execute in the local model."""
+from culsma_driver_hamilton.instruments.pipetting.tips.selection import TipSelector
 from copy import deepcopy
 from decimal import Decimal
 from types import SimpleNamespace
@@ -6,7 +7,6 @@ from types import SimpleNamespace
 import pytest
 
 from culsma_driver_hamilton.assembly import build_program_bundle_preparer
-from culsma_driver_hamilton.instruments.pipetting.tips.selection import volume_range_warnings
 from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransferTranslator
 from test_tip_selection import mixed_device, mixed_inputs, transfer_intent
 
@@ -21,7 +21,7 @@ def test_below_minimum_survives_preview_compile_and_local_execution(tmp_path,sou
     intent = transfer_intent('below-minimum',volume)
     preview = prepare_transfer(intent,device.configuration['execution'],
         HamiltonDeviceLayoutInteractor.project(device.configuration['layout']),bindings)
-    warnings = volume_range_warnings(preview.payload.planning_context,preview.payload.strokes)
+    warnings = TipSelector().warnings(preview.payload.planning_context, preview.payload.strokes)
     assert len(warnings) == 1
     assert warnings[0]['recommended_minimum_uL'] == minimum
     prepared = device.prepare(intent,bindings)
@@ -77,9 +77,9 @@ def test_split_strokes_below_advisory_minimum_warn_without_changing_total():
 def test_warning_helper_preserves_snapshot_and_boundary_equality():
     context = SimpleNamespace(tip_capabilities=(), min_volume_uL=10,tip_resource_id='stock')
     stroke = SimpleNamespace(volume_uL=5,action_id='action',aliquot_index=0)
-    assert volume_range_warnings(context,[stroke])[0]['severity'] == 'warning'
+    assert TipSelector().warnings(context, [stroke])[0]['severity'] == 'warning'
     stroke.volume_uL = 10
-    assert volume_range_warnings(context,[stroke]) == []
+    assert TipSelector().warnings(context, [stroke]) == []
 
 
 @pytest.mark.parametrize('legacy', [False, True])

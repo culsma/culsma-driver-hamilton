@@ -1,4 +1,5 @@
 """Resolve an installed support against an admitted native layout."""
+from culsma_driver_hamilton.repositories.handoff_profiles import HandoffProfileRepository
 from copy import deepcopy
 from dataclasses import asdict
 from decimal import Decimal
@@ -6,7 +7,6 @@ from math import isfinite
 from hashlib import sha256
 
 from ..hardware_profile_models import HamiltonHardwareProfileRef, HamiltonResolvedPlatePlacement
-from ..repositories.handoff_profiles import bundle_store, load_geometry, load_traverse
 from ..layout_models import HamiltonLayoutCatalogue
 from ..models import MethodPreparationError
 from culsma_driver_hamilton.instruments.pipetting.traverse import MountedTravel
@@ -15,7 +15,8 @@ from ..repositories.hardware_profiles import FileHamiltonHardwareProfileReposito
 
 
 class HamiltonHardwareResolutionInteractor:
-    def __init__(self, profiles=None):
+    def __init__(self, profiles=None, handoff_profiles=None):
+        self.handoff_profiles = handoff_profiles if handoff_profiles is not None else HandoffProfileRepository()
         self.profiles = profiles or FileHamiltonHardwareProfileRepository()
 
     def resolve(self, configuration):
@@ -53,9 +54,9 @@ class HamiltonHardwareResolutionInteractor:
         layout = configuration['layout']
         home, endpoint = installation.get('home'), installation['endpoint']
         selection = installation.get('handoff_profile')
-        geometry = (load_geometry(selection, reference, bundle_store())
+        geometry = (self.handoff_profiles.load_geometry(selection, reference)
                     if 'handoff_profile' in installation else None)
-        traverse = (load_traverse(installation['traverse_profile'], selection, bundle_store())
+        traverse = (self.handoff_profiles.load_traverse(installation['traverse_profile'], selection)
                     if 'traverse_profile' in installation else None)
         if traverse:
             self.profiles.read(traverse.clearance)

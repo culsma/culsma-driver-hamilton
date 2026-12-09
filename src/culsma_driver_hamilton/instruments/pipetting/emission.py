@@ -1,4 +1,5 @@
 """Emit SDK pipetting calls as unvalidated HSL source; never execute the result."""
+from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import TipLifecycle
 
 from hashlib import sha256
 from dataclasses import replace
@@ -13,7 +14,7 @@ from culsma_driver_hamilton.instruments.pipetting.compilation_models import (
     HamiltonCompilationResult,
     HamiltonHslProfile,
 )
-from culsma_driver_hamilton.instruments.pipetting.compiler import validate_profile, validate_tip_lifecycle
+from culsma_driver_hamilton.instruments.pipetting.compiler import validate_profile
 from culsma_driver_hamilton.models import MethodArtifact, MethodPreparationError
 from culsma_driver_hamilton.instruments.pipetting.models import HamiltonDeviceContext, HamiltonTransferPayload
 from culsma_driver_hamilton.instruments.pipetting.planning import advance_context
@@ -97,7 +98,7 @@ class HamiltonHslEmitter:
         monitoring = HamiltonPipettingMonitoringEmitter()
         if profile.monitoring.enabled:
             libraries = HamiltonMonitoringRecovery().libraries(libraries)
-        validate_tip_lifecycle(plans, profile)
+        TipLifecycle().validate_plan(plans, profile)
         current = plans[0].payload.planning_context
         validate_profile(current, profile)
         traverses = self.validate_traverses(plans, profile, traverses)
@@ -273,3 +274,6 @@ class HamiltonHslEmitter:
             from culsma_driver_hamilton.instruments.pipetting.multichannel_emission import HamiltonMultichannelEmission
             result = HamiltonMultichannelEmission().emit(result,self.serializer)
         return result
+
+# Compatibility re-export; production calls the owning class directly.
+from .tips.lifecycle import validate_tip_lifecycle

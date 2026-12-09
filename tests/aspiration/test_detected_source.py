@@ -1,3 +1,4 @@
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import AspirationMethodSelector
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -16,7 +17,6 @@ def test_adaptive_sdk_discrete_modes_use_integer_variants():
 from culsma_driver_hamilton.instruments.pipetting.aspiration.detected import (
     DetectedSourceDecision, compile_volume_bands, decision_boundaries)
 from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
-from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods, assess_detected_source
 
 
 def geometry(conical=False):
@@ -44,13 +44,13 @@ def test_live_table_matches_existing_selector_across_volumes(conical, amount):
     samples.update(g.volume_at(D(i)/100) for i in range(1, 1000, 7))
     for before in samples:
         matching = [b.decision for b in bands if b.contains(before)]
-        expected = assess_methods(g, p, before, amount, 'profile').decision
+        expected = AspirationMethodSelector().assess(g, p, before, amount, 'profile').decision
         assert matching == ([] if expected is None else [expected]), (before, amount, matching, expected)
 
 
 def test_unknown_fill_is_a_measured_decision_not_a_nominal_load():
     g, p = geometry(), limits()
-    decision = assess_detected_source(g, p, 'profile', 5).decision
+    decision = AspirationMethodSelector().assess_detected_source(g, p, 'profile', 5).decision
     assert decision.mode == 'detected'
     assert decision.select_height(D(1)).mode == 'fixed'
     assert decision.select_height(D(7)).mode == 'capacitive'
@@ -68,5 +68,5 @@ def test_runtime_table_preserves_configured_policy(override):
     g, p = geometry(), dict(limits(), **override)
     bands = compile_volume_bands(g, p, 13, 'profile')
     for before in [D(i)/10 for i in range(1, 5190, 11)]:
-        expected = assess_methods(g, p, before, 13, 'profile').decision
+        expected = AspirationMethodSelector().assess(g, p, before, 13, 'profile').decision
         assert next((b.decision for b in bands if b.contains(before)), None) == expected

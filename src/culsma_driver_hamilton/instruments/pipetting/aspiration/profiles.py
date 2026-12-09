@@ -1,11 +1,11 @@
 """Resolve independent device, tip and vessel profiles against installed VENUS geometry."""
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import AspirationMethodSelector
 from copy import deepcopy
 from hashlib import sha256
 
 from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
 from culsma_driver_hamilton.labware_profiles.catalogue import LabwareProfiles
 from culsma_driver_hamilton.labware_profiles.aspiration import container_record, vessel_geometry, nozzle_geometry
-from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods, assess_detected_source
 from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
 from culsma_driver_hamilton.interactors.processing_labware_interactor import HamiltonProcessingLabwareInteractor
 from culsma_driver_hamilton.hardware_profile_models import HamiltonHardwareProfileRef
@@ -14,7 +14,8 @@ from culsma_driver_hamilton.repositories.hardware_profiles import FileHamiltonHa
 
 
 class AspirationProfiles:
-    def __init__(self, configuration, profile):
+    def __init__(self, configuration, profile, selector=None):
+        self.selector = selector if selector is not None else AspirationMethodSelector()
         self.execution = configuration['execution']
         magnetic = (configuration.get('processing') or {}).get('magnet') or {}
         if magnetic:
@@ -119,8 +120,8 @@ class AspirationProfiles:
         if position not in record['container']['positions']:
             raise MethodPreparationError('HAM_ASPIRATION_INPUT_UNKNOWN', f'{labware}/{position}: missing position')
         geometry = Geometry.from_records(record['container'], record['tip'])
-        assessment = (assess_detected_source(geometry, record['limits'], record['evidence'], amount) if before is None
-                      else assess_methods(geometry, record['limits'], before, amount, record['evidence']))
+        assessment = (self.selector.assess_detected_source(geometry, record['limits'], record['evidence'], amount) if before is None
+                      else self.selector.assess(geometry, record['limits'], before, amount, record['evidence']))
         if assessment.decision is None:
             raise MethodPreparationError('HAM_ASPIRATION_OUTSIDE_RANGE',
                                         f'{labware}/{position}: {before} uL before, {amount} uL requested; '
@@ -138,3 +139,6 @@ class AspirationProfiles:
                             rules.append(dict(deepcopy(record), labware=labware, rack=rack, liquid_class=liquid_class,
                                               mounted=support != 'home'))
         return rules
+
+# Compatibility re-export; production calls the owning class directly.
+from .selection import assess_methods, assess_detected_source

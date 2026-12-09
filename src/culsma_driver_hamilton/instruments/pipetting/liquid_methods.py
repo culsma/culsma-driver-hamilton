@@ -1,4 +1,5 @@
 """Map source material types to installed liquid methods, independently of tip geometry."""
+from culsma_driver_hamilton.instruments.pipetting.tips.ranges import TipVolumeResolver
 from dataclasses import replace
 from culsma_driver_hamilton.models import MethodPreparationError
 from culsma_driver_hamilton.repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
@@ -7,6 +8,7 @@ from culsma_driver_hamilton.repositories.hardware_profiles import FileHamiltonHa
 class HamiltonLiquidMethods:
     def __init__(self, execution, tip_models):
         self.execution, self.tip_models = execution, tip_models
+        self.volume_resolver = TipVolumeResolver()
         repository = FileHamiltonHardwareProfileRepository()
         self.rules = execution.get('liquid_methods', repository.read(
             repository.reference('material_liquid_methods'))['rules'])
@@ -55,7 +57,6 @@ class HamiltonLiquidMethods:
             liquid, basis = self.select(aliquot.material_types, profile.tip_positions[stroke.tip_index].labware_id)
             capabilities = plan.payload.planning_context.tip_capabilities
             if capabilities:
-                from .tips.ranges import validate_method_volume_class
-                validate_method_volume_class(capabilities[stroke.tip_index], liquid)
+                self.volume_resolver.validate_liquid_class(capabilities[stroke.tip_index], liquid)
             strokes.append(replace(stroke, liquid_class=liquid, liquid_method_basis=basis))
         return replace(plan, payload=replace(plan.payload, strokes=tuple(strokes)))

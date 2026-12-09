@@ -1,4 +1,7 @@
 """Capacity selection preserves actions across arbitrary installed rack identities."""
+from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import TipLifecycle
+from culsma_driver_hamilton.instruments.pipetting.tips.configuration import TipConfiguration
+from culsma_driver_hamilton.instruments.pipetting.tips.selection import TipSelector
 from copy import deepcopy
 from dataclasses import replace
 
@@ -6,8 +9,6 @@ import pytest
 
 from culsma_driver_hamilton.assembly import build_program_bundle_preparer
 from culsma_driver_hamilton.instruments.pipetting.tips.models import TipCapability
-from culsma_driver_hamilton.instruments.pipetting.tips.configuration import configured_tip_capabilities
-from culsma_driver_hamilton.instruments.pipetting.tips.selection import select_tip, tip_resource_effects
 from culsma_driver_hamilton.operations import DriverPlanningError
 from processing_fixture import ProgramBundleFixture
 
@@ -47,12 +48,12 @@ def use_volume_profiles(execution):
 def test_selects_smallest_supported_capacity(volume, capacity):
     tips = tuple(TipCapability(i, f'rack-{i}', f'model-{i}', cap, 1, cap, 'method')
                  for i, cap in enumerate((1000, 50, 300)))
-    assert select_tip(tips, (), volume).capacity_uL == capacity
+    assert TipSelector().select(tips, (), volume).capacity_uL == capacity
     with pytest.raises(ValueError, match='model-1 has no available stock'):
-        select_tip(tips, (1,), 5)
-    assert select_tip(tips, (1,), 5, held_index=1).index == 1
+        TipSelector().select(tips, (1,), 5)
+    assert TipSelector().select(tips, (1,), 5, held_index=1).index == 1
     with pytest.raises(ValueError):
-        select_tip(tips, (0,1,2), volume)
+        TipSelector().select(tips, (0, 1, 2), volume)
 
 
 @pytest.mark.parametrize('names', [('small_stock','large_stock'), ('another_station_rack','arbitrary_rack')])
@@ -100,14 +101,14 @@ def test_configured_capabilities_validate_method_ranges_and_do_not_mutate_config
     catalogue = {m.model_id:m for m in HamiltonLayoutCatalogue.models}
     addresses = HamiltonTipInventoryInteractor().addresses(execution['tips'])
     original = deepcopy(execution)
-    result = configured_tip_capabilities(execution, layout['labware'], catalogue, addresses)
+    result = TipConfiguration().capabilities(execution, layout['labware'], catalogue, addresses)
     assert result[0].supports(5) and not result[0].supports(150)
     assert result[-1].supports(150) and result[-1].supports(5)
     assert result[-1].minimum_uL == 10  # advisory value is retained
     assert execution == original
     del execution['tip_methods']['ST_L.rck']
     with pytest.raises(ValueError, match='Declare the installed method'):
-        configured_tip_capabilities(execution, layout['labware'], catalogue, addresses)
+        TipConfiguration().capabilities(execution, layout['labware'], catalogue, addresses)
 
 
 def test_mix_cannot_be_split_to_fit_smaller_tip():
@@ -291,16 +292,15 @@ def test_multichannel_and_head96_follow_selected_model_instead_of_primary_rack(s
 
 
 def test_declared_model_range_and_channel_limit_are_checked_separately():
-    from culsma_driver_hamilton.instruments.pipetting.tips.configuration import configured_tip_methods
     from culsma_driver_hamilton.layout_models import HamiltonLayoutCatalogue
     _,_,execution,_ = mixed_inputs()
     catalogue = {m.model_id:m for m in HamiltonLayoutCatalogue.models}
-    methods = configured_tip_methods(execution,catalogue)
+    methods = TipConfiguration().methods(execution, catalogue)
     assert [m.maximum_uL for m in methods] == [50,300]
     execution['channel']['max_volume_uL'] = 100
-    assert configured_tip_methods(execution,catalogue)[1].maximum_uL == 100
+    assert TipConfiguration().methods(execution, catalogue)[1].maximum_uL == 100
     execution['tip_methods']['ST_L.rck']['min_volume_uL'] = 200
-    large = configured_tip_methods(execution,catalogue)[1]
+    large = TipConfiguration().methods(execution, catalogue)[1]
     assert (large.minimum_uL,large.maximum_uL) == (200,100)
     assert large.supports(50) and not large.supports(101)
 
@@ -336,14 +336,13 @@ def test_prepared_selection_rejects_changed_report_or_same_count_different_stock
 def test_failed_planning_keeps_inventory_and_old_context_unchanged(tmp_path):
     from culsma_driver_hamilton.instruments.pipetting.planning import advance_context
     from culsma_driver_hamilton.instruments.pipetting.interactors import prepare_transfer
-    from culsma_driver_hamilton.instruments.pipetting.tips.selection import tip_resource_effects
     from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
     device, _, bindings = mixed_device(tmp_path)
     execution = device.configuration['execution']
     placements = HamiltonDeviceLayoutInteractor.project(device.configuration['layout'])
     plan = prepare_transfer(transfer_intent('small',5),execution,placements,bindings)
     before = plan.payload.planning_context
-    assert tip_resource_effects(before,plan.payload.strokes) == plan.resource_effects
+    assert TipLifecycle().resource_effects(before,plan.payload.strokes) == plan.resource_effects
     after = advance_context(before,plan)
     assert before.next_tip_index == 0 and before.consumed_tip_indices == ()
     assert after.next_tip_index == 1 and after.consumed_tip_indices == (0,)

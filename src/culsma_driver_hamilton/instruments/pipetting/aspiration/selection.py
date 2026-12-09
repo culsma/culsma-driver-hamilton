@@ -42,111 +42,6 @@ class MethodAssessment:
     fixed_reason: str
 
 
-def method_bounds(geometry, limits, mode):
-    """Resolve mode-specific policy without changing installed container geometry."""
-    policy = dict(limits)
-    policy.update(limits.get(mode) or {})
-    low = max(number(policy['bottom_gap_mm']), geometry.native_floor) + number(policy['z_error_mm'])
-    high = min(geometry.wall[-1][0], number(policy['max_height_mm'])) - number(policy['z_error_mm'])
-    return policy, low, high
-
-
-def lowest_grid_height(geometry, low, grid, error, gap):
-    """Find the first grid position that fits the complete inserted tip."""
-    lo, hi = 0, int(geometry.wall[-1][0] / grid)
-    while lo < hi:
-        mid = (lo + hi) // 2
-        z = grid * mid
-        if z >= low and geometry.fits(z - error, gap):
-            hi = mid
-        else:
-            lo = mid + 1
-    z = lo * grid
-    if z < low or not geometry.fits(z - error, gap):
-        return None
-    return z
-
-
-def assess_automatic(geometry, limits, before_min, before_max, remaining, evidence):
-    if not limits.get('capacitive'):
-        return None, 'automatic detection unavailable for these profiles'
-    policy, low, high = method_bounds(geometry, limits, 'capacitive')
-    depth = number(policy['follow_depth_mm'])
-    error, gap, grid = (number(policy[k]) for k in ('z_error_mm', 'side_gap_mm', 'grid_mm'))
-    immersion = number(policy['min_immersion_mm'])
-    if not 0 < geometry.inlet + depth <= 10 or depth < immersion + error:
-        return None, 'automatic immersion outside configured method bounds'
-    z = lowest_grid_height(geometry, low, grid, error, gap)
-    if z is None:
-        return None, 'tip does not fit the container at an automatic grid position'
-    required = z + geometry.inlet + depth
-    max_surface = min(geometry.wall[-1][0], high + geometry.inlet + depth)
-    if (required > geometry.wall[-1][0] or max_surface < 0
-            or remaining < geometry.volume_at(required)
-            or before_max > geometry.volume_at(max_surface)):
-        return None, f'automatic following requires terminal surface >= {required} mm'
-    if (before_min < number(policy.get('min_detect_ul', 0))
-            or before_max > number(policy.get('max_detect_ul', geometry.volume_at(geometry.wall[-1][0])))):
-        return None, 'starting volume outside configured detection range'
-    return Decision('capacitive', Decimal(0), geometry.inlet + depth, False, Decimal(0), evidence), 'feasible'
-
-
-def assess_detected_source(geometry, limits, evidence, amount=None):
-    """Use live LLD for external stock; a protocol load is not its fill level.
-
-    A zero-volume SDK detection precedes selection using the same profile rules
-    as a known inventory. Detection failure is never a blind fixed-height retry.
-    """
-    if not limits.get('capacitive'):
-        return MethodAssessment(None, 'live detection unavailable for these profiles',
-                                'physical source volume is not known')
-    if amount is None:
-        raise ValueError('A live-source decision requires the requested stroke volume')
-    from culsma_driver_hamilton.instruments.pipetting.aspiration.detected import DetectedSourceDecision, compile_volume_bands
-    bands = compile_volume_bands(geometry, limits, amount, evidence)
-    return MethodAssessment(DetectedSourceDecision(geometry, bands, evidence) if bands else None,
-                            'measure source before selecting automatic or fixed height',
-                            'selected from measured surface and existing profiles')
-
-
-def assess_fixed(geometry, limits, remaining, evidence, *, empty_from=None):
-    """Check entry immersion for emptying, or terminal immersion for a normal draw."""
-    if 'fixed' not in limits:
-        return None, 'fixed-height method unavailable'
-    policy, low, high = method_bounds(geometry, limits, 'fixed')
-    error, gap, grid = (number(policy[k]) for k in ('z_error_mm', 'side_gap_mm', 'grid_mm'))
-    immersion = number(policy['min_immersion_mm'])
-    contact = policy.get('contact_height_mm')
-    if contact is not None:
-        contact = number(contact)
-        if not geometry.fits(contact, Decimal(0)):
-            return None, 'configured contact position does not fit the tip'
-        low = max(low, contact)
-    cover = geometry.inlet + immersion + error
-    available = remaining if empty_from is None else empty_from
-    if empty_from is not None:
-        z = lowest_grid_height(geometry, low, grid, error, gap)
-    else:
-        z = grid_height(geometry, available, cover, low, high, grid, strict=immersion == 0)
-    if 'height_mm' in policy:
-        z = number(policy['height_mm'])
-    if (z is None or z < low or z > high or z % grid
-            or z + cover > geometry.wall[-1][0]
-            or geometry.volume_at(z + cover) > available
-            or not geometry.fits(z - error, gap)):
-        volume_label = 'remaining' if empty_from is None else 'starting'
-        return None, (f'fixed-height interval empty or requested height outside it; '
-                      f'installed floor={geometry.native_floor} mm, planned floor={low} mm, '
-                      f'immersion={immersion} mm, z error={error} mm, {volume_label}={available} uL')
-    # Even a zero immersion policy requires the opening to be below the surface.
-    if geometry.volume_at(z + geometry.inlet + error) >= available:
-        surface = 'terminal' if empty_from is None else 'starting'
-        return None, f'fixed-height opening is not below the {surface} liquid surface'
-    lift = z - contact if contact is not None else Decimal(0)
-    mode = 'aspirate_all' if empty_from is not None else 'fixed'
-    return Decision(mode, z, Decimal(0), contact is not None, lift, evidence), 'feasible'
-
-
 def remaining_after_aspiration(before: Decimal, amount: Decimal) -> Decimal:
     """Reconcile OS float inventory with a planned stroke only at the depletion boundary."""
     stock, draw = float(before), float(amount)
@@ -154,38 +49,6 @@ def remaining_after_aspiration(before: Decimal, amount: Decimal) -> Decimal:
             and abs(stock - draw) <= MATERIAL_BOUNDARY_ULPS * max(ulp(stock), ulp(draw))):
         return Decimal(0)
     return before - amount
-
-
-def assess_methods(geometry: Geometry, limits, before, amount, evidence):
-    before, amount = number(before), number(amount)
-    source_error = number(limits.get('source_volume_error_ul', 0))
-    draw_error = number(limits.get('draw_error_ul', 0))
-    before_min, before_max = before - source_error, before + source_error
-    nominal_remaining = remaining_after_aspiration(before, amount)
-    remaining = nominal_remaining - source_error - draw_error
-    if not amount or not ('fixed' in limits or 'capacitive' in limits):
-        raise ValueError("Invalid aspiration method bounds")
-    for mode in ('capacitive', 'fixed'):
-        if mode in limits:
-            policy, low, high = method_bounds(geometry, limits, mode)
-            if number(policy['grid_mm']) <= 0 or high < low:
-                raise ValueError("Invalid aspiration method bounds")
-    emptying = nominal_remaining == 0
-    if before_min < 0 or (remaining < 0 and not emptying) or before_max > geometry.volume_at(geometry.wall[-1][0]):
-        return MethodAssessment(None, 'volume outside container inventory', 'volume outside container inventory')
-    if emptying:
-        decision, reason = assess_fixed(geometry, limits, remaining, evidence, empty_from=before_min)
-        return MethodAssessment(decision, 'planned source depletion', reason)
-    automatic, auto_reason = assess_automatic(geometry, limits, before_min, before_max, remaining, evidence)
-    if automatic is not None:
-        return MethodAssessment(automatic, auto_reason, 'not needed')
-    fixed, fixed_reason = assess_fixed(geometry, limits, remaining, evidence)
-    return MethodAssessment(fixed, auto_reason, fixed_reason)
-
-
-def select_method(geometry: Geometry, limits, before, amount, evidence):
-    """Prefer detection, then calculate a fixed height using its own profile policy."""
-    return assess_methods(geometry, limits, before, amount, evidence).decision
 
 
 class StrokeSelection:
@@ -239,3 +102,174 @@ def batch_selection(profiles, operations, mounted):
         for binding in op.bindings:
             supports[step, binding.labware] = profiles.support_for(binding.labware, on_support)
     return StrokeSelection(profiles, snapshots, supports)
+
+
+class AspirationMethodSelector:
+    """Assess automatic, detected-source and fixed-height aspiration under the same rules."""
+
+    def bounds(self, geometry, limits, mode):
+        """Resolve mode-specific policy without changing installed container geometry."""
+        policy = dict(limits)
+        policy.update(limits.get(mode) or {})
+        low = max(number(policy['bottom_gap_mm']), geometry.native_floor) + number(policy['z_error_mm'])
+        high = min(geometry.wall[-1][0], number(policy['max_height_mm'])) - number(policy['z_error_mm'])
+        return policy, low, high
+
+    def lowest_grid_height(self, geometry, low, grid, error, gap):
+        """Find the first grid position that fits the complete inserted tip."""
+        lo, hi = 0, int(geometry.wall[-1][0] / grid)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            z = grid * mid
+            if z >= low and geometry.fits(z - error, gap):
+                hi = mid
+            else:
+                lo = mid + 1
+        z = lo * grid
+        if z < low or not geometry.fits(z - error, gap):
+            return None
+        return z
+
+    def assess_automatic(self, geometry, limits, before_min, before_max, remaining, evidence):
+        if not limits.get('capacitive'):
+            return None, 'automatic detection unavailable for these profiles'
+        policy, low, high = self.bounds(geometry, limits, 'capacitive')
+        depth = number(policy['follow_depth_mm'])
+        error, gap, grid = (number(policy[k]) for k in ('z_error_mm', 'side_gap_mm', 'grid_mm'))
+        immersion = number(policy['min_immersion_mm'])
+        if not 0 < geometry.inlet + depth <= 10 or depth < immersion + error:
+            return None, 'automatic immersion outside configured method bounds'
+        z = self.lowest_grid_height(geometry, low, grid, error, gap)
+        if z is None:
+            return None, 'tip does not fit the container at an automatic grid position'
+        required = z + geometry.inlet + depth
+        max_surface = min(geometry.wall[-1][0], high + geometry.inlet + depth)
+        if (required > geometry.wall[-1][0] or max_surface < 0
+                or remaining < geometry.volume_at(required)
+                or before_max > geometry.volume_at(max_surface)):
+            return None, f'automatic following requires terminal surface >= {required} mm'
+        if (before_min < number(policy.get('min_detect_ul', 0))
+                or before_max > number(policy.get('max_detect_ul', geometry.volume_at(geometry.wall[-1][0])))):
+            return None, 'starting volume outside configured detection range'
+        return Decision('capacitive', Decimal(0), geometry.inlet + depth, False, Decimal(0), evidence), 'feasible'
+
+    def assess_detected_source(self, geometry, limits, evidence, amount=None):
+        """Use live LLD for external stock; a protocol load is not its fill level.
+
+        A zero-volume SDK detection precedes selection using the same profile rules
+        as a known inventory. Detection failure is never a blind fixed-height retry.
+        """
+        if not limits.get('capacitive'):
+            return MethodAssessment(None, 'live detection unavailable for these profiles',
+                                    'physical source volume is not known')
+        if amount is None:
+            raise ValueError('A live-source decision requires the requested stroke volume')
+        from culsma_driver_hamilton.instruments.pipetting.aspiration.detected import DetectedSourceDecision, compile_volume_bands
+        bands = compile_volume_bands(geometry, limits, amount, evidence)
+        return MethodAssessment(DetectedSourceDecision(geometry, bands, evidence) if bands else None,
+                                'measure source before selecting automatic or fixed height',
+                                'selected from measured surface and existing profiles')
+
+    def assess_fixed(self, geometry, limits, remaining, evidence, *, empty_from=None):
+        """Check entry immersion for emptying, or terminal immersion for a normal draw."""
+        if 'fixed' not in limits:
+            return None, 'fixed-height method unavailable'
+        policy, low, high = self.bounds(geometry, limits, 'fixed')
+        error, gap, grid = (number(policy[k]) for k in ('z_error_mm', 'side_gap_mm', 'grid_mm'))
+        immersion = number(policy['min_immersion_mm'])
+        contact = policy.get('contact_height_mm')
+        if contact is not None:
+            contact = number(contact)
+            if not geometry.fits(contact, Decimal(0)):
+                return None, 'configured contact position does not fit the tip'
+            low = max(low, contact)
+        cover = geometry.inlet + immersion + error
+        available = remaining if empty_from is None else empty_from
+        if empty_from is not None:
+            z = self.lowest_grid_height(geometry, low, grid, error, gap)
+        else:
+            z = grid_height(geometry, available, cover, low, high, grid, strict=immersion == 0)
+        if 'height_mm' in policy:
+            z = number(policy['height_mm'])
+        if (z is None or z < low or z > high or z % grid
+                or z + cover > geometry.wall[-1][0]
+                or geometry.volume_at(z + cover) > available
+                or not geometry.fits(z - error, gap)):
+            volume_label = 'remaining' if empty_from is None else 'starting'
+            return None, (f'fixed-height interval empty or requested height outside it; '
+                          f'installed floor={geometry.native_floor} mm, planned floor={low} mm, '
+                          f'immersion={immersion} mm, z error={error} mm, {volume_label}={available} uL')
+        # Even a zero immersion policy requires the opening to be below the surface.
+        if geometry.volume_at(z + geometry.inlet + error) >= available:
+            surface = 'terminal' if empty_from is None else 'starting'
+            return None, f'fixed-height opening is not below the {surface} liquid surface'
+        lift = z - contact if contact is not None else Decimal(0)
+        mode = 'aspirate_all' if empty_from is not None else 'fixed'
+        return Decision(mode, z, Decimal(0), contact is not None, lift, evidence), 'feasible'
+
+    def assess(self, geometry: Geometry, limits, before, amount, evidence):
+        before, amount = number(before), number(amount)
+        source_error = number(limits.get('source_volume_error_ul', 0))
+        draw_error = number(limits.get('draw_error_ul', 0))
+        before_min, before_max = before - source_error, before + source_error
+        nominal_remaining = remaining_after_aspiration(before, amount)
+        remaining = nominal_remaining - source_error - draw_error
+        if not amount or not ('fixed' in limits or 'capacitive' in limits):
+            raise ValueError("Invalid aspiration method bounds")
+        for mode in ('capacitive', 'fixed'):
+            if mode in limits:
+                policy, low, high = self.bounds(geometry, limits, mode)
+                if number(policy['grid_mm']) <= 0 or high < low:
+                    raise ValueError("Invalid aspiration method bounds")
+        emptying = nominal_remaining == 0
+        if before_min < 0 or (remaining < 0 and not emptying) or before_max > geometry.volume_at(geometry.wall[-1][0]):
+            return MethodAssessment(None, 'volume outside container inventory', 'volume outside container inventory')
+        if emptying:
+            decision, reason = self.assess_fixed(geometry, limits, remaining, evidence, empty_from=before_min)
+            return MethodAssessment(decision, 'planned source depletion', reason)
+        automatic, auto_reason = self.assess_automatic(geometry, limits, before_min, before_max, remaining, evidence)
+        if automatic is not None:
+            return MethodAssessment(automatic, auto_reason, 'not needed')
+        fixed, fixed_reason = self.assess_fixed(geometry, limits, remaining, evidence)
+        return MethodAssessment(fixed, auto_reason, fixed_reason)
+
+    def select(self, geometry: Geometry, limits, before, amount, evidence):
+        """Prefer detection, then calculate a fixed height using its own profile policy."""
+        return self.assess(geometry, limits, before, amount, evidence).decision
+
+
+# Legacy function API; internal consumers use the classes above.
+
+def method_bounds(geometry, limits, mode):
+    """Compatibility entry; implementation belongs to AspirationMethodSelector.bounds."""
+    return AspirationMethodSelector().bounds(geometry, limits, mode)
+
+
+def lowest_grid_height(geometry, low, grid, error, gap):
+    """Compatibility entry; implementation belongs to AspirationMethodSelector.lowest_grid_height."""
+    return AspirationMethodSelector().lowest_grid_height(geometry, low, grid, error, gap)
+
+
+def assess_automatic(geometry, limits, before_min, before_max, remaining, evidence):
+    """Compatibility entry; implementation belongs to AspirationMethodSelector.assess_automatic."""
+    return AspirationMethodSelector().assess_automatic(geometry, limits, before_min, before_max, remaining, evidence)
+
+
+def assess_detected_source(geometry, limits, evidence, amount=None):
+    """Compatibility entry; implementation belongs to AspirationMethodSelector.assess_detected_source."""
+    return AspirationMethodSelector().assess_detected_source(geometry, limits, evidence, amount)
+
+
+def assess_fixed(geometry, limits, remaining, evidence, *, empty_from=None):
+    """Compatibility entry; implementation belongs to AspirationMethodSelector.assess_fixed."""
+    return AspirationMethodSelector().assess_fixed(geometry, limits, remaining, evidence, empty_from=empty_from)
+
+
+def assess_methods(geometry: Geometry, limits, before, amount, evidence):
+    """Compatibility entry; implementation belongs to AspirationMethodSelector.assess."""
+    return AspirationMethodSelector().assess(geometry, limits, before, amount, evidence)
+
+
+def select_method(geometry: Geometry, limits, before, amount, evidence):
+    """Compatibility entry; implementation belongs to AspirationMethodSelector.select."""
+    return AspirationMethodSelector().select(geometry, limits, before, amount, evidence)

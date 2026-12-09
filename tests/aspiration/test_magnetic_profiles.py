@@ -1,4 +1,5 @@
 """Saved model compatibility must retain mounted aspiration in the local model."""
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import AspirationMethodSelector
 import pytest
 from decimal import Decimal as D
 
@@ -67,7 +68,6 @@ def test_deep_well_low_volume_uses_calculated_fixed_height(tip_model):
 @pytest.mark.parametrize('remaining', ['0', '0.001', '2.5', '7.5', '20', '25', '100'])
 def test_nominal_fixed_height_policy_covers_residuals_without_special_cases(support, amount, remaining):
     from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
-    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import method_bounds
 
     config = magnetic_configuration()
     config['layout']['labware']['rack']['model'] = 'ST_L.rck'
@@ -75,8 +75,8 @@ def test_nominal_fixed_height_policy_covers_residuals_without_special_cases(supp
     profiles = AspirationProfiles(config, build_configuration_profile())
     record = profiles.resolve('sample', 'rack', 'independent-channel-1', liquid, support)
     geometry = Geometry.from_records(record['container'], record['tip'])
-    fixed, low, _ = method_bounds(geometry, record['limits'], 'fixed')
-    automatic, auto_low, _ = method_bounds(geometry, record['limits'], 'capacitive')
+    fixed, low, _ = AspirationMethodSelector().bounds(geometry, record['limits'], 'fixed')
+    automatic, auto_low, _ = AspirationMethodSelector().bounds(geometry, record['limits'], 'capacitive')
     assert fixed['bottom_gap_mm'] == fixed['z_error_mm'] == low == 0
     assert automatic['z_error_mm'] == automatic['bottom_gap_mm'] == .1
     assert auto_low == D('.2')
@@ -102,7 +102,6 @@ def test_nominal_fixed_height_policy_covers_residuals_without_special_cases(supp
 def test_nominal_fixed_policy_preserves_geometry_and_explicit_error_constraints():
     from dataclasses import replace
     from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
-    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods
 
     config = magnetic_configuration()
     config['layout']['labware']['rack']['model'] = 'ST_L.rck'
@@ -111,13 +110,13 @@ def test_nominal_fixed_policy_preserves_geometry_and_explicit_error_constraints(
                               'StandardVolume_Water_DispenseJet_Empty', 'home')
     geometry = Geometry.from_records(record['container'], record['tip'])
     limits = record['limits']
-    assert assess_methods(geometry, limits, 207.5, 200, 'test').decision.height_mm == D('.2')
-    assert assess_methods(replace(geometry, native_floor=D('.4')), limits, 207.5, 200, 'test').decision is None
+    assert AspirationMethodSelector().assess(geometry, limits, 207.5, 200, 'test').decision.height_mm == D('.2')
+    assert AspirationMethodSelector().assess(replace(geometry, native_floor=D('.4')), limits, 207.5, 200, 'test').decision is None
     oversized = replace(geometry, tip=((D(0), D(5)), (D(52), D(5))))
-    assert assess_methods(oversized, limits, 207.5, 200, 'test').decision is None
+    assert AspirationMethodSelector().assess(oversized, limits, 207.5, 200, 'test').decision is None
     explicit = dict(limits, fixed={**limits['fixed'], 'z_error_mm': .1, 'bottom_gap_mm': .1})
-    assert assess_methods(geometry, explicit, 207.5, 200, 'test').decision is None
-    assert assess_methods(geometry, limits, 200, 201, 'test').decision is None
+    assert AspirationMethodSelector().assess(geometry, explicit, 207.5, 200, 'test').decision is None
+    assert AspirationMethodSelector().assess(geometry, limits, 200, 201, 'test').decision is None
 
 
 @pytest.mark.parametrize('support', ['home', 'magnet'])

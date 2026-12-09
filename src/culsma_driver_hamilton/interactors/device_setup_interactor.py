@@ -1,4 +1,5 @@
 """Admit a driver-owned setup and expose canonical OS addresses, not native indices."""
+from culsma_driver_hamilton.instruments.pipetting.tips.configuration import TipConfiguration
 from ..layout_models import HamiltonLayoutCatalogue
 from ..models import MethodPreparationError
 from .configuration_profile_interactor import HamiltonConfigurationProfileInteractor
@@ -54,13 +55,12 @@ class HamiltonDeviceSetupInteractor:
         placements = self.layout.execute(value['layout'])
         if 'tip_methods' in value['execution']:
             from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
-            from culsma_driver_hamilton.instruments.pipetting.tips.configuration import configured_tip_capabilities, configured_tip_methods
             addresses = HamiltonTipInventoryInteractor().addresses(value['execution']['tips'])
             if any(rack not in placements or position not in self.layout.positions(placements[rack]['model'])
                    for rack, position in addresses):
                 raise MethodPreparationError('HAM_BUNDLE_TIPS_INVALID', 'Tip stock must refer to installed positions')
-            configured_tip_methods(value['execution'], models)
-            configured_tip_capabilities(value['execution'], placements, models, addresses)
+            TipConfiguration().methods(value['execution'], models)
+            TipConfiguration().capabilities(value['execution'], placements, models, addresses)
         from .hardware_resolution_interactor import HamiltonHardwareResolutionInteractor
         resolver = HamiltonHardwareResolutionInteractor()
         mounted = resolver.resolve(value)

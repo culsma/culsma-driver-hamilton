@@ -1,15 +1,13 @@
 """Volume specifications have scope and provenance, not guessed percentages."""
+from culsma_driver_hamilton.instruments.pipetting.tips.configuration import TipConfiguration
+from culsma_driver_hamilton.instruments.pipetting.tips.ranges import TipVolumeResolver
 from copy import deepcopy
 from dataclasses import asdict, replace
 from types import SimpleNamespace
 
 import pytest
 
-from culsma_driver_hamilton.instruments.pipetting.tips.configuration import configured_tip_methods
 from culsma_driver_hamilton.instruments.pipetting.tips.models import VolumeRangeEvidence, VolumeRangeOrigin
-from culsma_driver_hamilton.instruments.pipetting.tips.ranges import (
-    cited_range, intersect_volume_ranges, read_volume_profile, resolve_tip_volume_range,
-    validate_method_volume_class, volume_bounds)
 from culsma_driver_hamilton.layout_models import HamiltonLayoutCatalogue
 from culsma_driver_hamilton.repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
 from test_tip_selection import mixed_inputs, use_volume_profiles
@@ -23,13 +21,13 @@ def inputs():
 @pytest.mark.parametrize('low,high', [(0,1),(-1,1),(True,1),(1,False),(float('nan'),50),(1,float('inf')),(2,1)])
 def test_invalid_ranges_are_not_defaulted(low, high):
     with pytest.raises(ValueError, match='Invalid volume range'):
-        volume_bounds(dict(min_volume_uL=low, max_volume_uL=high), 'test')
+        TipVolumeResolver().validate_bounds(dict(min_volume_uL=low, max_volume_uL=high), 'test')
 
 
 def test_bounds_are_inclusive_and_missing_is_unknown():
-    assert volume_bounds(dict(min_volume_uL=10, max_volume_uL=10), 'test') == (10,10)
+    assert TipVolumeResolver().validate_bounds(dict(min_volume_uL=10, max_volume_uL=10), 'test') == (10,10)
     with pytest.raises(ValueError):
-        volume_bounds({}, 'missing')
+        TipVolumeResolver().validate_bounds({}, 'missing')
 
 
 def test_all_registered_tip_models_have_scoped_published_ranges():
@@ -38,7 +36,7 @@ def test_all_registered_tip_models_have_scoped_published_ranges():
         if model.tip_capacity_uL is None:
             continue
         ref = repository.reference(f'star_1000ul_core_{model.tip_capacity_uL}ul_volume', 1)
-        rows = read_volume_profile(asdict(ref), 'hamilton_star_1000ul', model.model_id)
+        rows = TipVolumeResolver().read_profile(asdict(ref), 'hamilton_star_1000ul', model.model_id)
         assert rows[0].origin == VolumeRangeOrigin.MANUFACTURER_CHANNEL
         assert rows[1].origin == VolumeRangeOrigin.MANUFACTURER_TIP
         assert all(r.profile == ref and r.location.startswith('https://') and r.locator for r in rows)
@@ -47,13 +45,13 @@ def test_all_registered_tip_models_have_scoped_published_ranges():
 def test_published_tip_and_channel_ranges_are_intersected_without_mutation():
     execution, catalogue = inputs()
     original = deepcopy(execution)
-    small, large = configured_tip_methods(execution, catalogue)
+    small, large = TipConfiguration().methods(execution, catalogue)
     assert (small.minimum_uL,small.maximum_uL) == (1,50)  # tip .5; STAR channel 1
     assert (large.minimum_uL,large.maximum_uL) == (10,300)
     assert [r.minimum_uL for r in small.range_evidence] == [1,0.5,1]
     assert execution == original
     execution['channel']['max_volume_uL'] = 100
-    large = configured_tip_methods(execution, catalogue)[1]
+    large = TipConfiguration().methods(execution, catalogue)[1]
     assert large.maximum_uL == 100
     assert large.range_evidence[-1].origin == VolumeRangeOrigin.STATION
     assert large.range_evidence[1].maximum_uL == 300
@@ -70,14 +68,14 @@ def test_wrong_or_missing_specification_never_falls_back_to_ten(change):
     if change == 'changed_hash': method['volume_profile']['sha256'] = '0'*64
     if change == 'changed_revision': method['volume_profile']['revision'] = 99
     if change == 'raw_override': method['min_volume_uL'] = 5
-    with pytest.raises(ValueError): configured_tip_methods(execution, catalogue)
+    with pytest.raises(ValueError): TipConfiguration().methods(execution, catalogue)
 
 
 def test_missing_citation_is_rejected():
     repository = FileHamiltonHardwareProfileRepository()
     ref = repository.reference('star_1000ul_core_300ul_volume', 1)
     with pytest.raises(ValueError, match=ref.id):
-        cited_range(dict(min_volume_uL=10,max_volume_uL=300), VolumeRangeOrigin.MANUFACTURER_TIP, ref)
+        TipVolumeResolver().read_evidence(dict(min_volume_uL=10, max_volume_uL=300), VolumeRangeOrigin.MANUFACTURER_TIP, ref)
 
 
 class MethodRepository:
@@ -98,30 +96,29 @@ def test_optional_method_range_adds_a_cited_constraint_only_when_present():
     execution, _ = inputs()
     repository = MethodRepository()
     method = execution['tip_methods']['ST_L.rck']
-    assert resolve_tip_volume_range(execution['channel'], 'ST_L.rck', method, 300)[:2] == (10,300)
+    assert TipVolumeResolver().resolve(execution['channel'], 'ST_L.rck', method, 300)[:2] == (10,300)
     method['method_volume_profile'] = asdict(repository.ref)
-    low, high, evidence = resolve_tip_volume_range(execution['channel'], 'ST_L.rck', method, 300, repository=repository)
+    low, high, evidence = TipVolumeResolver(repository=repository).resolve(execution['channel'], 'ST_L.rck', method, 300)
     assert (low,high) == (25,200)
     tip = SimpleNamespace(range_evidence=evidence)
-    validate_method_volume_class(tip, method['liquid_class'])
+    TipVolumeResolver().validate_liquid_class(tip, method['liquid_class'])
     with pytest.raises(ValueError, match='Serum'):
-        validate_method_volume_class(tip, 'Serum')
+        TipVolumeResolver().validate_liquid_class(tip, 'Serum')
     with pytest.raises(ValueError, match='Serum'):
-        read_volume_profile(asdict(repository.ref), 'hamilton_star_1000ul', 'ST_L.rck',
-                            method=True, liquid_class='Serum', repository=repository)
+        TipVolumeResolver(repository=repository).read_profile(asdict(repository.ref), 'hamilton_star_1000ul', 'ST_L.rck', method=True, liquid_class='Serum')
 
 
 def test_intersection_equality_empty_intersection_and_capacity():
     row = VolumeRangeEvidence(VolumeRangeOrigin.STATION,10,300,'test','test','test')
-    assert intersect_volume_ranges((row,),10,'test') == (10,10)
-    assert intersect_volume_ranges((row,),9,'test') == (10,9)  # advisory floor never blocks
-    with pytest.raises(ValueError): intersect_volume_ranges((),50,'test')
+    assert TipVolumeResolver().combine_bounds((row,), 10, 'test') == (10,10)
+    assert TipVolumeResolver().combine_bounds((row,), 9, 'test') == (10,9)  # advisory floor never blocks
+    with pytest.raises(ValueError): TipVolumeResolver().combine_bounds((), 50, 'test')
 
 
 def test_legacy_configuration_remains_explicitly_unverified():
     execution = mixed_inputs()[2]
     catalogue = {m.model_id:m for m in HamiltonLayoutCatalogue.models}
-    methods = configured_tip_methods(execution,catalogue)
+    methods = TipConfiguration().methods(execution, catalogue)
     assert all(m.range_evidence[0].origin == VolumeRangeOrigin.LEGACY for m in methods)
     assert all(m.range_evidence[0].profile is None for m in methods)
 
@@ -134,8 +131,8 @@ def test_another_channel_can_use_its_own_specification_without_capacity_special_
             source=dict(title='Synthetic fixture',location='tests/test_tip_volume_ranges.py',locator='alternate channel')),
         tip_range=dict(min_volume_uL=0.35,max_volume_uL=300,
             source=dict(title='Synthetic fixture',location='tests/test_tip_volume_ranges.py',locator='alternate tip')))
-    rows = read_volume_profile(asdict(repository.ref),'another_channel','another_tip',repository=repository)
-    assert intersect_volume_ranges(rows,300,'another_tip') == (0.35,300)
+    rows = TipVolumeResolver(repository=repository).read_profile(asdict(repository.ref), 'another_channel', 'another_tip')
+    assert TipVolumeResolver().combine_bounds(rows, 300, 'another_tip') == (0.35,300)
 
 
 def test_later_material_binding_cannot_borrow_a_water_only_calibration(monkeypatch):
@@ -159,4 +156,4 @@ def test_shipped_example_resolves_without_hand_entered_tip_bounds():
     from pathlib import Path
     execution = json.loads((Path(__file__).parents[1] / 'examples/automatic-tip-selection/execution-volume-profiles.json').read_text())
     catalogue = {m.model_id:m for m in HamiltonLayoutCatalogue.models}
-    assert [(m.minimum_uL,m.maximum_uL) for m in configured_tip_methods(execution,catalogue)] == [(1,50),(10,300)]
+    assert [(m.minimum_uL,m.maximum_uL) for m in TipConfiguration().methods(execution, catalogue)] == [(1,50),(10,300)]

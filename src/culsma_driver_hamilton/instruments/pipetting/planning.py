@@ -1,9 +1,10 @@
 """Pure single-channel planning; no HSL emitter, hardware or material updates."""
+from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import TipLifecycle
+from culsma_driver_hamilton.instruments.pipetting.tips.selection import TipSelector
 
 from dataclasses import replace
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from math import ulp
-from culsma_driver_hamilton.instruments.pipetting.tips.selection import select_tip, tip_resource_effects
 from culsma_driver_hamilton.operations import (
     ActionMapping,
     DeviceResourceEffect,
@@ -23,6 +24,10 @@ from culsma_driver_hamilton.instruments.pipetting.models import (
 class HamiltonTransferTranslator(
     TransferOperationTranslator[HamiltonDeviceContext, HamiltonTransferPayload]
 ):
+    def __init__(self, tip_selector=None, tip_lifecycle=None):
+        self.tip_selector = tip_selector if tip_selector is not None else TipSelector()
+        self.tip_lifecycle = tip_lifecycle if tip_lifecycle is not None else TipLifecycle()
+
     accepted_requirements = ('spread', 'aseptic')
 
     def resolve_constraints(self, intent):
@@ -127,7 +132,7 @@ class HamiltonTransferTranslator(
                 constraint_resolutions=resolutions)
             return TransferPlan(intent.step_id, payload,
                 tuple(ActionMapping(s.action_id, s.aliquot_index) for s in strokes),
-                tip_resource_effects(context, strokes), context.environment_id, intent.span)
+                self.tip_lifecycle.resource_effects(context, strokes), context.environment_id, intent.span)
         minimum, maximum = Decimal(str(context.min_volume_uL)), Decimal(
             str(context.max_volume_uL)
         )
@@ -182,15 +187,14 @@ class HamiltonTransferTranslator(
             if any(t.supports(volume) for t in methods):
                 amounts = [volume]
             elif same_well_mix or not available or volume <= max(t.maximum_uL for t in available):
-                select_tip(context.tip_capabilities, consumed, volume, intent, held_index=held, methods=methods)
+                self.tip_selector.select(context.tip_capabilities, consumed, volume, intent, held_index=held, methods=methods)
                 raise AssertionError('unreachable')
             else:
                 largest = max(methods, key=lambda t: t.maximum_uL)
                 amounts = self.stroke_volumes(float(volume), Decimal(str(largest.minimum_uL)),
                     Decimal(str(largest.maximum_uL)), quantum, len(available), intent)
             for amount in amounts:
-                tip = select_tip(context.tip_capabilities, consumed, amount, intent,
-                                 held_index=held if same_well_mix else None, methods=methods)
+                tip = self.tip_selector.select(context.tip_capabilities, consumed, amount, intent, held_index=held if same_well_mix else None, methods=methods)
                 pickup = tip.index != held
                 if strokes and held is not None and pickup:
                     strokes[-1] = replace(strokes[-1], eject=True)
@@ -225,7 +229,7 @@ def advance_context(
                 used.add(stroke.tip_index)
             elif stroke.tip_index not in used:
                 raise ValueError('A reused tip must already have been picked')
-    expected = tip_resource_effects(context, plan.payload.strokes)
+    expected = TipLifecycle().resource_effects(context, plan.payload.strokes)
     if plan.resource_effects != expected:
         raise ValueError("plan tip effects do not match its strokes")
     return replace(
@@ -260,3 +264,6 @@ def prepare_sequence(translator, transfers, context, profile, predecessors, aspi
         indices[intent.step_id] = len(plans)
         plans.append(plan)
     return tuple(plans), current
+
+# Compatibility re-export; production calls the owning class directly.
+from .tips.selection import select_tip, tip_resource_effects

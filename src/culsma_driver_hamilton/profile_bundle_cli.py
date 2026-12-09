@@ -1,4 +1,5 @@
 """Inspect/install Hamilton JSON profiles or compare DA/DD trace requests with a model."""
+from culsma_driver_hamilton.repositories.handoff_profiles import HandoffProfileRepository
 import argparse
 from dataclasses import asdict
 import json
@@ -6,7 +7,6 @@ from pathlib import Path
 
 from .hardware_profile_models import MountedTraverseProfile
 from culsma_driver_hamilton.instruments.pipetting.traverse_models import mounted_route_evidence, request_traverse
-from .repositories.handoff_profiles import bundle_store, install_bundle, parse_bundle, read_bytes
 
 
 def main(argv=None):
@@ -27,13 +27,14 @@ def main(argv=None):
         if name == 'verify-mounted-route':
             verify.add_argument('--eject-id', required=True, type=int)
     args = parser.parse_args(argv)
+    repository = HandoffProfileRepository()
     try:
         if args.action == 'install':
-            result = install_bundle(args.bundle, bundle_store())
+            result = repository.install_bundle(args.bundle)
         elif args.action == 'inspect':
-            result = list(parse_bundle(read_bytes(args.bundle)))
+            result = list(repository.parse_bundle(repository.read_bytes(args.bundle)))
         else:
-            model = parse_bundle(read_bytes(args.bundle)).get(args.model)
+            model = repository.parse_bundle(repository.read_bytes(args.bundle)).get(args.model)
             if not isinstance(model, MountedTraverseProfile):
                 raise ValueError('Select a traverse profile model')
             if args.action == 'verify-mounted-route':

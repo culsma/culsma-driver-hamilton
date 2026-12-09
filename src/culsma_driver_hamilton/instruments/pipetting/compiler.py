@@ -1,4 +1,5 @@
 """Compile resolved transfers as one method; no CULS parsing or device submission."""
+from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import TipLifecycle
 
 from dataclasses import replace
 from hashlib import sha256
@@ -141,9 +142,6 @@ def validate_profile(
     validate_layout_bindings(context, profile)
 
 
-from .tips.lifecycle import shared_mix_continuations, validate_tip_lifecycle
-
-
 class HamiltonTransferCompiler:
     def __init__(
         self,
@@ -184,8 +182,7 @@ class HamiltonTransferCompiler:
         transfer_ids = set(ids)
         if tuple(step for step in order if step in transfer_ids) != ids:
             raise MethodPreparationError('HAM_BATCH_INPUT_INVALID', 'Transfer order differs from batch order')
-        continuing = shared_mix_continuations(transfers, order, context.max_volume_uL, traverses or {},
-                                             profile.mix_with_dispense_tip)
+        continuing = TipLifecycle().find_mix_continuations(transfers, order, context.max_volume_uL, traverses or {}, profile.mix_with_dispense_tip)
         predecessors={step:ids[i-1] for i,step in enumerate(ids) if i and step in continuing}
         if profile.channel_batches:
             from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
@@ -230,3 +227,7 @@ class HamiltonTransferCompiler:
     def configured_plans(self, transfers, context, profile, predecessors, aspiration, liquid_methods):
         from .planning import prepare_sequence
         return prepare_sequence(self.translator, transfers, context, profile, predecessors, aspiration, liquid_methods)
+
+# Preserve names re-exported by the pre-existing public modules.
+from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import shared_mix_continuations
+from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import validate_tip_lifecycle

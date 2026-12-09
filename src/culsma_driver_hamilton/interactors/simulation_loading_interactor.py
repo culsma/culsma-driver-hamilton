@@ -3,6 +3,7 @@
 Only starting quantities are imported. Actions and outcomes remain independently
 decoded and executed by the local model; persistent test fixtures are untouched.
 """
+from culsma_driver_hamilton.instruments.pipetting.tips.configuration import TipConfiguration
 from copy import deepcopy
 from decimal import Decimal
 
@@ -96,11 +97,10 @@ class HamiltonSimulationLoadingInteractor:
             return
         from .device_layout_interactor import HamiltonDeviceLayoutInteractor
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
-        from culsma_driver_hamilton.instruments.pipetting.tips.configuration import configured_tip_capabilities
         from culsma_driver_hamilton.instruments.pipetting.liquid_methods import HamiltonLiquidMethods
         placements = HamiltonDeviceLayoutInteractor.project(configuration['layout'])
         addresses = HamiltonTipInventoryInteractor().addresses(execution['tips'])
-        tips = configured_tip_capabilities(execution, placements, HamiltonDeviceLayoutInteractor.models, addresses)
+        tips = TipConfiguration().capabilities(execution, placements, HamiltonDeviceLayoutInteractor.models, addresses)
         methods = HamiltonLiquidMethods(execution, {name:p['model'] for name,p in placements.items()})
         raw['profile']['tip_methods'] = {tip.resource_id: dict(minimum_uL=tip.minimum_uL,
             maximum_uL=tip.maximum_uL,capacity_uL=tip.capacity_uL,
