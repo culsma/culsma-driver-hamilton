@@ -1,0 +1,37 @@
+{
+  "channel": {
+    "id": "independent-channel-1",
+    "index": 1,
+    "model": "hamilton_star_1000ul",
+    "min_volume_uL": 1,
+    "max_volume_uL": 1000,
+    "volume_resolution_uL": 0.1
+  },
+  "tips": {
+    "labware": "small_stock",
+    "available_positions": [
+      "1",
+      "2",
+      "large_stock/1",
+      "large_stock/2"
+    ]
+  },
+  "tip_methods": {
+    "TIP_50ulF_L.rck": {
+      "volume_profile": {
+        "id": "star_1000ul_core_50ul_volume",
+        "revision": 1,
+        "sha256": "c41651f5af77396ec12be7386500034e62c41e5914d1f600eef69a9d17bfbb9c"
+      },
+      "liquid_class": "Tip_50ulFilter_Water_DispenseJet_Empty"
+    },
+    "ST_L.rck": {
+      "volume_profile": {
+        "id": "star_1000ul_core_300ul_volume",
+        "revision": 1,
+        "sha256": "1dd7703cc7168b4039f6ed01639be94fd20fcd8d77ff140c78cc1c4351c55bec"
+      },
+      "liquid_class": "StandardVolume_Water_DispenseJet_Empty"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 """Project independent geometry records into the aspiration calculator."""
-from ..aspiration.geometry import number
+from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import number
 
 
 def vessel_geometry(record, positions):

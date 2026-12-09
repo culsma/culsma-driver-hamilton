@@ -5,8 +5,8 @@ from culsma_driver_hamilton.interactors.device_setup_interactor import HamiltonD
 from culsma_driver_hamilton.repositories.device_setup import FileHamiltonDeviceSetupRepository
 from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
 from culsma_driver_hamilton.interactors.processing_interactor import HamiltonProcessingConfigurationInteractor
-from culsma_driver_hamilton.interactors.motion_interactor import HamiltonMotionConfigurationInteractor
-from culsma_driver_hamilton.translators.transfer import HamiltonTransferTranslator
+from culsma_driver_hamilton.instruments.plate_transport.interactors import HamiltonMotionConfigurationInteractor
+from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransferTranslator
 from culsma_driver_hamilton.models import MethodPreparationError
 
 
@@ -21,7 +21,7 @@ class HamiltonConfigurationSnapshotInteractor:
         return self.describe(configuration, profile)
 
     def transfer_assessor(self, path, revision):
-        from culsma_driver_hamilton.interactors.aspiration_preflight_interactor import HamiltonAspirationPreflightInteractor
+        from culsma_driver_hamilton.instruments.pipetting.aspiration.preflight import HamiltonAspirationPreflightInteractor
         profile = build_configuration_profile()
         configuration = HamiltonDeviceSetupInteractor(FileHamiltonDeviceSetupRepository(), profile).execute(path)
         if HamiltonDeviceSetupInteractor.configuration_revision(configuration) != revision:
@@ -36,11 +36,14 @@ class HamiltonConfigurationSnapshotInteractor:
         capabilities = processing.capabilities(configuration)
         drivers = {'pipetting': ('transfer',), **processing.instrument_drivers(mode, local_vortex=self.local_vortex)}
         drivers['plate_transport'] = ('labware_move',)
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+        stock = HamiltonTipInventoryInteractor().resources(configuration['execution'])
+        resources = {(rack or tip_resource): len(positions) for rack, positions in stock.items()}
         return DeviceConfigurationSnapshot(
             configuration['device_id'], mode,
             HamiltonDeviceSetupInteractor.configuration_revision(configuration),
             (configuration['device_id'] + ':pipettor',), 'unverified',
-            {tip_resource: len(tips['available_positions'])},
+            resources,
             HamiltonDeviceLayoutInteractor(profile).geometries(configuration['layout']), 1,
             capabilities,
             ExecutionFeedbackCapabilities(('operation', 'batch')),

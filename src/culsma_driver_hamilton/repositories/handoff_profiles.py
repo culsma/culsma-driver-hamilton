@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile
 
 from ..hardware_profile_models import HamiltonHardwareProfileRef, MountedTraverseProfile
 from ..models import MethodPreparationError
-from ..pipette_traverse import PipetteTraverse
+from culsma_driver_hamilton.instruments.pipetting.traverse_models import PipetteTraverse
 
 SCHEMA = 'hamilton_mounted_handoff_v1'
 TRAVERSE_SCHEMA = 'hamilton_mounted_pipette_traverse_v1'

@@ -1,5 +1,5 @@
 """Compose typed operations into one mode-specific method with shared sessions."""
-from .exchange_library_interactor import INCLUDE, exchange_library
+from culsma_driver_hamilton.instruments.plate_transport.exchange_library import INCLUDE, exchange_library
 from ..execution_context import HamiltonExecutionContext
 from copy import copy, deepcopy
 from dataclasses import asdict, is_dataclass, replace
@@ -12,11 +12,11 @@ from ..models import MethodArtifact, MethodPreparationError
 from ..operations import ResolvedContainerRef
 from ..processing_models import HamiltonCentrifugeIntent, HamiltonThermalHoldIntent, HamiltonOrbitalShakeIntent
 from ..operations.sdk_notice import sdk_notice
-from ..hsl import make_hsl_artifact
-from .motion_method_interactor import HamiltonTransportMethodInteractor
-from .hsl_actions_interactor import hsl_string, hsl_number
-from .cytomat_environment_interactor import HamiltonCytomatEnvironmentInteractor
-from .hhs_parallel_interactor import HamiltonHHSParallelInteractor
+from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
+from culsma_driver_hamilton.instruments.plate_transport.method import HamiltonTransportMethodInteractor
+from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string, hsl_number
+from culsma_driver_hamilton.instruments.incubator.environment import HamiltonCytomatEnvironmentInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.parallel import HamiltonHHSParallelInteractor
 
 
 class HamiltonBatchPreparationInteractor:
@@ -41,7 +41,7 @@ class HamiltonExecutionBatchInteractor:
         return sha256(json.dumps({'intent': asdict(prepared.intent), 'report': prepared.report,
             'revision': prepared.configuration_revision, 'mode': prepared.mode,
             'tips': [prepared.start_tip_index, prepared.tip_count],
-            'initial_motion': prepared.initial_motion, 'final_motion': prepared.final_motion,
+            'initial_motion': getattr(prepared, 'initial_motion', None), 'final_motion': getattr(prepared, 'final_motion', None),
             'artifacts': [(a.name, a.sha256, sha256(a.content).hexdigest()) for a in prepared.artifacts]},
             sort_keys=True, allow_nan=False).encode()).hexdigest()
 
@@ -98,7 +98,7 @@ class HamiltonExecutionBatchInteractor:
         kinds, transfers, modules = [], [], {}
         magnetic = d.magnetic.settings is not None and d.magnetic.settings['execution'] == 'venus_simulation' and any(getattr(op.intent, 'capability', None) == 'magnetic_separation' for op in operations)
         if magnetic:
-            from .passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+            from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
             magnetic_method = HamiltonPassiveMagnetMethodInteractor(d)
             magnetic_kinds, routed = magnetic_method.validate_operations(step_id, operations, allow_processing=True)
             modules['magnet'] = {**deepcopy(d.magnetic.settings), 'routed': {op.intent.step_id: route for op, route in zip(operations, routed)}}
@@ -167,11 +167,11 @@ class HamiltonExecutionBatchInteractor:
             if operations[0].description.get('channel_batches',{}).get('batches'):
                 program['channel_batches']=operations[0].description['channel_batches']
             settings = deepcopy(d.configuration['execution'])
-            settings['tips']['available_positions'] = d.tip_positions[d.next_tip_index:]
+            settings['tips']['available_positions'] = d.remaining_tip_positions()
             if magnetic:
                 tip_profiles = magnetic_method.transfer_profiles(settings, operations)
                 clearances = magnetic_method.clearance_profiles(operations, routed, tip_profiles)
-            from ..aspiration.selection import batch_selection
+            from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import batch_selection
             aspiration = batch_selection(d.transfer_assessor, operations, routed if magnetic else (False,) * len(operations))
             compilation, layout, _ = d.preparer.compile(program, d.execution_layout(clearances), settings, physical,
                 clearances=clearances, aspiration=aspiration,
@@ -193,7 +193,7 @@ class HamiltonExecutionBatchInteractor:
         hhs_pool = isinstance(d.configuration.get('processing', {}).get('hhs'), list)
         parallel_waves = HamiltonHHSParallelInteractor().waves(operations, kinds, modules) if hhs_pool else ()
         processing_settings = [*modules.values(), *modules.get('hhs', {}).get('step_settings', {}).values()]
-        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
         channel_summary=HamiltonMultichannel().execution_summary(next(a.content.decode() for a in artifacts
             if a.name=='execution_batch_generated.hsl'), artifacts)
         report = {'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
@@ -213,6 +213,10 @@ class HamiltonExecutionBatchInteractor:
             report['transport_profile'] = modules['cytomat']['transport_profile']
             report['transport_simulated'] = d.configuration['mode'] == 'simulation'
         report['simulation_clock'] = simulation_clock.report()
+        if compilation:
+            report.update(d.preparer.tip_selection_report(compilation))
+            if 'tip_methods' in d.configuration['execution']:
+                report['tip_stock_fingerprint'] = d.tip_stock_fingerprint()
         if magnetic and d.mounted:
             report.update(magnet_model=d.mounted.support_model, mounted_placement=magnetic_method.placement_report(tip_profiles, clearances))
         if modules.get('centrifuge', {}).get('transport_profile') == 'native_instance_exchange_v1':
@@ -234,10 +238,12 @@ class HamiltonExecutionBatchInteractor:
         if (saved is None or saved[0] is not prepared or saved[1] != self.fingerprint(prepared)
                 or prepared.configuration_revision != d.revision or prepared.start_tip_index != d.next_tip_index
                 or prepared.report.get('tip_load_id','initial') != d.tip_load_id
+                or ('tip_methods' in d.configuration['execution'] and prepared.tip_count
+                    and prepared.report.get('tip_stock_fingerprint') != d.tip_stock_fingerprint())
                 or (prepared.initial_motion is not None and prepared.initial_motion != d.motion.state)):
             raise MethodPreparationError('HAM_BATCH_PLAN_STALE', 'Prepared sequence, tips or placement changed')
         return {**deepcopy(prepared.report), 'step_id': prepared.intent.step_id,
-                'resource_requirements': {d.tip_resource: prepared.tip_count},
+                'resource_requirements': d.tip_requirements(prepared),
                 'artifact_hashes': {a.name: a.sha256 for a in prepared.artifacts}, 'execution_status': 'prepared'}
 
     def execute(self, prepared, attempt_id):
@@ -257,13 +263,13 @@ class HamiltonExecutionBatchInteractor:
             outcome, count = 'unknown', 0
         if outcome == 'completed' and count != prepared.tip_count or outcome == 'rejected' and count:
             outcome = 'unknown'
-        d.next_tip_index += count
+        consumed_resources = d.record_tip_consumption(prepared, outcome, count, result.evidence)
         if prepared.initial_motion is not None:
             d.motion.finish_batch(prepared.initial_motion, prepared.final_motion, outcome)
-        from ..pipetting_monitoring import liquid_verification
+        from culsma_driver_hamilton.instruments.pipetting.monitoring import liquid_verification
         return {'outcome': outcome, 'mode': prepared.mode, 'step_id': prepared.intent.step_id,
                 'configuration_revision': d.revision,
-                'consumed_resources': {d.tip_resource: count} if count else {},
+                'consumed_resources': consumed_resources,
                 'payload': {'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
                             'operation_kind': 'execution_batch', 'member_step_ids': list(prepared.intent.member_step_ids),
                             'backend': deepcopy(result.evidence), 'liquid_verification':liquid_verification(result.evidence), 'feedback_scope': 'batch',
@@ -272,7 +278,7 @@ class HamiltonExecutionBatchInteractor:
                                if 'mounted_placement' in prepared.report else {})}}
 
     def transfer_fragment(self, fragment, entries, profile, *, cleanup=False):
-        from ..pipetting_monitoring import HamiltonPipettingMonitoringEmitter
+        from culsma_driver_hamilton.instruments.pipetting.monitoring import HamiltonPipettingMonitoringEmitter
         monitoring = HamiltonPipettingMonitoringEmitter()
         serializer = self.device.preparer.compiler.emitter.serializer
         declarations, body = [], []
@@ -347,10 +353,10 @@ class HamiltonExecutionBatchInteractor:
         has_magnet = 'magnet' in modules
         magnet_method = None
         if has_magnet:
-            from .passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+            from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
             magnet_method = HamiltonPassiveMagnetMethodInteractor(self.device)
         mounted_magnet = bool(magnet_method and magnet_method.deck_transport)
-        from .deck_transport_method_interactor import HamiltonDeckTransportMethodInteractor
+        from culsma_driver_hamilton.instruments.plate_transport.deck_method import HamiltonDeckTransportMethodInteractor
         deck_transport = magnet_method.deck_transport if magnet_method else None
         if hhs_exchange and deck_transport is None:
             deck_transport = HamiltonDeckTransportMethodInteractor()
@@ -366,12 +372,12 @@ class HamiltonExecutionBatchInteractor:
         fragments, entries, records = {}, {}, {}
         channel_skipped=set()
         if compilation:
-            from ..pipetting_monitoring import HamiltonPipettingMonitoringEmitter
+            from culsma_driver_hamilton.instruments.pipetting.monitoring import HamiltonPipettingMonitoringEmitter
             monitoring = HamiltonPipettingMonitoringEmitter()
             if compilation.profile.monitoring.enabled:
                 header += monitoring.headers()
             monitored_fragments = []
-            from ..operations.pipetting.catalog import method_includes, method_libraries
+            from culsma_driver_hamilton.instruments.pipetting.catalog import method_includes, method_libraries
             directory, libraries, entries = method_libraries(compilation.artifacts)
             artifacts.update({a.name: a for a in libraries})
             header += method_includes(directory, (e['name'] for e in entries.values()
@@ -388,7 +394,7 @@ class HamiltonExecutionBatchInteractor:
                     fragments[fragment.plan.step_id] = body
             contract = monitoring.contract(monitored_fragments, compilation.profile)
             if compilation.profile.channel_batches:
-                from ..operations.pipetting.channel_batch_emission import HamiltonChannelBatchEmission
+                from culsma_driver_hamilton.instruments.pipetting.channel_batch_emission import HamiltonChannelBatchEmission
                 declarations,fragments,channel_skipped,contract=HamiltonChannelBatchEmission().render_transfer_groups(
                     monitored_fragments,compilation.profile,entries,self.device.preparer.compiler.emitter.serializer,
                     cleanup=True, placements=layout.placements)
@@ -506,7 +512,7 @@ class HamiltonExecutionBatchInteractor:
         if has_hig:
             body += ['HiGCheck("WRAPPER_DISPATCH",HSLHiGCentrifugeLib::OverrideSimulation(hslFalse));',
                      f'HiGCheck("CONNECT",{execution.hig_connection(modules["centrifuge"]["adapter_id"])}); higOpen=hslTrue;', 'Stopped();']
-        from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+        from culsma_driver_hamilton.instruments.heater_shaker.pool import HamiltonHHSPoolInteractor
         if 'hhs' in kinds and not hhs_pool:
             body += HamiltonHHSPoolInteractor().prelude(modules['hhs'], execution)
         if 'cytomat' in kinds:
@@ -553,7 +559,7 @@ class HamiltonExecutionBatchInteractor:
                     body += ['HomeEmpty();']
                 if hig_exchange:
                     if '1' in buckets:
-                        from .centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
+                        from culsma_driver_hamilton.instruments.centrifuge.balance import HamiltonCentrifugeBalanceInteractor
                         body += HamiltonCentrifugeBalanceInteractor().load(buckets['1'], 1)
                     body += ['Stopped(); HiGCheck("OPEN_FOR_LOAD",HSLHiGCentrifugeLib::OpenShield(0));',
                         f'TRANSPORTCONTROLLER::IPG_DeckToCentrifuge(ML_STAR,{hsl_string(buckets["0"])});',

@@ -1,7 +1,7 @@
 """Translate the selected execution mode into vendor parameters, without routing."""
 from dataclasses import dataclass
 from .models import MethodPreparationError
-from .interactors.hsl_actions_interactor import hsl_string
+from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string
 
 
 @dataclass(frozen=True)

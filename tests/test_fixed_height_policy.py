@@ -4,8 +4,8 @@ from copy import deepcopy
 import pytest
 
 from culsma_driver_hamilton.assembly import build_configuration_profile, build_program_bundle_preparer
-from culsma_driver_hamilton.aspiration.profiles import AspirationProfiles
-from culsma_driver_hamilton.aspiration.selection import StrokeSelection
+from culsma_driver_hamilton.instruments.pipetting.aspiration.profiles import AspirationProfiles
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import StrokeSelection
 from processing_fixture import ProgramBundleFixture
 
 

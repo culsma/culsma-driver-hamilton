@@ -4,7 +4,7 @@ import re
 import pytest
 from processing_fixture import multichannel_inputs
 from culsma_driver_hamilton.assembly import build_program_bundle_preparer
-from culsma_driver_hamilton.compilation_artifacts import validate_compilation_result
+from culsma_driver_hamilton.instruments.pipetting.compilation_artifacts import validate_compilation_result
 
 
 def test_eight_channels_are_one_native_aspirate_and_dispense_with_individual_volumes():
@@ -119,9 +119,9 @@ def test_native_monitoring_preserves_all_channel_results_before_aborting():
 def test_channel_receipts_do_not_mark_unfinished_members_complete():
     import json
     from types import SimpleNamespace
-    from culsma_driver_hamilton.compilation_artifacts import build_compilation_manifest
+    from culsma_driver_hamilton.instruments.pipetting.compilation_artifacts import build_compilation_manifest
     from culsma_driver_hamilton.models import MethodArtifact
-    from culsma_driver_hamilton.operations.pipetting.channel_receipts import HamiltonChannelReceipts
+    from culsma_driver_hamilton.instruments.pipetting.channel_receipts import HamiltonChannelReceipts
     result,_,_=build_program_bundle_preparer().compile(*multichannel_inputs())
     _,_,events=simulate_compilation(result)
     raw=json.dumps(build_compilation_manifest(result)).encode()
@@ -254,7 +254,7 @@ def test_scalar_fallback_uses_an_available_channel():
 
 
 def test_raised_plate_preserves_eight_channels_and_retracts_each_phase():
-    from culsma_driver_hamilton.operations.pipetting.traverse import MountedTravel
+    from culsma_driver_hamilton.instruments.pipetting.traverse import MountedTravel
     preparer = build_program_bundle_preparer()
     preparer.mounted_travel = MountedTravel(182.7, 205.7, 25, 42.5, 10)
     result, _, _ = preparer.compile(*multichannel_inputs(), mounted_steps=tuple(f'step{i}' for i in range(8)))
@@ -292,7 +292,7 @@ def test_raised_sparse_channels_without_channel_one_and_scalar_source_access():
 @pytest.mark.parametrize('fault', ['missing_retract', 'low_retract', 'wrong_destination', 'wrong_mask'])
 def test_model_rejects_broken_emitted_raised_routes(fault):
     from dataclasses import replace
-    from culsma_driver_hamilton.hsl import make_hsl_artifact
+    from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
     from culsma_driver_hamilton.simulation.models import SimulationError
     args = list(multichannel_inputs())
     if fault in ('missing_retract', 'low_retract'):

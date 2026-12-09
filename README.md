@@ -4,6 +4,14 @@ Developer design is maintained in the [Culsma design workspace](../culsma-design
 
 This driver translates CULS plan steps into VENUS methods for a commissioned VANTAGE station. Culsma OS hosts the driver and retains responsibility for loading, scheduling, cancellation and run receipts. Configure the Windows workstation with the `hamilton-venus` provider.
 
+Implementation owners live under `culsma_driver_hamilton/instruments/`: `pipetting`,
+`magnet`, `centrifuge`, `incubator`, `heater_shaker`, and `plate_transport`.
+Pipetting owns tip selection, stock state, aspiration and native method generation.
+`culsma_driver_hamilton.integrations.culsma_os` adapts the existing OS ports; registered CLI/plugin names
+remain unchanged. Earlier instrument module paths retain compatibility exports;
+OS integration imports now use the nested package above.
+See the [instrument boundaries and CLI contract](../culsma-design/architecture/automation/hamilton-instrument-modules.md).
+
 ## Installation
 
 Build with `python -m build` and install the resulting wheel in the OS Python environment. Install Hamilton VENUS and the libraries for each instrument separately. Commission the deck, labware, loading and hardware profiles in OS before preparing a run. Operator-supplied layouts and methods can contain site-specific data.

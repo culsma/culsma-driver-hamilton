@@ -2,13 +2,13 @@
 import json
 import re
 from pathlib import PurePosixPath
-from ..compilation_models import (HamiltonArtifactSpec, HamiltonEnvironmentConfiguration,
+from culsma_driver_hamilton.instruments.pipetting.compilation_models import (HamiltonArtifactSpec, HamiltonEnvironmentConfiguration,
     HamiltonHslProfile, HamiltonLayoutContract, HamiltonLayoutObject)
-from ..compiler import validate_profile
-from ..pipetting_monitoring import PipettingMonitoring
+from culsma_driver_hamilton.instruments.pipetting.compiler import validate_profile
+from culsma_driver_hamilton.instruments.pipetting.monitoring import PipettingMonitoring
 from ..models import MethodPreparationError
 from ..repositories.environment import HamiltonEnvironmentArtifactRepository
-from ..transfer_models import HamiltonContainerBinding, HamiltonDeviceContext, HamiltonLiquidPosition
+from culsma_driver_hamilton.instruments.pipetting.models import HamiltonContainerBinding, HamiltonDeviceContext, HamiltonLiquidPosition
 
 
 def require_config_fields(value, required: set[str], location: str) -> dict:

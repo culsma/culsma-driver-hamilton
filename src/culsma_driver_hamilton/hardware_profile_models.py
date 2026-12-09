@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from .pipette_traverse import PipetteTraverse
+from culsma_driver_hamilton.instruments.pipetting.traverse_models import PipetteTraverse
 
 
 class HamiltonGripSide(StrEnum):

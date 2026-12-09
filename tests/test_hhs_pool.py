@@ -8,8 +8,8 @@ import pytest
 from test_processing_load_sequence import station
 from test_hhs_rounds import station as native_station
 from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
-from culsma_driver_hamilton.interactors.hhs_pool_interactor import HamiltonHHSPoolInteractor
-from culsma_driver_hamilton.interactors.heater_shaker_interactor import HamiltonHeaterShakerConfigurationInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.pool import HamiltonHHSPoolInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.interactors import HamiltonHeaterShakerConfigurationInteractor
 from culsma_driver_hamilton.interactors.processing_interactor import HamiltonProcessingConfigurationInteractor
 from culsma_driver_hamilton.interactors.simulation_loading_interactor import HamiltonSimulationLoadingInteractor
 from culsma_driver_hamilton.models import MethodPreparationError
@@ -148,7 +148,7 @@ def test_independent_connections_and_interruption_preserve_device_identity(tmp_p
 @pytest.mark.parametrize('mode',['simulation','physical'])
 def test_each_module_uses_its_own_native_exchange_endpoint(mode):
     from culsma_driver_hamilton.interactors.execution_batch_interactor import HamiltonExecutionBatchInteractor
-    from culsma_driver_hamilton.interactors.hhs_method_interactor import HamiltonHHSMethodInteractor
+    from culsma_driver_hamilton.instruments.heater_shaker.method import HamiltonHHSMethodInteractor
     config=native_station();config['mode']=mode
     first=config['processing']['hhs']
     entries=[{**first,'module_id':f'hhs_{i}','device_index':i+1,'device_count':4,'transport_endpoint':f'dock_{i}'} for i in range(4)]
@@ -171,7 +171,7 @@ def test_each_module_uses_its_own_native_exchange_endpoint(mode):
 
 def test_instrument_catalogue_exposes_each_device_and_both_facets(tmp_path):
     pytest.importorskip('culsma_os')
-    from culsma_hamilton_os.interactors.module_methods import HamiltonModuleMethodInteractor
+    from culsma_driver_hamilton.integrations.culsma_os.interactors.module_methods import HamiltonModuleMethodInteractor
     from culsma_driver_hamilton.interactors.instrument_settings_interactor import HamiltonInstrumentSettingsInteractor
     device,_,_=pool_station(tmp_path)
     settings=list(HamiltonInstrumentSettingsInteractor(None).modules(device.configuration))

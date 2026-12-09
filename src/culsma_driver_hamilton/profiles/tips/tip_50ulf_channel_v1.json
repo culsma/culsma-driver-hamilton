@@ -1,0 +1,17 @@
+{
+  "id": "tip_50ulf_channel",
+  "revision": 1,
+  "model": "TIP_50ulF_L.rck",
+  "channel_id": "independent-channel-1",
+  "channel_index": 1,
+  "liquid_class": "Tip_50ulFilter_Water_DispenseJet_Empty",
+  "aspiration_monitoring": "disabled",
+  "liquid_level": "capacitive",
+  "definition_sha256": "45b30fe240c9d70af7ca855a3130ffd5392f7b9448226abc15c6a43c249bd243",
+  "container_models": [
+    "ABg_96_VB_DWP_2200ul",
+    "SMP_CAR_32_EPIL_A01_2.0mLTubes.rck",
+    "RGT_CONT_60ML_BC_A00"
+  ],
+  "tip_container_sha256": "e89c62e56b0ddeeb2dd608cb6ee10d4f3bd00b593d118393f1116c7e24de5db0"
+}

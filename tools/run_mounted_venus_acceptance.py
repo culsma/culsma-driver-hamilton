@@ -36,7 +36,7 @@ def main():
     from culsma_os.driver_framework.execution_mode import ExecutionMode, ExecutionSelection
     from culsma_os.program_manager.models import HostBuildContext, RunRequest
     from culsma_os.program_manager.interactors.compilation import CompilationInteractor
-    from culsma_hamilton_os.providers import HamiltonOSDeviceFactory
+    from culsma_driver_hamilton.integrations.culsma_os.providers import HamiltonOSDeviceFactory
 
     work = Path(os.environ["LOCALAPPDATA"]) / "CulsmaOS" / ("mounted-sim-" + ROOT.name)
     work.mkdir(exist_ok=False)

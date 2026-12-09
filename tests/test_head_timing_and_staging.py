@@ -4,9 +4,9 @@ import json
 import pytest
 from processing_fixture import multichannel_inputs
 from culsma_driver_hamilton.assembly import build_program_bundle_preparer
-from culsma_driver_hamilton.compilation_artifacts import validate_compilation_result
-from culsma_driver_hamilton.operations.pipetting.timing import PipettingTiming, repeated_cycle_break_even, schedule_cost
-from culsma_driver_hamilton.operations.pipetting.head_selection import HamiltonHeadSelection
+from culsma_driver_hamilton.instruments.pipetting.compilation_artifacts import validate_compilation_result
+from culsma_driver_hamilton.instruments.pipetting.timing import PipettingTiming, repeated_cycle_break_even, schedule_cost
+from culsma_driver_hamilton.instruments.pipetting.head_selection import HamiltonHeadSelection
 from culsma_driver_hamilton.simulation.interactors import HamiltonMethodDecodeInteractor, HamiltonTransferSimulationInteractor
 from culsma_driver_hamilton.simulation.models import SimulationCompatibilityProfile, SimulationState, SimulationError
 
@@ -145,14 +145,14 @@ def test_multiple_dependency_windows_reuse_empty_support_but_not_consumed_tips()
 
 
 def test_staging_groups_only_compatible_source_and_destination_geometry():
-    from culsma_driver_hamilton.operations.pipetting.tip_staging import HamiltonTipStaging
+    from culsma_driver_hamilton.instruments.pipetting.tip_staging import HamiltonTipStaging
     aligned = compile_staged(count=16,timing=timing_settings(channel_liquid=100))
     choices = HamiltonHeadSelection().choose(aligned.fragments,aligned.profile)
     prep = [p for p in choices[0].phases if p.purpose=='tip_staging']
     assert len(prep)==4 and all(len(p.members)==8 for p in prep)
     # Exactly two groups of eight tips; explicit (empty) rack does not mutate.
     assert aligned.profile.head96.supports['support'] == []
-    from culsma_driver_hamilton.transfer_models import HamiltonLiquidPosition
+    from culsma_driver_hamilton.instruments.pipetting.models import HamiltonLiquidPosition
     original = aligned.fragments[0]
     moved = HamiltonTipStaging().move_tip_to_support(original,HamiltonLiquidPosition('support','90'),3)
     assert len(moved.actions)==2 and all(a.channel_index==3 and a.stroke.volume_uL==0 for a in moved.actions)
@@ -186,7 +186,7 @@ def test_wrong_target_order_cannot_be_fixed_by_tip_staging_alone():
 
 
 def test_cost_table_coverage_and_report_expose_unknowns_and_switches():
-    from culsma_driver_hamilton.operations.pipetting.multichannel_emission import HamiltonMultichannelEmission
+    from culsma_driver_hamilton.instruments.pipetting.multichannel_emission import HamiltonMultichannelEmission
     result = compile_staged(count=16)
     choices = HamiltonHeadSelection().choose(result.fragments,result.profile)
     phases = tuple(p for c in choices for p in c.phases)
@@ -203,7 +203,7 @@ def test_cost_table_coverage_and_report_expose_unknowns_and_switches():
 
 def test_tip_staging_candidate_generation_preserves_input_inventory():
     from copy import deepcopy
-    from culsma_driver_hamilton.operations.pipetting.tip_staging import HamiltonTipStaging
+    from culsma_driver_hamilton.instruments.pipetting.tip_staging import HamiltonTipStaging
     result = compile_staged(count=9,slots=[1,3,7,9,25,48,59,80,96],timing=timing_settings(channel_liquid=100))
     before = deepcopy(result.profile)
     choices = HamiltonTipStaging().candidates(result.fragments,result.profile,HamiltonHeadSelection())

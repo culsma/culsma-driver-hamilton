@@ -9,7 +9,7 @@ from ..hardware_profile_models import HamiltonHardwareProfileRef, HamiltonResolv
 from ..repositories.handoff_profiles import bundle_store, load_geometry, load_traverse
 from ..layout_models import HamiltonLayoutCatalogue
 from ..models import MethodPreparationError
-from ..operations.pipetting.traverse import MountedTravel
+from culsma_driver_hamilton.instruments.pipetting.traverse import MountedTravel
 from ..labware_profiles.catalogue import LabwareProfiles
 from ..repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
 
@@ -135,7 +135,7 @@ class HamiltonHardwareResolutionInteractor:
             raise MethodPreparationError('HAM_HARDWARE_DEFINITION_CHANGED', path)
 
     def validate_transfer(self, configuration, container_model, execution):
-        from .tip_inventory_interactor import HamiltonTipInventoryInteractor
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         layout = configuration['layout']
         rows = {row['id']: row for row in layout['layout']['objects']}
         racks = {rack for rack, _ in HamiltonTipInventoryInteractor().addresses(execution['tips'])}
@@ -145,12 +145,21 @@ class HamiltonHardwareResolutionInteractor:
         channel = execution['channel']
         monitoring = execution['pipetting'].get('monitoring', {})
         tip_model = tip_models.pop()
+        from culsma_driver_hamilton.instruments.pipetting.liquid_methods import HamiltonLiquidMethods
+        methods = HamiltonLiquidMethods(execution, {rack: rows[rack]['model'] for rack in racks})
+        registered_liquid = any(rule['tip_model'] == tip_model
+            and rule['liquid_class'] == execution['liquid_class']
+            and rule['dispense_mode'] == execution['pipetting']['dispense_mode']
+            and rule['liquid_level'] == monitoring.get('liquid_level') for rule in methods.rules)
+        # A registered material method changes liquid handling, not the native
+        # tip/vessel geometry. Keep channel and monitoring compatibility checks.
+        liquid_criteria = {} if registered_liquid else {'liquid_class': execution['liquid_class']}
         try:
             reference = self.profiles.select('tips', model=tip_model,
                 container_models=container_model,
                 channel_id=channel['id'], channel_index=channel['index'],
-                liquid_class=execution['liquid_class'], aspiration_monitoring=monitoring.get('aspiration'),
-                liquid_level=monitoring.get('liquid_level'))
+                aspiration_monitoring=monitoring.get('aspiration'),
+                liquid_level=monitoring.get('liquid_level'), **liquid_criteria)
         except MethodPreparationError as error:
             if error.code != 'HAM_HARDWARE_PROFILE_MATCH_INVALID':
                 raise

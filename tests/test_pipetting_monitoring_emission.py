@@ -1,6 +1,6 @@
 """Bounded HSL monitoring bodies preserve per-channel evidence and failure paths."""
 from types import SimpleNamespace
-from culsma_driver_hamilton.pipetting_monitoring import HamiltonPipettingMonitoringEmitter
+from culsma_driver_hamilton.instruments.pipetting.monitoring import HamiltonPipettingMonitoringEmitter
 
 
 def test_monitoring_helper_checks_missing_duplicate_and_channel_error_results():

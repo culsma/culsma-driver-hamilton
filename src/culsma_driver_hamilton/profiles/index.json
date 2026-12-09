@@ -425,8 +425,50 @@
     "sha256": "195ea3a03b76a294ca78c6101a9d1cc332c4db7f04607faeec07fe9b9e870503"
   },
   "material_liquid_methods": {
-    "path": "liquids/material_methods_v1.json",
+    "path": "liquids/material_methods_v2.json",
+    "revision": 2,
+    "sha256": "59dfe4445fb1ed384b4f7da8558180d09bdabdfe0c5a8bff38a13365b4de9b21",
+    "previous": [
+      {
+        "path": "liquids/material_methods_v1.json",
+        "revision": 1,
+        "sha256": "abaf90e564407d61deecc5c0f0fa036c112a189927209dbd7befd6e76d7f9172"
+      }
+    ]
+  },
+  "ml_star_tip_50ulf_l_rck": {
+    "path": "labware/ml_star_tip_50ulf_l_rck.json",
     "revision": 1,
-    "sha256": "abaf90e564407d61deecc5c0f0fa036c112a189927209dbd7befd6e76d7f9172"
+    "sha256": "fe59d72286aec3fcac44b7e089f65c0d3526239bcfe5da2d5976361276d0744f"
+  },
+  "tip_50ulf_channel": {
+    "path": "tips/tip_50ulf_channel_v1.json",
+    "revision": 1,
+    "sha256": "fb7fe4f6f45f4f42f181d405bc65e03ab0ee5f4d2e6a23548b51238b9d8a6d22"
+  },
+  "abgene_home_50ulf": {
+    "path": "clearance/abgene_home_50ulf_v1.json",
+    "revision": 1,
+    "sha256": "ba8e6a13321ad0b7a56de305f201fe0f60a01649f89bde9e4148b02ed6df3cd0"
+  },
+  "abgene_x96_50ulf": {
+    "path": "clearance/abgene_x96_50ulf_v1.json",
+    "revision": 1,
+    "sha256": "2c890be9dcf8ed1799489e088b4ab4b87295c796540ff8c4a6d1efc1d4424e65"
+  },
+  "star_1000ul_core_50ul_volume": {
+    "path": "pipetting_volumes/star_1000ul_core_50ul_volume_v1.json",
+    "revision": 1,
+    "sha256": "c41651f5af77396ec12be7386500034e62c41e5914d1f600eef69a9d17bfbb9c"
+  },
+  "star_1000ul_core_300ul_volume": {
+    "path": "pipetting_volumes/star_1000ul_core_300ul_volume_v1.json",
+    "revision": 1,
+    "sha256": "1dd7703cc7168b4039f6ed01639be94fd20fcd8d77ff140c78cc1c4351c55bec"
+  },
+  "star_1000ul_core_1000ul_volume": {
+    "path": "pipetting_volumes/star_1000ul_core_1000ul_volume_v1.json",
+    "revision": 1,
+    "sha256": "d26a1f63cc702f5bd479df0aacb373e771da0a2f602bbccdc0276ec9a02dd415"
   }
 }

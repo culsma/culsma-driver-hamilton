@@ -20,29 +20,18 @@ class HamiltonProfileMethodContext:
         indexed = {b.reference.container_id: b for b in bindings}
         if len(indexed) != len(bindings): raise ModuleProfileError('PROFILE_BINDINGS_AMBIGUOUS')
         if hasattr(intent, 'aliquots'):
-            # Applicability needs stroke volumes before the run has a loading snapshot.
-            # Use the compiler's splitter without constructing an executable method.
-            from decimal import Decimal
-            from culsma_driver_hamilton.translators.transfer import HamiltonTransferTranslator
-            converted = intent
-            execution = self.configuration['execution']
-            channel = execution['channel']
-            tip_model = labwares[execution['tips']['labware']]['model']
-            maximum = min(channel['max_volume_uL'], self.device_layout.models[tip_model].tip_capacity_uL)
-            available = len(self.tip_positions) - self.next_tip_index
-            draws = []
-            translator = HamiltonTransferTranslator()
-            resolution = channel['volume_resolution_uL']
-            quantum = Decimal(str(resolution)) if resolution is not None else None
-            for aliquot in converted.aliquots:
-                draws.extend(translator.stroke_volumes(aliquot.volume_uL, Decimal(str(channel['min_volume_uL'])),
-                    Decimal(str(maximum)), quantum,
-                    available-len(draws), converted))
-            volumes = tuple(map(float, draws))
+            from culsma_driver_hamilton.instruments.pipetting.interactors import prepare_transfer
+            execution = deepcopy(self.configuration['execution'])
+            execution['tips']['available_positions'] = self.remaining_tip_positions()
+            plan = prepare_transfer(intent, execution, labwares, bindings,
+                                    self.configuration.get('well_positions'))
+            volumes = tuple(stroke.volume_uL for stroke in plan.payload.strokes)
             source = tuple(sorted({labwares[indexed[a.source.container_id].labware]['model'] for a in intent.aliquots}))
             destination = (labwares[indexed[intent.target.container_id].labware]['model'],)
-            tip = (labwares[self.station_configuration['execution']['tips']['labware']]['model'],)
-            from culsma_driver_hamilton.interactors.magnetic_interactor import HamiltonMagneticInteractor
+            capabilities = plan.payload.planning_context.tip_capabilities
+            tip = (tuple(dict.fromkeys(capabilities[stroke.tip_index].model for stroke in plan.payload.strokes))
+                   if capabilities else (labwares[execution['tips']['labware']]['model'],))
+            from culsma_driver_hamilton.instruments.magnet.interactors import HamiltonMagneticInteractor
             magnetic = HamiltonMagneticInteractor.is_flowthrough(intent)
             return ProfileOperationContext(run_id, intent.step_id,
                 'magnetic_flowthrough_transfer' if magnetic else 'transfer', source, destination, tip,

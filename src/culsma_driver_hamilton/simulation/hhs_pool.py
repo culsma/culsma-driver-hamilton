@@ -18,7 +18,7 @@ class HHSPoolSimulation:
         if (not isinstance(candidates,(list,tuple)) or any(not isinstance(p,str) or not p for p in candidates)
                 or len(set(candidates)) != len(candidates) or profile.labware not in candidates):
             raise SimulationError('HAM_LOCAL_HHS_PROFILE_INVALID')
-        from ..interactors.hhs_method_interactor import HamiltonHHSMethodInteractor
+        from culsma_driver_hamilton.instruments.heater_shaker.method import HamiltonHHSMethodInteractor
         HamiltonHHSMethodInteractor().validate_parameters('thermal_hold',37,2,profile.connection_type,
             profile.device_count,profile.device_index,profile.peripherybox_node)
         return replace(profile,labwares=tuple(candidates))

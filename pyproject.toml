@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "culsma-driver-hamilton"
-version = "0.1.3rc6"
+version = "0.1.3rc7.dev8"
 description = "Culsma Hamilton VENUS driver for pipetting, transport and peripheral instruments"
 readme = "README.md"
 license = "Apache-2.0 AND MIT"
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "src/culsma_driver_hamilton/operations/pipetting/sdk/LICENSE.txt"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "src/culsma_driver_hamilton/instruments/pipetting/sdk/LICENSE.txt"]
 requires-python = ">=3.11"
 dependencies = ["culsma>=1.0.8"]
 
@@ -21,20 +21,20 @@ culsma-hamilton-profiles = "culsma_driver_hamilton.profile_bundle_cli:main"
 hamilton-layout = "culsma_driver_hamilton.assembly:build_configuration_profile"
 
 [project.entry-points."culsma.os_devices"]
-hamilton-venus = "culsma_hamilton_os.providers:HamiltonOSDeviceFactory"
+hamilton-venus = "culsma_driver_hamilton.integrations.culsma_os.providers:HamiltonOSDeviceFactory"
 # Existing station records resolve to the same in-process VENUS driver.
-hamilton-agent = "culsma_hamilton_os.providers:HamiltonOSDeviceFactory"
-hamilton-local = "culsma_hamilton_os.providers:HamiltonLocalOSDeviceFactory"
+hamilton-agent = "culsma_driver_hamilton.integrations.culsma_os.providers:HamiltonOSDeviceFactory"
+hamilton-local = "culsma_driver_hamilton.integrations.culsma_os.providers:HamiltonLocalOSDeviceFactory"
 
 [project.entry-points."culsma.program_executors"]
-hamilton-venus = "culsma_hamilton_os.providers:HamiltonLanguageProgramExecutorFactory"
-hamilton-agent = "culsma_hamilton_os.providers:HamiltonLanguageProgramExecutorFactory"
+hamilton-venus = "culsma_driver_hamilton.integrations.culsma_os.providers:HamiltonLanguageProgramExecutorFactory"
+hamilton-agent = "culsma_driver_hamilton.integrations.culsma_os.providers:HamiltonLanguageProgramExecutorFactory"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-culsma_driver_hamilton = ["labware/Culsma/*.rck", "labware/Culsma/*.ctr", "labware/Culsma/*.json", "fault_catalog.json", "templates/catalog.json", "templates/head96*/*.hsl", "templates/head96*/*.stp", "operations/pipetting/sdk/*", "operations/pipetting/travel.json", "templates/hig_transport/*.json", "profiles/*.json", "profiles/*/*.json"]
+culsma_driver_hamilton = ["labware/Culsma/*.rck", "labware/Culsma/*.ctr", "labware/Culsma/*.json", "fault_catalog.json", "templates/catalog.json", "templates/head96*/*.hsl", "templates/head96*/*.stp", "instruments/pipetting/sdk/*", "instruments/pipetting/travel.json", "templates/hig_transport/*.json", "profiles/*.json", "profiles/*/*.json"]
 
 "culsma_driver_hamilton.venus" = ["station-sdk.json"]
 "culsma_driver_hamilton.venus.initialization" = ["*.hsl", "*.stp"]

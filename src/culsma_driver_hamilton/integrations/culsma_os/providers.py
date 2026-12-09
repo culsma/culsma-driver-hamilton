@@ -2,14 +2,14 @@
 import json
 import os
 from pathlib import Path
-from culsma_driver_hamilton.translators.transfer import HamiltonTransferTranslator
+from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransferTranslator
 from culsma_driver_hamilton.assembly import build_program_bundle_preparer, build_configuration_profile
 from culsma_driver_hamilton.interactors.device_setup_interactor import HamiltonDeviceSetupInteractor
 from culsma_driver_hamilton.repositories.device_setup import FileHamiltonDeviceSetupRepository
 from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
-from culsma_driver_hamilton.interactors.agent_transfer_interactor import HamiltonAgentTransferInteractor
+from culsma_driver_hamilton.instruments.pipetting.execution import HamiltonAgentTransferInteractor
 from culsma_driver_hamilton.interactors.processing_interactor import HamiltonProcessingConfigurationInteractor
-from culsma_driver_hamilton.interactors.motion_interactor import HamiltonMotionConfigurationInteractor
+from culsma_driver_hamilton.instruments.plate_transport.interactors import HamiltonMotionConfigurationInteractor
 from culsma_driver_hamilton.repositories.motion import FileHamiltonMotionStateRepository
 
 
@@ -91,6 +91,11 @@ class HamiltonLocalSimulationBackendFactory:
 
 
 class HamiltonOSDeviceFactory:
+    def build_compiler(self):
+        from culsma_driver_hamilton.assembly import build_transfer_compiler
+        from .compilation import HamiltonCompilationAdapter, HamiltonCompilationInteractor
+        return HamiltonCompilationInteractor(HamiltonCompilationAdapter(build_transfer_compiler()))
+
     def execution_implementations(self):
         from culsma_os.driver_framework.execution_mode import (
             SimulationExecutionImplementation, PhysicalExecutionImplementation)

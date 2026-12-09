@@ -1,0 +1,30 @@
+{
+  "schema": "hamilton_tip_volume_v1",
+  "id": "star_1000ul_core_1000ul_volume",
+  "revision": 1,
+  "channel_model": "hamilton_star_1000ul",
+  "tip_models": [
+    "HTF_L",
+    "HTF_P",
+    "HT_L.rck"
+  ],
+  "scope": "Published operating ranges only; not a firmware limit or liquid-specific recovery calibration. Applies to standard CO-RE tips on STAR 1000 uL independent channels, not MagPip, Slim, Rocket or multi-probe heads.",
+  "channel_range": {
+    "min_volume_uL": 1,
+    "max_volume_uL": 1000,
+    "source": {
+      "title": "Hamilton Microlab STAR Brochure B-2201-01, 01/2022",
+      "location": "https://info.hamiltoncompany.com/view/449349329/20-21/",
+      "locator": "pp. 20–21, Individual Channels: 1000 uL channels"
+    }
+  },
+  "tip_range": {
+    "min_volume_uL": 10,
+    "max_volume_uL": 1000,
+    "source": {
+      "title": "Hamilton Consumables Catalog B-2401-02",
+      "location": "https://assets-robotics.hamiltoncompany.com/000_Knowledge_Center/Brochures-ROB/B-2401-02_Consumables-Catalog.pdf?v=1746172286#page=11",
+      "locator": "PDF page 11, 1000 uL CO-RE, standard volume range (not MagPip)"
+    }
+  }
+}

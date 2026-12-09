@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from ..models import MethodPreparationError
-from .hsl_actions_interactor import hsl_string
+from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string
 
 
 class HamiltonSimulationClockInteractor:

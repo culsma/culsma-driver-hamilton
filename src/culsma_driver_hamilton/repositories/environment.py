@@ -2,7 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 from typing import Protocol
-from ..compilation_models import HamiltonArtifactSpec
+from culsma_driver_hamilton.instruments.pipetting.compilation_models import HamiltonArtifactSpec
 from ..models import MethodArtifact, MethodPreparationError
 
 

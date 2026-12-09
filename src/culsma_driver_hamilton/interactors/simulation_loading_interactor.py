@@ -12,13 +12,17 @@ from ..simulation.models import SimulationError
 class HamiltonSimulationLoadingInteractor:
     def build_loadout(self, template, configuration, catalogue, loadout, supplies):
         raw = deepcopy(template)
-        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        self.configure_tip_methods(raw, configuration)
+        from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
         raw['profile']['available_channels'] = list(HamiltonMultichannel().channels(configuration)['available'])
         tip_models = configuration['execution']['channel'].get('head96', {}).get('tip_models', {})
-        from ..operations.pipetting.liquid_methods import HamiltonLiquidMethods
+        from culsma_driver_hamilton.instruments.pipetting.liquid_methods import HamiltonLiquidMethods
         from .device_layout_interactor import HamiltonDeviceLayoutInteractor
         methods = HamiltonLiquidMethods(configuration['execution'], {name: p['model'] for name, p in HamiltonDeviceLayoutInteractor.project(configuration['layout']).items()})
-        raw['profile']['liquid_classes'] = list(dict.fromkeys([*raw['profile']['liquid_classes'], *methods.classes_for(configuration['execution']['tips']['labware'])]))
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+        racks = {rack for rack, _ in HamiltonTipInventoryInteractor().addresses(configuration['execution']['tips'])}
+        raw['profile']['liquid_classes'] = list(dict.fromkeys([*raw['profile']['liquid_classes'],
+            *(liquid for rack in sorted(racks) for liquid in methods.classes_for(rack))]))
         if tip_models:
             raw['profile']['head96_liquid_classes'] = {liquid: original for model in tip_models.values()
                 for original, liquid in model['liquid_classes'].items() if original in raw['profile']['liquid_classes']}
@@ -69,11 +73,11 @@ class HamiltonSimulationLoadingInteractor:
                 vessels[key]['volume_uL'] = str(volume)
         tips = configuration['execution']['tips']
         declared = [s for s in supplies if s['kind'] == 'tips']
-        if (len(declared) != 1 or declared[0]['id'] != tips['labware']
-                or declared[0]['positions'] != tips['available_positions']
-                or declared[0]['model'] != catalogue['supplies'][0]['model']):
+        expected = {s['id']:(s['model'], s['positions']) for s in catalogue['supplies'] if s['kind'] == 'tips'}
+        if (len(declared) != len(expected)
+                or {s['id']:(s['model'],s['positions']) for s in declared} != expected):
             raise SimulationError('HAM_SIMULATION_LOADING_TIPS_INVALID')
-        from .tip_inventory_interactor import HamiltonTipInventoryInteractor
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         old.update(vessels=vessels, aliases=aliases,
             available_tips=['/'.join(address) for address in HamiltonTipInventoryInteractor().addresses(tips)])
         if catalogue.get('aspiration_methods'):
@@ -84,6 +88,28 @@ class HamiltonSimulationLoadingInteractor:
         if tip_models and 'Head96/default_waste' not in raw['state']['waste_positions']:
             raw['state']['waste_positions'].append('Head96/default_waste')
         return raw
+
+    def configure_tip_methods(self, raw, configuration):
+        """Carry installed model ranges into the independently checked liquid model."""
+        execution = configuration['execution']
+        if 'tip_methods' not in execution:
+            return
+        from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+        from culsma_driver_hamilton.instruments.pipetting.tips.configuration import configured_tip_capabilities
+        from culsma_driver_hamilton.instruments.pipetting.liquid_methods import HamiltonLiquidMethods
+        placements = HamiltonDeviceLayoutInteractor.project(configuration['layout'])
+        addresses = HamiltonTipInventoryInteractor().addresses(execution['tips'])
+        tips = configured_tip_capabilities(execution, placements, HamiltonDeviceLayoutInteractor.models, addresses)
+        methods = HamiltonLiquidMethods(execution, {name:p['model'] for name,p in placements.items()})
+        raw['profile']['tip_methods'] = {tip.resource_id: dict(minimum_uL=tip.minimum_uL,
+            maximum_uL=tip.maximum_uL,capacity_uL=tip.capacity_uL,
+            liquid_classes=list(methods.classes_for(tip.resource_id))) for tip in tips}
+        if tips:
+            raw['profile'].update(min_volume_uL=str(min(t.minimum_uL for t in tips)),
+                max_volume_uL=str(max(t.maximum_uL for t in tips)),
+                tip_capacity_uL=str(max(t.capacity_uL for t in tips)),
+                volume_resolution_uL=str(execution['channel']['volume_resolution_uL']))
 
     def configure_peripherals(self, raw, configuration):
         """Use the station's installed modules, including for old bundled templates."""
@@ -103,7 +129,7 @@ class HamiltonSimulationLoadingInteractor:
                 raw['profile'].pop(profile_key, None)
                 continue
             if module_key == 'hhs' and isinstance(processing[module_key], list):
-                from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+                from culsma_driver_hamilton.instruments.heater_shaker.pool import HamiltonHHSPoolInteractor
                 entries = [s for s in HamiltonHHSPoolInteractor().settings(configuration) if s['labware']]
                 profiles = {s['module_id']: {'profile_id': defaults['hhs'], 'labware': s['labware'][0],
                     'labwares': list(s['labware']), **{k: s[k] for k in ('connection_type','device_count','device_index','peripherybox_node')}}
@@ -142,7 +168,7 @@ class HamiltonSimulationLoadingInteractor:
             raw['state'].pop('cytomat_slots', None)
 
     def configure_tube_vortex(self, raw, configuration):
-        from .tube_vortex_interactor import HamiltonTubeVortexConfigurationInteractor
+        from culsma_driver_hamilton.instruments.heater_shaker.tube_vortex import HamiltonTubeVortexConfigurationInteractor
         settings = HamiltonTubeVortexConfigurationInteractor().validate(configuration)
         if settings is None or not settings['labware']:
             raw['profile'].pop('hhs_vortex', None)
@@ -158,7 +184,7 @@ class HamiltonSimulationLoadingInteractor:
         settings = configuration.get('processing', {}).get('cytomat_tubes')
         if settings is None:
             return
-        from .cytomat_tube_interactor import HamiltonCytomatTubeConfigurationInteractor
+        from culsma_driver_hamilton.instruments.incubator.tubes import HamiltonCytomatTubeConfigurationInteractor
         settings = HamiltonCytomatTubeConfigurationInteractor().validate(configuration)
         if not settings['labware']:
             raw['profile'].pop('cytomat_tubes', None)

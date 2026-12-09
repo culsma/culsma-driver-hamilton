@@ -2,13 +2,13 @@
 from copy import deepcopy
 from ..layout_models import HamiltonLayoutCatalogue
 from .device_layout_interactor import HamiltonDeviceLayoutInteractor
-from .motion_interactor import HamiltonMotionConfigurationInteractor
+from culsma_driver_hamilton.instruments.plate_transport.interactors import HamiltonMotionConfigurationInteractor
 from .processing_interactor import HamiltonProcessingConfigurationInteractor
 
 
 class HamiltonWorkspaceInteractor:
     def __init__(self, configuration, layout_profile, transfer_assessor=None):
-        from .aspiration_preflight_interactor import HamiltonAspirationPreflightInteractor
+        from culsma_driver_hamilton.instruments.pipetting.aspiration.preflight import HamiltonAspirationPreflightInteractor
         self.transfer_assessor = (HamiltonAspirationPreflightInteractor(configuration, layout_profile)
                                   if transfer_assessor is None else transfer_assessor)
         self.configuration = configuration
@@ -48,10 +48,11 @@ class HamiltonWorkspaceInteractor:
                                      if self.motion_settings is not None and name == self.motion_settings['labware'] else {})}})
         tips = self.configuration['execution']['tips']
         tip_location = placements.get(tips['labware'])
-        from .tip_inventory_interactor import HamiltonTipInventoryInteractor
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         tip_addresses = HamiltonTipInventoryInteractor().addresses(tips)
         racks = tuple(dict.fromkeys(rack for rack, _ in tip_addresses))
-        if tip_location is not None and any(rack not in placements or placements[rack]['model'] != tip_location['model'] for rack in racks):
+        configured = 'tip_methods' in self.configuration['execution']
+        if tip_location is not None and any(rack not in placements or (not configured and placements[rack]['model'] != tip_location['model']) for rack in racks):
             raise ValueError('HAM_BUNDLE_TIPS_INVALID: Tip pool must use installed racks of the same model')
         supplies=[] if tip_location is None else [{'id': tips['labware'], 'kind': 'tips', 'available': len(tips['available_positions']),
             'required':None,'requirement_status':'checked_during_driver_preparation','model':tip_location['model'],
@@ -66,6 +67,15 @@ class HamiltonWorkspaceInteractor:
             tip_model = models[tip_location['model']]
             if tip_model.tip_capacity_uL is not None:
                 supplies[0]['tip_capacity_uL'] = tip_model.tip_capacity_uL
+        if configured:
+            resources = HamiltonTipInventoryInteractor().resources(self.configuration['execution'])
+            supplies = [{'id': rack, 'kind': 'tips', 'available': len(positions),
+                'required': None, 'requirement_status': 'checked_during_driver_preparation',
+                'model': placements[rack]['model'], 'positions': positions,
+                'display': self.presentation(placements[rack]['model']),
+                'tip_capacity_uL': models[placements[rack]['model']].tip_capacity_uL,
+                **{key: placements[rack][key] for key in ('carrier','site','track')}}
+                for rack, positions in resources.items()]
         from .device_setup_interactor import HamiltonDeviceSetupInteractor
         rules = self.transfer_assessor.simulation_rules(self.configuration['execution']['capacities_uL'], racks)
         return {**({'aspiration_methods': rules} if rules else {}), 'schema': 'culsma_workspace_catalogue_v1', 'locations': locations,

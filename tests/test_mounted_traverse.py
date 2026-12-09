@@ -5,18 +5,18 @@ from types import SimpleNamespace
 import pytest
 
 from culsma_driver_hamilton.assembly import build_transfer_compiler
-from culsma_driver_hamilton.compilation_artifacts import validate_compilation_result
-from culsma_driver_hamilton.compilation_models import HamiltonHslProfile
+from culsma_driver_hamilton.instruments.pipetting.compilation_artifacts import validate_compilation_result
+from culsma_driver_hamilton.instruments.pipetting.compilation_models import HamiltonHslProfile
 from culsma_driver_hamilton.interactors.hardware_resolution_interactor import HamiltonHardwareResolutionInteractor
 from culsma_driver_hamilton.interactors.execution_batch_interactor import HamiltonExecutionBatchInteractor
-from culsma_driver_hamilton.interactors.passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
 from culsma_driver_hamilton.models import MethodArtifact, MethodPreparationError
 from culsma_driver_hamilton.operations import ResolvedContainerRef, TransferAliquot, TransferIntent
-from culsma_driver_hamilton.operations.pipetting.catalog import method_libraries
-from culsma_driver_hamilton.pipette_traverse import PipetteTraverse, mounted_route_evidence, wire_field_values
-from culsma_driver_hamilton.operations.pipetting.traverse import MountedTravel
+from culsma_driver_hamilton.instruments.pipetting.catalog import method_libraries
+from culsma_driver_hamilton.instruments.pipetting.traverse_models import PipetteTraverse, mounted_route_evidence, wire_field_values
+from culsma_driver_hamilton.instruments.pipetting.traverse import MountedTravel
 from culsma_driver_hamilton.repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
-from culsma_driver_hamilton.transfer_models import HamiltonContainerBinding, HamiltonDeviceContext, HamiltonLiquidPosition
+from culsma_driver_hamilton.instruments.pipetting.models import HamiltonContainerBinding, HamiltonDeviceContext, HamiltonLiquidPosition
 from tools.import_sdk_pipetting import sdk_section
 
 
@@ -111,7 +111,7 @@ def test_native_action_and_profile_bounds():
 
 
 def test_imported_binding_and_travel_fields():
-    from culsma_driver_hamilton.operations.pipetting.catalog import SdkPipettingCatalog
+    from culsma_driver_hamilton.instruments.pipetting.catalog import SdkPipettingCatalog
     files = {a.name: a.content for a in SdkPipettingCatalog().load()}
     native = sdk_section(files['pipetting_sdk/MountedTraverse.stp'], 'e9d1ea3b_d2ab_41b4_a25e9d1bea2c5972')
     assert b'l_strFWCommand' in native

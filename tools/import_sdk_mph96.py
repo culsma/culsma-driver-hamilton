@@ -1,6 +1,6 @@
 """Generate MPH96 transfer wrappers from the same pinned MIT SDK as the channels."""
 from hashlib import sha256
-from culsma_driver_hamilton.hsl import make_hsl_artifact
+from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
 from culsma_driver_hamilton.interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 from tools.import_sdk_station import sdk_record
 

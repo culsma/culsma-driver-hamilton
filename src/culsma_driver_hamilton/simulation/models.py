@@ -73,6 +73,7 @@ class SimulationCompatibilityProfile:
     available_channels: tuple[int, ...] = ()
     channel_coordinates: tuple = ()
     head96_liquid_classes: dict[str, str] = field(default_factory=dict)
+    tip_methods: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

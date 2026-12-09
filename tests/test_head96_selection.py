@@ -1,7 +1,7 @@
 """Normal transfer compilation chooses by volume, layout and actual loaded tips."""
 import pytest
 from culsma_driver_hamilton.assembly import build_program_bundle_preparer
-from culsma_driver_hamilton.compilation_artifacts import validate_compilation_result
+from culsma_driver_hamilton.instruments.pipetting.compilation_artifacts import validate_compilation_result
 from processing_fixture import multichannel_inputs
 
 
@@ -36,7 +36,7 @@ def test_head_selection_uses_native_methods(count, staged, expected):
     assert len({m.hsl_line for m in asp}) == (1 if expected else count//8)
     if expected:
         assert {m.channel_index for m in asp} == set(range(1, count+1))
-        from culsma_driver_hamilton.operations.pipetting.multichannel import HamiltonMultichannel
+        from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
         method = next(a for a in result.artifacts if a.name == result.entrypoint)
         summary = HamiltonMultichannel().execution_summary(method.content.decode('ascii'))
         assert summary['aspiration_batches'] == [{'head': 'CO-RE 96', 'positions': count}]
@@ -98,7 +98,7 @@ def test_prepared_row_support_uses_the_sdk_row_pickup_record():
 
 
 def test_geometry_distinguishes_translations_from_wrapping_or_missing_nozzles():
-    from culsma_driver_hamilton.operations.pipetting.head_selection import translated_grid, pickup_strip
+    from culsma_driver_hamilton.instruments.pipetting.head_selection import translated_grid, pickup_strip
     assert translated_grid((0,1,8,9), (8,9,16,17))
     assert not translated_grid((6,7), (7,8))
     assert pickup_strip(range(16)) == 'columns'
@@ -128,7 +128,7 @@ def test_full_plate_with_mixed_volumes_preserves_every_well_request(volumes):
 ])
 def test_one_lane_with_different_settings_cannot_share_the_head_stroke(phase, setting, value):
     from dataclasses import replace
-    from culsma_driver_hamilton.operations.pipetting.head_selection import HamiltonHeadSelection
+    from culsma_driver_hamilton.instruments.pipetting.head_selection import HamiltonHeadSelection
     result = compile_plate(16, staged=True)
     fragments = list(result.fragments)
     actions = list(fragments[-1].actions)
@@ -149,7 +149,7 @@ def test_cannot_publish_pickup_when_declared_support_is_one_tip_short(count):
 
 
 def test_tip_load_validation_checks_only_requested_positions_on_declared_supports():
-    from culsma_driver_hamilton.interactors.tip_inventory_interactor import HamiltonTipInventoryInteractor
+    from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
     from culsma_driver_hamilton.models import MethodPreparationError
     inventory = HamiltonTipInventoryInteractor()
     supports = {'support': ['1', '3']}

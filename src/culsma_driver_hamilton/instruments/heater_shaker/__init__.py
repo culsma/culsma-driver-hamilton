@@ -1,0 +1,1 @@
+"""Hamilton heater shaker implementation."""

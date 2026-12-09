@@ -1,0 +1,11 @@
+// Isolated water check: fill one empty well, then withdraw 200 uL.
+// Height and detection mode are calculated by the driver from profiles.
+let water = container(label="Water reservoir", capacity=60mL, load=[
+  content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):10mL
+]);
+let test_plate = plate(label="Low-volume water check", format=PlateFormat.WELL_96, capacity=2200uL);
+let source = test_plate[A2];
+let collected = test_plate[A3];
+source[0] << [water:207.5uL];
+collected[0] << [source[0]:200uL];
+return test_plate;

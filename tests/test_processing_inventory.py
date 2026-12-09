@@ -7,11 +7,11 @@ from types import SimpleNamespace
 import pytest
 
 from test_processing_load_sequence import station
-from culsma_driver_hamilton.interactors.cytomat_tube_interactor import HamiltonCytomatTubeInteractor, HamiltonCytomatTubeConfigurationInteractor
-from culsma_driver_hamilton.interactors.tube_vortex_interactor import HamiltonTubeVortexInteractor, HamiltonTubeVortexConfigurationInteractor
+from culsma_driver_hamilton.instruments.incubator.tubes import HamiltonCytomatTubeInteractor, HamiltonCytomatTubeConfigurationInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.tube_vortex import HamiltonTubeVortexInteractor, HamiltonTubeVortexConfigurationInteractor
 from culsma_driver_hamilton.interactors.simulation_loading_interactor import HamiltonSimulationLoadingInteractor
-from culsma_driver_hamilton.interactors.cytomat_exchange_method_interactor import HamiltonCytomatExchangeMethodInteractor, INSTANCE_EXCHANGE_PROFILE
-from culsma_driver_hamilton.interactors.magnetic_interactor import HamiltonMagneticInteractor
+from culsma_driver_hamilton.instruments.incubator.exchange import HamiltonCytomatExchangeMethodInteractor, INSTANCE_EXCHANGE_PROFILE
+from culsma_driver_hamilton.instruments.magnet.interactors import HamiltonMagneticInteractor
 from culsma_driver_hamilton.processing_models import HamiltonThermalHoldIntent, HamiltonVortexIntent, HamiltonMagneticIntent
 from culsma_driver_hamilton.operations import ResolvedContainerRef
 from culsma_driver_hamilton.models import MethodArtifact, MethodPreparationError
@@ -106,7 +106,7 @@ def test_native_magnet_methods_route_both_loads_and_supernatant(tmp_path):
     from processing_fixture import SyntheticLabwareRepository
     from culsma_driver_hamilton.repositories.labware import BundledHamiltonLabwareRepository
     from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
-    from culsma_driver_hamilton.interactors.passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+    from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
     from culsma_driver_hamilton.operations import TransferIntent, TransferAliquot
 
     device, _, bindings = station(tmp_path, 'magnet')
@@ -141,6 +141,21 @@ def test_native_magnet_methods_route_both_loads_and_supernatant(tmp_path):
     assert method.operation_plates(operations, kinds)['transfer_batch_B'] == 'batch_B'
     for prepared in (device.execution_batches.prepare('batch', tuple(operations)), method.prepare('direct', tuple(operations), 'plates', '3')):
         hsl = next(a.content.decode() for a in prepared.artifacts if a.name == prepared.report['entrypoint'])
+        # Both dispatch paths must bound the native main statement list.
+        # Magnetic-only methods previously bypassed the general batch fix.
+        main = hsl.split('method main() void {', 1)[1]
+        assert 'STEP_BEGIN' not in main
+        assert 'Channel_Aspirate' not in main
+        assert all(main.count(f'ExecuteStep{i}();') == 1 for i in range(len(operations)))
+        from culsma_driver_hamilton.simulation.interactors import HamiltonMethodDecodeInteractor
+        decoder = HamiltonMethodDecodeInteractor()
+        expanded = decoder.expand_step_functions(decoder.source(next(
+            a.content for a in prepared.artifacts if a.name == prepared.report['entrypoint'])))
+        begins = [line for _, line in expanded if '[CULSMA_BATCH] STEP_BEGIN ' in line]
+        assert len(begins) == len(operations)
+        assert begins == [f'Trace("[CULSMA_BATCH] STEP_BEGIN {step}");' for step in (
+            'hold_batch_B', 'transfer_batch_B', 'hold_batch_B/condition-release',
+            'hold_batch_A', 'transfer_batch_A', 'hold_batch_A/condition-release')]
         for name in ('batch_B', 'batch_A'):
             assert f'"{name}","culsma_magnet_plate_endpoint"' in hsl
             assert f'"culsma_magnet_plate_endpoint","{name}"' in hsl
@@ -157,7 +172,7 @@ def test_native_magnet_methods_route_both_loads_and_supernatant(tmp_path):
 
 
 def test_magnet_method_profile_has_no_sample_identity_parameter(tmp_path):
-    from culsma_hamilton_os.interactors.module_methods import HamiltonModuleMethodInteractor
+    from culsma_driver_hamilton.integrations.culsma_os.interactors.module_methods import HamiltonModuleMethodInteractor
     from culsma_driver_hamilton.interactors.instrument_settings_interactor import HamiltonInstrumentSettingsInteractor
     device, _, _ = station(tmp_path, 'magnet')
     config = deepcopy(device.configuration)
@@ -181,7 +196,7 @@ def test_magnet_method_profile_has_no_sample_identity_parameter(tmp_path):
     ('IPG_CytomatToDeck(ML_STAR,"batch_B")', 'IPG_CytomatToDeck(ML_STAR,"DWP96_D1")'),
 ])
 def test_cytomat_rejects_reverting_a_configured_argument_to_a_legacy_default(tmp_path, before, after):
-    from culsma_driver_hamilton.hsl import make_hsl_artifact
+    from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
     backend, content = native_cytomat_fixture(tmp_path)
     files, _ = HamiltonCytomatExchangeMethodInteractor().prepare(content, 37, 2,
         {'co2_percent':5, 'o2_percent':20, 'humidity_percent':90}, INSTANCE_EXCHANGE_PROFILE,
@@ -202,7 +217,7 @@ def test_native_magnet_batch_keeps_channels_after_endpoint_remapping(tmp_path, r
     from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
     from culsma_driver_hamilton.operations import TransferIntent, TransferAliquot
     from culsma_driver_hamilton.assembly import build_program_bundle_preparer
-    from culsma_driver_hamilton.operations.pipetting.traverse import MountedTravel
+    from culsma_driver_hamilton.instruments.pipetting.traverse import MountedTravel
     from culsma_os.device_manager.instruments.execution_models import MagneticSeparationIntent, MagneticReleaseIntent
     device, _, _ = station(tmp_path, 'magnet')
     config = deepcopy(device.configuration)
@@ -234,7 +249,7 @@ def test_native_magnet_batch_keeps_channels_after_endpoint_remapping(tmp_path, r
     if route == 'batch':
         prepared = owner.execution_batches.prepare('magnetic-eight', ops)
     else:
-        from culsma_driver_hamilton.interactors.passive_magnet_method_interactor import HamiltonPassiveMagnetMethodInteractor
+        from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
         prepared = HamiltonPassiveMagnetMethodInteractor(owner).prepare('magnetic-eight', ops, 'plates', '3')
     hsl = next(a.content.decode() for a in prepared.artifacts if a.name == prepared.report['entrypoint'])
     aspirates = [line for line in hsl.splitlines() if 'stepResults = CulsmaPipetting::Channel_Aspirate_002(' in line]

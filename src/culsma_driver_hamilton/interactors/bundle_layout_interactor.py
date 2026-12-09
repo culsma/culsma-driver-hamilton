@@ -6,7 +6,7 @@ from ..layout_models import HamiltonNativeSection
 from ..models import MethodArtifact
 from .layout_snapshot_interactor import HamiltonLayoutSnapshotInteractor
 from ..models import MethodPreparationError
-from ..transfer_models import HamiltonLiquidPosition
+from culsma_driver_hamilton.instruments.pipetting.models import HamiltonLiquidPosition
 
 
 class HamiltonBundleLayoutInteractor:

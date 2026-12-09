@@ -12,10 +12,10 @@ from pathlib import Path, PurePosixPath
 import re
 import zlib
 
-from ..aspiration.selection import remaining_after_aspiration
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import remaining_after_aspiration
 from ..device_models import HamiltonOperationOutcome
 from ..interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
-from ..operations.pipetting.catalog import SdkPipettingCatalog, library_directory
+from culsma_driver_hamilton.instruments.pipetting.catalog import SdkPipettingCatalog, library_directory
 from ..models import MethodPreparationError
 from .models import (CYTOMAT_FIXED_READBACK, DecodedAction, DecodedMethod, SimulationCompatibilityProfile, SimulationHiGProfile, SimulationHHSProfile, SimulationCytomatProfile,
                      SimulationError, SimulationResult, SimulationState, SimulationBundleRequest)
@@ -26,7 +26,7 @@ from .cytomat_exchange import EXCHANGE_LAYOUT_BODIES
 
 class HamiltonMethodDecodeInteractor:
     functions = {'Prep_Initialize_002': 'initialize', 'Channel_TipPickUp_001': 'tip_pickup',
-        'Channel_Aspirate_002': 'aspirate', 'Channel_Dispense_002': 'dispense',
+        'Channel_Aspirate_002': 'aspirate', 'Channel_AdaptiveAspirate': 'aspirate', 'Channel_Dispense_002': 'dispense',
         'Channel_TipOrNeedleEject_001': 'tip_eject'}
 
     def compact(self, line):
@@ -86,7 +86,7 @@ class HamiltonMethodDecodeInteractor:
         if sha256(raw).hexdigest() != SdkPipettingCatalog.manifest_digest:
             raise SimulationError('HAM_LOCAL_OEM_UNSUPPORTED')
         entries = json.loads(raw)['files']
-        from ..monitoring_recovery import HamiltonMonitoringRecovery
+        from culsma_driver_hamilton.instruments.pipetting.recovery import HamiltonMonitoringRecovery
         derived = {a.name: a.sha256 for a in HamiltonMonitoringRecovery().libraries(SdkPipettingCatalog().load())}
         signatures, includes = {}, set()
         for entry in entries:
@@ -606,6 +606,10 @@ class HamiltonMethodDecodeInteractor:
             registered = any(rule['labware'] == source.split('/')[0] and
                              rule['liquid_class'] == args['liquidClass'][1] for rule in profile.aspiration_methods)
         for name, (data_type, value) in args.items():
+            if name == 'livePolicy' and function == 'Channel_AdaptiveAspirate':
+                if data_type != 'string':
+                    raise SimulationError('HAM_LOCAL_PARAMETER_UNSUPPORTED', name)
+                continue  # profile table and selected result checked against actual inventory
             if registered and name in {'aspirateMode', 'capacitiveLLD', 'pressureLLD', 'liquidFollowing', 'submergeDepth',
                                        'liquidHeight', 'touchOff', 'aspPosAboveTouch'}:
                 if data_type != 'number':
@@ -639,7 +643,7 @@ class HamiltonMethodDecodeInteractor:
             volume = vector[profile.channel_index-1]
             if any(value != 0 for i, value in enumerate(vector) if i != profile.channel_index-1):
                 raise SimulationError('HAM_LOCAL_VOLUME_ARRAY_INVALID', 'Inactive channels must be zero')
-            if not Decimal(profile.min_volume_uL) <= volume <= Decimal(profile.max_volume_uL) or volume % Decimal(profile.volume_resolution_uL):
+            if not 0 < volume <= Decimal(profile.max_volume_uL) or volume % Decimal(profile.volume_resolution_uL):
                 raise SimulationError('HAM_LOCAL_VOLUME_OUT_OF_RANGE')
         parameters = tuple((name, format(v, 'f') if isinstance(v, Decimal) else str(v))
                            for name, (_, v) in args.items())
@@ -723,8 +727,14 @@ class HamiltonMethodDecodeInteractor:
         if processing_only and not (hig or hhs or cytomat):
             raise SimulationError('HAM_LOCAL_MODULE_PROFILE_REQUIRED')
         if any('CulsmaPipetting::MountedTraverse(' in v or 'CulsmaPipetting::MountedRetract(' in v for _, v in source):
-            from ..operations.pipetting.catalog import TRAVERSE_HEADERS
+            from culsma_driver_hamilton.instruments.pipetting.catalog import TRAVERSE_HEADERS
             includes |= {'#include' + json.dumps(name) for name in (*TRAVERSE_HEADERS, 'pipetting_sdk/MountedTraverse.hsl')}
+        if any(v == '#include"pipetting_sdk/Channel_AdaptiveAspirate.hsl"' for _, v in source):
+            includes |= {'#include' + json.dumps(name) for name in
+                         ('HSLDevLib.hsl', 'HSLSeqLib.hsl', 'HSLStrLib.hsl', 'HSLErrLib.hsl')}
+            # Monitoring headers are validated and stripped before this decoder.
+            if any(v == '#include"HSLMlStarStepReturnLib.hsl"' for _, v in source):
+                includes.add('#include"HSLMlStarStepReturnLib.hsl"')
         layout, declarations, body = self.framework(source, includes, batch, motion, hig, hhs, cytomat, cy_exchange, processing_only)
         if layout not in files or not layout.endswith('.lay'):
             raise SimulationError('HAM_LOCAL_LAYOUT_MISSING')
@@ -946,7 +956,7 @@ class HamiltonTransferSimulationInteractor:
             raise SimulationError('HAM_LOCAL_LOADOUT_INVALID')
         p = dict(raw['profile'])
         fields = set(SimulationCompatibilityProfile.__dataclass_fields__)
-        if (not fields-{'hig','hhs','hhs_modules','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods','available_channels','channel_coordinates','head96_liquid_classes'} <= set(p) <= fields
+        if (not fields-{'hig','hhs','hhs_modules','cytomat','magnetic','cytomat_tubes','hhs_vortex','aspiration_methods','available_channels','channel_coordinates','head96_liquid_classes','tip_methods'} <= set(p) <= fields
                 or type(p['channel_index']) is not int or not 1 <= p['channel_index'] <= 8):
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID')
         available = p.get('available_channels', (p['channel_index'],))
@@ -954,6 +964,8 @@ class HamiltonTransferSimulationInteractor:
                 or any(type(c) is not int or not 1 <= c <= 8 for c in available)):
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID', 'available_channels')
         p['available_channels'] = tuple(available)
+        from .tips import load_tip_methods
+        p['tip_methods'] = load_tip_methods(p.get('tip_methods', {}))
         hig = p.get('hig')
         if hig is not None:
             if (not isinstance(hig,dict) or set(hig)-{'labwares'}!={'profile_id','labware'}
@@ -995,7 +1007,7 @@ class HamiltonTransferSimulationInteractor:
                     raise SimulationError('HAM_LOCAL_MODULE_PROFILE_INVALID', key)
                 p[key] = replace(module, labwares=tuple(candidates))
         if p.get('hhs') is not None:
-            from ..interactors.hhs_method_interactor import HamiltonHHSMethodInteractor
+            from culsma_driver_hamilton.instruments.heater_shaker.method import HamiltonHHSMethodInteractor
             module = p['hhs']
             HamiltonHHSMethodInteractor().validate_parameters('thermal_hold', 37, 2, module.connection_type,
                 module.device_count, module.device_index, module.peripherybox_node)
@@ -1016,7 +1028,7 @@ class HamiltonTransferSimulationInteractor:
             p[key] = str(number(str(p[key])))
             if Decimal(p[key]) <= 0:
                 raise SimulationError('HAM_LOCAL_PROFILE_INVALID', key)
-        if Decimal(p['min_volume_uL']) > Decimal(p['max_volume_uL']) or Decimal(p['max_volume_uL']) > Decimal(p['tip_capacity_uL']):
+        if Decimal(p['max_volume_uL']) > Decimal(p['tip_capacity_uL']):
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID', 'Volume bounds')
         if not isinstance(p['profile_id'], str) or not p['profile_id']:
             raise SimulationError('HAM_LOCAL_PROFILE_INVALID')
@@ -1090,7 +1102,7 @@ class HamiltonTransferSimulationInteractor:
         if not volume.is_finite() or not held.is_finite() or held < 0:
             raise SimulationError('HAM_LOCAL_STATE_INVALID')
         if action.kind in ('aspirate','dispense') and (
-                not Decimal(profile.min_volume_uL) <= volume <= Decimal(profile.max_volume_uL)
+                not 0 < volume <= Decimal(profile.max_volume_uL)
                 or volume % Decimal(profile.volume_resolution_uL)):
             raise SimulationError('HAM_LOCAL_VOLUME_OUT_OF_RANGE')
         if action.kind == 'initialize':
@@ -1125,6 +1137,9 @@ class HamiltonTransferSimulationInteractor:
             vessel = state.vessels[state.aliases[action.location]]
             inventory, capacity = Decimal(vessel['volume_uL']), Decimal(vessel['capacity_uL'])
             if action.kind == 'aspirate':
+                from .tips import validate_tip_aspiration
+                validate_tip_aspiration(profile, state.tip_identity, volume, held,
+                                        dict(action.parameters).get('liquidClass'))
                 remaining = remaining_after_aspiration(inventory, volume)
                 if remaining < 0 or held+volume > Decimal(profile.tip_capacity_uL):
                     raise SimulationError('HAM_LOCAL_INVENTORY_INSUFFICIENT')

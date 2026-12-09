@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from culsma_driver_hamilton.venus.simulation.progress import VenusRunProgress
 from culsma_driver_hamilton.interactors.run_progress_interactor import HamiltonRunProgressInteractor
-from culsma_driver_hamilton.interactors.agent_transfer_interactor import HamiltonAgentTransferInteractor
+from culsma_driver_hamilton.instruments.pipetting.execution import HamiltonAgentTransferInteractor
 from culsma_driver_hamilton.remote_models import RemoteMethodRequest
 
 

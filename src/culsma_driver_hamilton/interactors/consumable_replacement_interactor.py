@@ -10,7 +10,7 @@ class HamiltonConsumableReplacementInteractor:
     def describe(self):
         c=self.configuration; tips=c['execution']['tips']
         supported=c['mode']=='simulation' and getattr(self.backend,'supports_tip_loads',False) and bool(tips['labware'])
-        from .tip_inventory_interactor import HamiltonTipInventoryInteractor
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         supported = supported and all(rack == tips['labware'] for rack, _ in HamiltonTipInventoryInteractor().addresses(tips))
         base={'supported':bool(supported),'device_id':c['device_id'],'mode':c['mode'],
               'resource_id':tips['labware'],'position_choices':list(tips['available_positions']),

@@ -1,11 +1,11 @@
 """Compose Hamilton processing capabilities without importing OS implementations."""
-from .centrifuge_interactor import HamiltonCentrifugeConfigurationInteractor
-from .heater_shaker_interactor import HamiltonHeaterShakerConfigurationInteractor
-from .incubation_interactor import HamiltonIncubationConfigurationInteractor
-from .cytomat_tube_interactor import HamiltonCytomatTubeConfigurationInteractor
+from culsma_driver_hamilton.instruments.centrifuge.interactors import HamiltonCentrifugeConfigurationInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.interactors import HamiltonHeaterShakerConfigurationInteractor
+from culsma_driver_hamilton.instruments.incubator.interactors import HamiltonIncubationConfigurationInteractor
+from culsma_driver_hamilton.instruments.incubator.tubes import HamiltonCytomatTubeConfigurationInteractor
 from ..models import MethodPreparationError
-from .magnetic_interactor import HamiltonMagneticConfigurationInteractor
-from .tube_vortex_interactor import HamiltonTubeVortexConfigurationInteractor
+from culsma_driver_hamilton.instruments.magnet.interactors import HamiltonMagneticConfigurationInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.tube_vortex import HamiltonTubeVortexConfigurationInteractor
 
 
 class HamiltonProcessingConfigurationInteractor:
@@ -30,7 +30,7 @@ class HamiltonProcessingConfigurationInteractor:
         ids = []
         for name, _, _, validator in self.modules:
             if name == 'hhs':
-                from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+                from culsma_driver_hamilton.instruments.heater_shaker.pool import HamiltonHHSPoolInteractor
                 ids.extend(s['module_id'] for s in HamiltonHHSPoolInteractor().settings(configuration))
             else:
                 settings = validator().validate(configuration)

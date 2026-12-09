@@ -1,1 +1,1 @@
-"""Pipetting method resources used by single, magnetic and mixed methods."""
+"""Compatibility exports; implementation lives in culsma_driver_hamilton.instruments.pipetting."""

@@ -5,7 +5,7 @@ import struct
 from hashlib import sha256
 from pathlib import Path
 
-from culsma_driver_hamilton.hsl import make_hsl_artifact
+from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
 from culsma_driver_hamilton.interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 
 SOURCE = 'sdk_method_structure/Library/Controllers/VantageController.stp'

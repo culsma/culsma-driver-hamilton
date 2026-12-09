@@ -52,6 +52,15 @@ class HamiltonDeviceSetupInteractor:
         HamiltonSimulationClockInteractor(value)
         models = {m.model_id:m for m in HamiltonLayoutCatalogue.models}
         placements = self.layout.execute(value['layout'])
+        if 'tip_methods' in value['execution']:
+            from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+            from culsma_driver_hamilton.instruments.pipetting.tips.configuration import configured_tip_capabilities, configured_tip_methods
+            addresses = HamiltonTipInventoryInteractor().addresses(value['execution']['tips'])
+            if any(rack not in placements or position not in self.layout.positions(placements[rack]['model'])
+                   for rack, position in addresses):
+                raise MethodPreparationError('HAM_BUNDLE_TIPS_INVALID', 'Tip stock must refer to installed positions')
+            configured_tip_methods(value['execution'], models)
+            configured_tip_capabilities(value['execution'], placements, models, addresses)
         from .hardware_resolution_interactor import HamiltonHardwareResolutionInteractor
         resolver = HamiltonHardwareResolutionInteractor()
         mounted = resolver.resolve(value)
@@ -116,6 +125,6 @@ class HamiltonDeviceSetupInteractor:
                 raise MethodPreparationError('HAM_DEVICE_WELL_MAP_INVALID',name)
         from .processing_interactor import HamiltonProcessingConfigurationInteractor
         value = HamiltonProcessingConfigurationInteractor().normalize(value)
-        from .motion_interactor import HamiltonMotionConfigurationInteractor
+        from culsma_driver_hamilton.instruments.plate_transport.interactors import HamiltonMotionConfigurationInteractor
         HamiltonMotionConfigurationInteractor().validate(value)
         return resolver.normalize(value)

@@ -2,8 +2,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from culsma_driver_hamilton.aspiration.geometry import Geometry, number, radius_at
-from culsma_driver_hamilton.aspiration.selection import select_method
+from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry, number, radius_at
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import select_method
 
 # Synthetic geometry, never installed in the driver catalogue.
 CONTAINER = dict(volume_segments=[[8, 0, 0, str(D(4)/3)]],
@@ -67,7 +67,7 @@ def test_explicit_fixed_height_is_preserved_or_rejected(height, valid):
 
 
 def test_fixed_policy_is_independent_of_automatic_immersion():
-    from culsma_driver_hamilton.aspiration.selection import assess_methods
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods
 
     geometry = Geometry.from_records(CONTAINER, TIP)
     limits = dict(LIMITS, min_immersion_mm=2, fixed={'min_immersion_mm': '0.25'})
@@ -79,7 +79,7 @@ def test_fixed_policy_is_independent_of_automatic_immersion():
 
 
 def test_zero_height_requires_profile_geometry_and_method_to_admit_zero():
-    from culsma_driver_hamilton.aspiration.selection import assess_methods
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods
 
     # Flat-bottom synthetic vessel. This does not change an installed definition.
     container = dict(volume_segments=[[10, '26.4391', 0, 0]],
@@ -97,7 +97,7 @@ def test_zero_height_requires_profile_geometry_and_method_to_admit_zero():
 
 
 def test_public_branch_assessments_and_geometry_floor():
-    from culsma_driver_hamilton.aspiration.selection import (
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import (
         assess_automatic, assess_fixed, lowest_grid_height, method_bounds)
 
     geometry = Geometry.from_records(CONTAINER, TIP)
@@ -111,7 +111,7 @@ def test_public_branch_assessments_and_geometry_floor():
 
 
 def test_zero_immersion_still_requires_liquid_over_the_opening():
-    from culsma_driver_hamilton.aspiration.selection import assess_fixed
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_fixed
 
     container = dict(volume_segments=[[10, 10, 0, 0]],
                      inner_radius_mm=[[0, 3], [10, 3]], native_floor_mm=0)
@@ -122,7 +122,7 @@ def test_zero_immersion_still_requires_liquid_over_the_opening():
 
 
 def test_emptying_is_only_selected_at_exact_nominal_zero():
-    from culsma_driver_hamilton.aspiration.selection import assess_fixed
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_fixed
 
     geometry = Geometry.from_records(CONTAINER, TIP)
     decision, _ = assess_fixed(geometry, LIMITS, D(0), 'fixture', empty_from=D(200))
@@ -146,7 +146,7 @@ def test_emptying_is_only_selected_at_exact_nominal_zero():
     ('0', '0.1', '-0.1'),
 ])
 def test_remaining_after_aspiration(stock, draw, remaining):
-    from culsma_driver_hamilton.aspiration.selection import remaining_after_aspiration
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import remaining_after_aspiration
 
     assert remaining_after_aspiration(D(stock), D(draw)) == D(remaining)
     method = select_method(Geometry.from_records(CONTAINER, TIP), LIMITS, stock, draw, 'fixture')
@@ -157,9 +157,27 @@ def test_remaining_after_aspiration(stock, draw, remaining):
 def test_depletion_matches_os_material_precision_boundary(steps):
     from math import ulp
     from culsma.runtime.material.precision import material_amounts_close
-    from culsma_driver_hamilton.aspiration.selection import remaining_after_aspiration
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import remaining_after_aspiration
 
     draw = 70.3
     stock = draw + steps * ulp(draw)
     remaining = remaining_after_aspiration(D(str(stock)), D(str(draw)))
     assert (remaining == 0) == material_amounts_close(stock, draw) == (abs(steps) <= 8)
+
+
+def test_external_stock_uses_live_detection_without_inventing_fill_or_emptying():
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_detected_source, material_snapshot
+    from types import SimpleNamespace
+    geometry = Geometry.from_records(CONTAINER, TIP)
+    decision = assess_detected_source(geometry, LIMITS, 'fixture', 5).decision
+    assert decision.mode == 'detected'
+    args = decision.arguments()
+    assert 'livePolicy' in args
+    assert args['aspirateMode'][0] == 0
+    for declared in (5, 10, 100, 1000):
+        item = SimpleNamespace(reference=SimpleNamespace(container_id='source'),
+                               volume_uL=declared, physical_volume_known=False)
+        assert material_snapshot((item,)) == {'source': None}
+    # Detection failure must not silently become a blind fixed-height action.
+    no_detection = dict(LIMITS, capacitive={})
+    assert assess_detected_source(geometry, no_detection, 'fixture').decision is None

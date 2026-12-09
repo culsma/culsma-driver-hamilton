@@ -3,7 +3,7 @@ import pytest
 from decimal import Decimal as D
 
 from culsma_driver_hamilton.assembly import build_configuration_profile
-from culsma_driver_hamilton.aspiration.profiles import AspirationProfiles
+from culsma_driver_hamilton.instruments.pipetting.aspiration.profiles import AspirationProfiles
 from culsma_driver_hamilton.interactors.processing_interactor import HamiltonProcessingConfigurationInteractor
 
 
@@ -66,8 +66,8 @@ def test_deep_well_low_volume_uses_calculated_fixed_height(tip_model):
 @pytest.mark.parametrize('amount', ['65', '200'])
 @pytest.mark.parametrize('remaining', ['0', '0.001', '2.5', '7.5', '20', '25', '100'])
 def test_nominal_fixed_height_policy_covers_residuals_without_special_cases(support, amount, remaining):
-    from culsma_driver_hamilton.aspiration.geometry import Geometry
-    from culsma_driver_hamilton.aspiration.selection import method_bounds
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import method_bounds
 
     config = magnetic_configuration()
     config['layout']['labware']['rack']['model'] = 'ST_L.rck'
@@ -101,8 +101,8 @@ def test_nominal_fixed_height_policy_covers_residuals_without_special_cases(supp
 
 def test_nominal_fixed_policy_preserves_geometry_and_explicit_error_constraints():
     from dataclasses import replace
-    from culsma_driver_hamilton.aspiration.geometry import Geometry
-    from culsma_driver_hamilton.aspiration.selection import assess_methods
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
+    from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods
 
     config = magnetic_configuration()
     config['layout']['labware']['rack']['model'] = 'ST_L.rck'
@@ -118,3 +118,22 @@ def test_nominal_fixed_policy_preserves_geometry_and_explicit_error_constraints(
     explicit = dict(limits, fixed={**limits['fixed'], 'z_error_mm': .1, 'bottom_gap_mm': .1})
     assert assess_methods(geometry, explicit, 207.5, 200, 'test').decision is None
     assert assess_methods(geometry, limits, 200, 201, 'test').decision is None
+
+
+@pytest.mark.parametrize('support', ['home', 'magnet'])
+def test_filtered_50ul_tip_uses_its_geometry_and_low_volume_branch(support):
+    config = magnetic_configuration()
+    config['hardware_profiles'] = {'installations': {'magnet': {'profile': {'id': 'ariumlab_x96plt', 'revision': 2, 'sha256': 'c23d5d74f20b33b694e013a98f94648eba415742fbefbb686af8aa479b7abe4c'}}}}
+    config['layout']['labware']['rack']['model'] = 'TIP_50ulF_L.rck'
+    liquid = config['execution']['liquid_class'] = 'Tip_50ulFilter_Water_DispenseJet_Empty'
+    profiles = AspirationProfiles(config, build_configuration_profile())
+    record = profiles.resolve('sample', 'rack', 'independent-channel-1', liquid, support)
+    assert record['tip']['outer_radius_mm'] == [['0', '0.2'], ['42.4', '3.4']]
+    low = profiles.select('sample', 'F4', 'rack', 'independent-channel-1', liquid, support, 40, 30)
+    assert low.mode == 'fixed'
+    assert low.arguments()['capacitiveLLD'][0] == 0
+    assert low.arguments()['liquidFollowing'][0] == 0
+    assert low.height_mm >= 0
+    assert profiles.select('sample', 'F4', 'rack', 'independent-channel-1', liquid, support, 400, 30).mode == 'capacitive'
+    empty = profiles.select('sample', 'F4', 'rack', 'independent-channel-1', liquid, support, 40, 40)
+    assert empty.mode == 'aspirate_all' and empty.height_mm == 0

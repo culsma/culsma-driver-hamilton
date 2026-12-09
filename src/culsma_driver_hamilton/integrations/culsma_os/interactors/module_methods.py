@@ -15,10 +15,10 @@ from culsma_os.device_manager.instruments.models import (
 from culsma_os.device_manager.instruments.values import plain_value
 from culsma_os.device_manager.instruments.applicability import ProfileApplicabilityInteractor
 from culsma_os.device_manager.instruments.pipetting.profile_parameters import PipettingParameters
-from culsma_driver_hamilton.interactors.magnetic_interactor import HamiltonMagneticConfigurationInteractor
+from culsma_driver_hamilton.instruments.magnet.interactors import HamiltonMagneticConfigurationInteractor
 from culsma_driver_hamilton.models import MethodPreparationError
 from culsma_driver_hamilton.interactors.processing_interactor import HamiltonProcessingConfigurationInteractor
-from culsma_driver_hamilton.interactors.motion_interactor import HamiltonMotionConfigurationInteractor
+from culsma_driver_hamilton.instruments.plate_transport.interactors import HamiltonMotionConfigurationInteractor
 
 
 class HamiltonModuleMethodInteractor:
@@ -216,11 +216,14 @@ class HamiltonModuleMethodInteractor:
         if (set(applicability.source_models) | set(applicability.destination_models)) - known:
             raise ModuleProfileError('HAM_PROFILE_LABWARE_MODEL_UNAVAILABLE')
         tip = labwares[self.configuration['execution']['tips']['labware']]['model']
-        if set(applicability.tip_models) - {tip}:
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+        available_models = {labwares[rack]['model'] for rack, _ in
+            HamiltonTipInventoryInteractor().addresses(self.configuration['execution']['tips'])}
+        if set(applicability.tip_models) - available_models:
             raise ModuleProfileError('HAM_PROFILE_TIP_MODEL_UNAVAILABLE')
         volume = applicability.per_aspiration_volume_uL
         channel = self.configuration['execution']['channel']
-        if volume and (volume.minimum < channel['min_volume_uL'] or volume.maximum > channel['max_volume_uL']):
+        if volume and volume.maximum > channel['max_volume_uL']:
             raise ModuleProfileError('HAM_PROFILE_VOLUME_RANGE_UNSUPPORTED')
         if applicability.operation in {'magnetic_separation', 'magnetic_flowthrough_transfer'}:
             if self.magnet_settings is None:

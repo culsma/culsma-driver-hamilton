@@ -1,0 +1,9 @@
+let water = container(label="Water reservoir", capacity=60mL, load=[
+ content(kind=ContentKind.CHEMICAL, type=ContentType.SOLVENT, code="WATER"):10mL
+]);
+let test_plate = plate(label="50uL tip water check", format=PlateFormat.WELL_96, capacity=2200uL);
+let source = test_plate[A2];
+let collected = test_plate[A3];
+source[0] << [water:40uL];
+collected[0] << [source[0]:30uL];
+return test_plate;

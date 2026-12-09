@@ -9,8 +9,8 @@ from culsma_driver_hamilton.labware_profiles.aspiration import vessel_geometry, 
 from culsma_driver_hamilton.labware_profiles.native import (
     scalar, polynomial, common_fields, container_fields, rack_fields, carrier_fields, cover_fields, encode,
 )
-from culsma_driver_hamilton.aspiration.geometry import Geometry
-from culsma_driver_hamilton.aspiration.selection import assess_methods
+from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import assess_methods
 from culsma_driver_hamilton.interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 from culsma_driver_hamilton.repositories.labware import BundledHamiltonLabwareRepository
 from culsma_driver_hamilton.assembly import build_configuration_profile
@@ -22,7 +22,7 @@ def test_catalogue_closed_and_no_external_fallback(tmp_path):
             raise AssertionError('External catalogue was read')
     repo = BundledHamiltonLabwareRepository(Forbidden())
     profiles = repo.profiles
-    assert len(profiles.records) == 56
+    assert len(profiles.records) == 57
     codec = HamiltonNativeArchiveInteractor()
     for identity, record in profiles.records.items():
         path = profiles.path(identity)
@@ -37,7 +37,7 @@ def test_catalogue_closed_and_no_external_fallback(tmp_path):
     with pytest.raises(ValueError, match='No product geometry'):
         repo.read('unregistered.rck')
     manifest = profiles.write(tmp_path)
-    assert len(manifest) == 56
+    assert len(manifest) == 57
     assert all(sha256(tmp_path.joinpath(*PureWindowsPath(p).parts).read_bytes()).hexdigest() == h
                for p, h in manifest.items())
 
@@ -128,3 +128,16 @@ def test_native_field_adapters_preserve_site_order_tip_offset_and_mounted_cleara
     bad['kind'] = 'invalid'
     with pytest.raises(ValueError):
         encode(bad, p.path)
+
+
+def test_filtered_50ul_rack_encodes_filter_tip_type_and_capacity():
+    from culsma_driver_hamilton.layout_models import HamiltonLayoutCatalogue
+    profiles = LabwareProfiles()
+    model = next(m for m in HamiltonLayoutCatalogue.models if m.model_id == 'TIP_50ulF_L.rck')
+    assert model.tip_capacity_uL == 50
+    record = profiles.record(model.definition)
+    assert record['interface_properties']['MlStarTipRack'] == 23
+    assert record['interface_properties']['MlStarCore96TipRack'] == 23
+    assert record['rack']['containers'][0]['base_mm'] == -40.9
+    assert record['rack']['grid']['pitch_mm'] == [9, 9]
+    assert profiles.record(r'ML_STAR\TIP_50ul_L.rck')['interface_properties']['MlStarTipRack'] == 22

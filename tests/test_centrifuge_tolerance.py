@@ -1,7 +1,7 @@
 import pytest
 
-from culsma_driver_hamilton.interactors.centrifuge_tolerance_interactor import HamiltonCentrifugeToleranceInteractor
-from culsma_driver_hamilton.interactors.centrifuge_interactor import HamiltonCentrifugeConfigurationInteractor
+from culsma_driver_hamilton.instruments.centrifuge.tolerance import HamiltonCentrifugeToleranceInteractor
+from culsma_driver_hamilton.instruments.centrifuge.interactors import HamiltonCentrifugeConfigurationInteractor
 from culsma_driver_hamilton.models import MethodPreparationError
 
 

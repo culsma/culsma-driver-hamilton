@@ -1,7 +1,7 @@
 """Validate a hash-bound declaration of positions, not the private LAY format."""
-from ..compilation_models import HamiltonHslProfile, HamiltonLayoutContract, HamiltonLayoutObject
+from culsma_driver_hamilton.instruments.pipetting.compilation_models import HamiltonHslProfile, HamiltonLayoutContract, HamiltonLayoutObject
 from ..models import MethodPreparationError
-from ..transfer_models import HamiltonDeviceContext
+from culsma_driver_hamilton.instruments.pipetting.models import HamiltonDeviceContext
 
 
 def validate_layout_bindings(context: HamiltonDeviceContext, profile: HamiltonHslProfile) -> None:

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Culsma-authored code and driver profiles use the Apache License, Version 2.0. The VENUS native records distributed with this driver are derived from Hamilton Company's MIT-licensed VENUS Python SDK at commit `842145551fbea9bb3dfebf7d71a2380fae155532`. The complete copyright and permission notice is in `src/culsma_driver_hamilton/operations/pipetting/sdk/LICENSE.txt` and accompanies the exported methods.
+Culsma-authored code and driver profiles use the Apache License, Version 2.0. The VENUS native records distributed with this driver are derived from Hamilton Company's MIT-licensed VENUS Python SDK at commit `842145551fbea9bb3dfebf7d71a2380fae155532`. The complete copyright and permission notice is in `src/culsma_driver_hamilton/instruments/pipetting/sdk/LICENSE.txt` and accompanies the exported methods.
 
 | Distributed resource | Origin or reproduction |
 | --- | --- |

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from .hardware_profile_models import MountedTraverseProfile
-from .pipette_traverse import mounted_route_evidence, request_traverse
+from culsma_driver_hamilton.instruments.pipetting.traverse_models import mounted_route_evidence, request_traverse
 from .repositories.handoff_profiles import bundle_store, install_bundle, parse_bundle, read_bytes
 
 

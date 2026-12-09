@@ -1,66 +1,17 @@
-"""Select and authenticate the native pipetting implementation for a method."""
-from hashlib import sha256
-from importlib.resources import files
-import json
-from collections.abc import Iterable
-
-from ...compilation_contracts import PipettingCatalog
-from ...models import MethodArtifact, MethodPreparationError
-
-
-class SdkPipettingCatalog:
-    """Self-contained STAR 1 mL records taken from the pinned MIT SDK."""
-    manifest_digest = "9cd2c20c19f6120d35474c0dfffa97c04ef3f2f12e8913b8181a418f2717f254"
-
-    def load(self) -> tuple[MethodArtifact, ...]:
-        root = files(__package__).joinpath("sdk")
-        raw = root.joinpath("provenance.json").read_bytes()
-        if sha256(raw).hexdigest() != self.manifest_digest:
-            raise MethodPreparationError("HAM_SDK_MANIFEST_CHANGED", "SDK manifest hash mismatch")
-        artifacts = [MethodArtifact("pipetting_sdk/provenance.json", "application/json", raw, self.manifest_digest)]
-        for entry in json.loads(raw)["files"]:
-            data = root.joinpath(entry["name"]).read_bytes()
-            digest = sha256(data).hexdigest()
-            if digest != entry["sha256"]:
-                raise MethodPreparationError("HAM_SDK_LIBRARY_CHANGED", entry["name"])
-            artifacts.append(MethodArtifact("pipetting_sdk/" + entry["name"], "application/octet-stream", data, digest))
-        return tuple(artifacts)
-
-
-def select_pipetting_catalog(implementation: str) -> PipettingCatalog:
-    if implementation == "venus_sdk":
-        return SdkPipettingCatalog()
-    raise MethodPreparationError("HAM_PIPETTING_BACKEND_INVALID", str(implementation))
-
-
-def library_directory(names: Iterable[str]) -> str:
-    names = set(names)
-    if "pipetting_sdk/provenance.json" not in names or any(name.startswith("oem/") for name in names):
-        raise MethodPreparationError("HAM_SDK_DEPENDENCY_MISSING", "Expected only the SDK pipetting library")
-    return "pipetting_sdk"
-
-
-def method_libraries(artifacts):
-    directory = library_directory(a.name for a in artifacts)
-    libraries = tuple(a for a in artifacts if a.name.startswith(directory + "/"))
-    manifest = next(a for a in libraries if a.name == directory + "/provenance.json")
-    entries = {entry["function"]: entry for entry in json.loads(manifest.content)["files"]
-               if entry["name"].endswith(".hsl")}
-    return directory, libraries, entries
-
-
-TRAVERSE_HEADERS = ("HSLDevLib.hsl", "HSLSeqLib.hsl", "HSLStrLib.hsl", "HSLMthLib.hsl", "HSLErrLib.hsl")
-
-
-def method_includes(directory, filenames, monitoring):
-    from ...interactors.hsl_actions_interactor import hsl_string
-    from ...pipetting_monitoring import AspirationMonitoring
-
-    filenames = tuple(filenames)
-    lines = [f'#include "{name}"' for name in TRAVERSE_HEADERS] if "MountedTraverse.hsl" in filenames else []
-    if directory == "pipetting_sdk" and monitoring.aspiration == AspirationMonitoring.MAD_1000UL:
-        lines.append("#define CULSMA_MAD_1000UL 1")
-    lines.append("namespace CulsmaPipetting {")
-    lines.extend("#include " + hsl_string(directory + "/" + name) for name in filenames)
-    lines.append("}")
-    return lines
+"""Compatibility exports; implementation lives in culsma_driver_hamilton.instruments.pipetting.catalog."""
+from culsma_driver_hamilton.instruments.pipetting.catalog import (
+    Iterable,
+    LIVE_ASPIRATION_HEADERS,
+    MethodArtifact,
+    MethodPreparationError,
+    PipettingCatalog,
+    SdkPipettingCatalog,
+    TRAVERSE_HEADERS,
+    files,
+    json,
+    library_directory,
+    method_includes,
+    method_libraries,
+    select_pipetting_catalog,
+    sha256,
+)

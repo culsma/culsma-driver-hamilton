@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from culsma_driver_hamilton.interactors.centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
+from culsma_driver_hamilton.instruments.centrifuge.balance import HamiltonCentrifugeBalanceInteractor
 from culsma_driver_hamilton.models import MethodPreparationError
 from culsma_driver_hamilton.operations import ResolvedContainerRef
 

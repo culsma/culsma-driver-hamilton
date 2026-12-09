@@ -1,8 +1,8 @@
 """Compare the decoded native command against the loaded vessel and attached tip."""
 from decimal import Decimal
 
-from ..aspiration.geometry import Geometry
-from ..aspiration.selection import select_method
+from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry
+from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import select_method
 from .models import SimulationError
 
 
@@ -27,7 +27,19 @@ def verify_aspiration(action, state, profile, inventory, volume):
     if len(rules) != 1:
         raise SimulationError('HAM_LOCAL_ASPIRATION_PROFILE_INVALID', action.location)
     rule = rules[0]
-    method = select_method(Geometry.from_records(rule['container'], rule['tip']), rule['limits'],
+    geometry = Geometry.from_records(rule['container'], rule['tip'])
+    if 'livePolicy' in args:
+        from culsma_driver_hamilton.instruments.pipetting.aspiration.detected import DetectedSourceDecision, compile_volume_bands
+        policy = DetectedSourceDecision(geometry,
+            compile_volume_bands(geometry, rule['limits'], volume, rule['evidence']), rule['evidence'])
+        if args['livePolicy'] != policy.encode():
+            raise SimulationError('HAM_LOCAL_ASPIRATION_METHOD_MISMATCH', action.location)
+        selected = next((b.decision for b in policy.bands if b.contains(Decimal(str(inventory)))), None)
+        expected = select_method(geometry, rule['limits'], inventory, volume, rule['evidence'])
+        if selected is None or selected != expected:
+            raise SimulationError('HAM_LOCAL_ASPIRATION_METHOD_MISMATCH', action.location)
+        return
+    method = select_method(geometry, rule['limits'],
                            inventory, volume, rule['evidence'])
     if method is None or any(Decimal(args[k]) != Decimal(str(v))
                              for k, (v, _, _) in method.arguments().items()):

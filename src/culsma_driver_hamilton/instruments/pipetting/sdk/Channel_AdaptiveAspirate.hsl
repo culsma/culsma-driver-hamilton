@@ -1,0 +1,151 @@
+// Runtime selection uses a table compiled from Culsma's ordinary profile selector.
+function LivePolicyNumber(variable & text) variable {
+    variable value(0.0), scale(0.0), digit, character;
+    while(StrGetLength(text)>0) {
+        character=StrLeft(text,1);
+        text=StrRight(text,StrGetLength(text)-1);
+        if(character==",") { return(value); }
+        if(character==".") { scale=1.0; }
+        else {
+            digit=StrFind("0123456789",character);
+            if(digit<0) { ErrRaise(101,"Invalid live aspiration policy number"); }
+            if(scale==0) { value=value*10+digit; }
+            else { scale=scale*10; value=value+digit/scale; }
+        }
+    }
+    ErrRaise(101,"Truncated live aspiration policy");
+    return(0);
+}
+
+function LiveAspirationChoice(variable policy, variable surface) variable[] {
+    variable result[], count, index, endpoint, a, b, c, start(0), x, volume(0);
+    variable lower, upper, includeLower, includeUpper, mode, height, depth, touch, above, found(0);
+    count=LivePolicyNumber(policy);
+    if(count<1 || surface<0) { ErrRaise(101,"Invalid detected liquid surface"); }
+    for(index=0;index<count;index++) {
+        endpoint=LivePolicyNumber(policy); a=LivePolicyNumber(policy);
+        b=LivePolicyNumber(policy); c=LivePolicyNumber(policy);
+        x=surface;
+        if(x>endpoint) { x=endpoint; }
+        x=x-start;
+        if(x>0) { volume=volume+x*(a+x*(b+x*c)); }
+        start=endpoint;
+    }
+    if(surface>endpoint) { ErrRaise(101,"Detected surface outside container profile"); }
+    count=LivePolicyNumber(policy);
+    for(index=0;index<count;index++) {
+        lower=LivePolicyNumber(policy); upper=LivePolicyNumber(policy);
+        includeLower=LivePolicyNumber(policy); includeUpper=LivePolicyNumber(policy);
+        mode=LivePolicyNumber(policy); height=LivePolicyNumber(policy);
+        depth=LivePolicyNumber(policy); touch=LivePolicyNumber(policy); above=LivePolicyNumber(policy);
+        if((volume>lower || (includeLower==1 && volume==lower)) &&
+           (volume<upper || (includeUpper==1 && volume==upper))) {
+            found++;
+            result.AddAsLast(mode); result.AddAsLast(height); result.AddAsLast(depth);
+            result.AddAsLast(touch); result.AddAsLast(above); result.AddAsLast(volume);
+        }
+    }
+    if(found!=1) { ErrRaise(101,"Measured source has no unambiguous profile aspiration method"); }
+    return(result);
+}
+// Culsma adapter for the Hamilton VENUS SDK STAR 1 mL native record.
+function Channel_AdaptiveAspirate(device ML_STAR, sequence& aspirateSequence, variable volumeArray[], variable channelVariable, variable liquidClass, variable sequenceCounting, variable channelUse, variable aspirateMode, variable capacitiveLLD, variable pressureLLD, variable liquidFollowing, variable mixCycles, variable touchOff, variable submergeDepth, variable liquidHeight, variable maxLLdDifference, variable mixPosition, variable mixVolume, variable airTransportRetractDist, variable aspPosAboveTouch, variable livePolicy) variable[]
+{
+variable result[];
+sequence l_seqPositions;
+variable l_blnADCEnable(0);
+variable l_blnMADEnabled(0);
+variable l_intThreshold(30);
+variable l_strChPattern(channelVariable);
+variable l_arrAspMode[];
+variable l_arrCLLD[];
+variable l_arrFixedHeight[];
+variable l_arrLiquidClass[];
+variable l_arrLiquidFollowing[];
+variable l_arrMaxHeightDifference[];
+variable l_arrMixCycles[];
+variable l_arrMixPosition[];
+variable l_arrMixVolume[];
+variable l_arrPLLD[];
+variable l_arrRetractDistance[];
+variable l_arrSubmergeDepth[];
+variable l_arrTouchOff[];
+variable l_arrTouchOffHeight[];
+variable l_arrVolumes[];
+variable index(0);
+variable l_intSensitivityCLLD(1), l_intSensitivityPLLD(0);
+variable l_arrLiquidClasses[];
+variable detectionResult[], levelResult[], choice[];
+variable channel, position(1), active, raw, count, ordinal, matches, entry;
+variable x, y, bottom, angle, surface;
+sequence detectedPositions;
+l_seqPositions = aspirateSequence;
+#ifdef CULSMA_MAD_1000UL
+l_blnMADEnabled = 1;
+#endif
+for(index=0;index<volumeArray.GetSize();index++) {
+  l_arrAspMode.AddAsLast(aspirateMode);
+  l_arrCLLD.AddAsLast(capacitiveLLD);
+  l_arrFixedHeight.AddAsLast(liquidHeight);
+  l_arrLiquidClass.AddAsLast(liquidClass);
+  l_arrLiquidFollowing.AddAsLast(liquidFollowing);
+  l_arrMaxHeightDifference.AddAsLast(maxLLdDifference);
+  l_arrMixCycles.AddAsLast(mixCycles);
+  l_arrMixPosition.AddAsLast(mixPosition);
+  l_arrMixVolume.AddAsLast(mixVolume);
+  l_arrPLLD.AddAsLast(pressureLLD);
+  l_arrRetractDistance.AddAsLast(airTransportRetractDist);
+  l_arrSubmergeDepth.AddAsLast(submergeDepth);
+  l_arrTouchOff.AddAsLast(touchOff);
+  l_arrTouchOffHeight.AddAsLast(aspPosAboveTouch);
+  l_arrVolumes.AddAsLast(volumeArray.GetAt(index));
+}
+for(index=0;index<16;index++) { l_arrLiquidClasses.AddAsLast(liquidClass); }
+// Pinned SDK detectLiquidLevel recipe: volume=0, native mode=2,
+// submergeDepth=-5, liquidFollowing=0. Do not equate this with a normal draw.
+detectionResult=ML_STAR._541143F5_7FA2_11D3_AD85_0004ACB1DCB2("4025da5c_4ce7_4215_8284213055da5c3c");
+if(detectionResult.GetSize()<3) { ErrRaise(101,"Missing liquid detection receipt"); }
+raw=detectionResult.GetAt(2);
+Trace("[CULSMA_ASPIRATION] DETECT value=",raw);
+StepReturn::SetFieldDelimiterEx(ML_STAR); StepReturn::SetBlockDelimiterEx(ML_STAR);
+levelResult=ML_STAR._9FB6DFE0_4132_4d09_B502_98C722734D4C("b18306a3_37e7_4487_acf2d0e4eaeba4b3");
+if(levelResult.GetSize()<3) { ErrRaise(101,"Missing liquid surface receipt"); }
+Trace("[CULSMA_ASPIRATION] SURFACE value=",levelResult.GetAt(2));
+detectedPositions=aspirateSequence;
+for(channel=0;channel<8;channel++) {
+    active=StrLeft(StrRight(channelVariable,8-channel),1);
+    if(active=="1") {
+        matches=0;
+        count=StepReturn::GetNumberOfPositions(raw);
+        for(ordinal=1;ordinal<=count;ordinal++) {
+            entry=StepReturn::GetPositionFromNum(ordinal,raw);
+            if(StepReturn::GetPosition(entry,raw)==channel+1) {
+                matches++;
+                if(StepReturn::GetMainError(entry,raw)!=0) { ErrRaise(101,"Liquid detection failed before aspiration"); }
+            }
+        }
+        if(matches!=1) { ErrRaise(101,"Missing active-channel liquid detection result"); }
+        detectedPositions.SetCurrentPosition(position);
+        DevGetLabwarePositionEx(ML_STAR,SeqGetLabwareId(detectedPositions),SeqGetPositionId(detectedPositions),x,y,bottom,angle);
+        surface=StepReturn::GetLastLiquidLevel(channel+1,levelResult.GetAt(2))-bottom;
+        choice=LiveAspirationChoice(livePolicy,surface);
+        l_arrAspMode.SetAt(channel,0);
+        if(choice.GetAt(0)==2) { l_arrAspMode.SetAt(channel,2); }
+        l_arrCLLD.SetAt(channel,0); l_arrLiquidFollowing.SetAt(channel,0);
+        if(choice.GetAt(0)==1) { l_arrCLLD.SetAt(channel,1); l_arrLiquidFollowing.SetAt(channel,1); }
+        l_arrFixedHeight.SetAt(channel,choice.GetAt(1)); l_arrSubmergeDepth.SetAt(channel,choice.GetAt(2));
+        // SDK mode parameters require integer variants, unlike parsed geometry values.
+        l_arrTouchOff.SetAt(channel,0);
+        if(choice.GetAt(3)==1) { l_arrTouchOff.SetAt(channel,1); }
+        l_arrTouchOffHeight.SetAt(channel,choice.GetAt(4));
+        Trace("[CULSMA_ASPIRATION] SELECT channel=",channel+1," surface_mm=",surface," estimated_source_ul=",choice.GetAt(5)," mode=",choice.GetAt(0)," height_mm=",choice.GetAt(1)," immersion_mm=",choice.GetAt(2));
+        position++;
+    }
+}
+// After the SDK detection receipt, execute the requested draw exactly once.
+// This command sequence alone does not measure physical volume recovery.
+l_seqPositions=aspirateSequence;
+result = ML_STAR._541143F5_7FA2_11D3_AD85_0004ACB1DCB2("8a73d258_6ca0_436b_a63351b9d91b913a");
+return(result);
+}
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=fb5774b1$$length=085$$

@@ -1,4 +1,4 @@
 """Hamilton semantic-operation planning implementations."""
-from .transfer import HamiltonTransferTranslator, advance_context
+from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransferTranslator, advance_context
 
 __all__ = ["HamiltonTransferTranslator", "advance_context"]

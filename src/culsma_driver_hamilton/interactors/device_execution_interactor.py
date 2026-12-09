@@ -9,18 +9,18 @@ from ..operations import ResolvedContainerRef, TransferAliquot, TransferIntent
 from ..processing_models import (HamiltonCentrifugeIntent, PreparedHamiltonCentrifuge,
     HamiltonThermalHoldIntent, HamiltonEnvironmentCondition, HamiltonOrbitalShakeIntent, HamiltonVortexIntent,
     PreparedHamiltonHeaterShaker, PreparedHamiltonIncubation)
-from .centrifuge_interactor import HamiltonCentrifugeInteractor
-from .heater_shaker_interactor import HamiltonHeaterShakerInteractor
-from .tube_vortex_interactor import HamiltonTubeVortexInteractor
-from .incubation_interactor import HamiltonIncubationInteractor
-from .cytomat_tube_interactor import ENTRYPOINT as CYTOMAT_TUBE_ENTRYPOINT, HamiltonCytomatTubeInteractor
-from .magnetic_interactor import HamiltonMagneticInteractor
+from culsma_driver_hamilton.instruments.centrifuge.interactors import HamiltonCentrifugeInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.interactors import HamiltonHeaterShakerInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.tube_vortex import HamiltonTubeVortexInteractor
+from culsma_driver_hamilton.instruments.incubator.interactors import HamiltonIncubationInteractor
+from culsma_driver_hamilton.instruments.incubator.tubes import ENTRYPOINT as CYTOMAT_TUBE_ENTRYPOINT, HamiltonCytomatTubeInteractor
+from culsma_driver_hamilton.instruments.magnet.interactors import HamiltonMagneticInteractor
 from ..processing_models import PreparedHamiltonMagnetic
 from .processing_interactor import HamiltonProcessingConfigurationInteractor
 from ..motion_models import PreparedHamiltonLabwareMove
 from ..repositories.motion import MemoryHamiltonMotionStateRepository
-from .motion_interactor import HamiltonMotionConfigurationInteractor, HamiltonLabwareMotionInteractor
-from .motion_layout_interactor import HamiltonTransportLayoutInteractor
+from culsma_driver_hamilton.instruments.plate_transport.interactors import HamiltonMotionConfigurationInteractor, HamiltonLabwareMotionInteractor
+from culsma_driver_hamilton.instruments.plate_transport.layout import HamiltonTransportLayoutInteractor
 from .configuration_profile_interactor import HamiltonConfigurationProfileInteractor
 from .device_layout_interactor import HamiltonDeviceLayoutInteractor
 from .execution_batch_interactor import HamiltonExecutionBatchInteractor
@@ -57,20 +57,19 @@ class HamiltonDeviceExecutionInteractor:
         self.mounted = self.hardware.resolve(self.configuration)
         if self.mounted:
             self.preparer.mounted_travel = self.hardware.mounted_travel(self.mounted, self.configuration)
-        from .aspiration_preflight_interactor import HamiltonAspirationPreflightInteractor
+        from culsma_driver_hamilton.instruments.pipetting.aspiration.preflight import HamiltonAspirationPreflightInteractor
         self.transfer_assessor = HamiltonAspirationPreflightInteractor(self.configuration, self.layout_profile)
         self.device_layout = HamiltonDeviceLayoutInteractor(self.layout_profile)
         self.execution_mode = configuration.get('execution_strategy', 'stepwise')
         if self.execution_mode not in ('stepwise', 'batch'):
             raise MethodPreparationError('HAM_EXECUTION_STRATEGY_INVALID', 'Use stepwise or batch')
-        self.next_tip_index = 0
-        self.tip_load_id = 'initial'
-        self.tip_positions = list(configuration['execution']['tips']['available_positions'])
+        from culsma_driver_hamilton.instruments.pipetting.tips.state import HamiltonTipState
+        self.tip_state = HamiltonTipState(configuration)
+        self.transfer_preparations = {}
         from .device_setup_interactor import HamiltonDeviceSetupInteractor
         self.revision = HamiltonDeviceSetupInteractor.configuration_revision(configuration)
-        self.tip_resource = configuration['execution']['tips']['labware'] or configuration['device_id']+':unconfigured-tips'
         self.centrifuge = HamiltonCentrifugeInteractor(configuration, self.revision, backend)
-        from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+        from culsma_driver_hamilton.instruments.heater_shaker.pool import HamiltonHHSPoolInteractor
         pool = HamiltonHHSPoolInteractor()
         pool.settings(configuration)
         self.heater_shakers = tuple(HamiltonHeaterShakerInteractor(c, self.revision, backend,
@@ -102,9 +101,8 @@ class HamiltonDeviceExecutionInteractor:
 
     def begin_simulation_run(self, run_id):
         self.backend.begin_simulation_run(run_id)
-        self.next_tip_index = 0
-        self.tip_load_id = 'initial'
-        self.tip_positions = list(self.configuration['execution']['tips']['available_positions'])
+        self.tip_state.reset()
+        self.transfer_preparations = {}
 
     def prepare_channel_batch(self, step_id, operations, channel_batches):
         from dataclasses import replace
@@ -133,7 +131,7 @@ class HamiltonDeviceExecutionInteractor:
         """Publish declared liquid positions and loading instructions, not sensed stock."""
         from .workspace_interactor import HamiltonWorkspaceInteractor
         configuration=deepcopy(self.configuration)
-        configuration['execution']['tips']['available_positions']=self.tip_positions[self.next_tip_index:]
+        configuration['execution']['tips']['available_positions']=self.remaining_tip_positions()
         catalogue = HamiltonWorkspaceInteractor(configuration, self.layout_profile, self.transfer_assessor).describe()
         # Remaining stock changes after execution; the installed configuration does not.
         catalogue['configuration_revision'] = self.revision
@@ -171,7 +169,7 @@ class HamiltonDeviceExecutionInteractor:
         return self.prepare(intent, bindings, expected_material=expected_material)
 
     def describe_pipetting_channels(self):
-        from ..operations.pipetting.multichannel import HamiltonMultichannel
+        from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
         return HamiltonMultichannel().channels(self.configuration)
 
     def prepare_channel_transfer(self, intent, bindings, expected_material, channel_batches):
@@ -209,7 +207,12 @@ class HamiltonDeviceExecutionInteractor:
         if self.configuration['execution']['tips']['labware'] is None:
             raise MethodPreparationError('HAM_DEVICE_TIPS_UNCONFIGURED', 'Configure a tip source before liquid handling')
         if getattr(self.backend,'supports_tip_loads',False):
-            from .tip_inventory_interactor import HamiltonTipInventoryInteractor
+            from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+            if 'tip_methods' in self.configuration['execution']:
+                for rack in HamiltonTipInventoryInteractor().resources(self.configuration['execution']):
+                    if self.backend.tip_loads.snapshot(rack)['load_id'] != self.tip_load_ids.get(rack, 'initial'):
+                        raise MethodPreparationError('HAM_TIP_LOAD_MISMATCH', f'Reconcile tip load {rack}')
+                return
             if any(rack != self.tip_resource for rack, _ in HamiltonTipInventoryInteractor().addresses(self.configuration['execution']['tips'])):
                 raise MethodPreparationError('HAM_TIP_POOL_REPLACEMENT_UNSUPPORTED', 'Multi-rack pools require run-scoped inventory')
             current=self.backend.tip_loads.snapshot(self.tip_resource)
@@ -233,8 +236,8 @@ class HamiltonDeviceExecutionInteractor:
         if channel_batches is not None:
             program['channel_batches'] = channel_batches
         execution = deepcopy(self.configuration['execution'])
-        execution['tips']['available_positions'] = self.tip_positions[self.next_tip_index:]
-        from ..aspiration.selection import StrokeSelection, material_snapshot
+        execution['tips']['available_positions'] = self.remaining_tip_positions()
+        from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import StrokeSelection, material_snapshot
         snapshots = {intents[0].step_id: material_snapshot(expected_material)} if expected_material else {}
         supports = {(intent.step_id, b.labware): self.transfer_assessor.support_for(b.labware, mounted)
                     for intent in intents for b in bindings}
@@ -242,11 +245,15 @@ class HamiltonDeviceExecutionInteractor:
         result = self.preparer.prepare(program,self.execution_layout(),execution,physical, aspiration=selection,
             **({'mounted_steps': {i.step_id for i in intents}} if mounted and self.mounted else {}))
         result['report']['tip_load_id'] = self.tip_load_id
+        if 'tip_methods' in execution:
+            result['report']['tip_stock_fingerprint'] = self.tip_stock_fingerprint()
         result['report']['physical_execution_supported'] = self.configuration['mode'] == 'physical'
         artifacts = tuple(MethodArtifact(a['name'],'application/octet-stream',a['content'],a['sha256']) for a in result['artifacts'])
         prepared = PreparedHamiltonTransfer(identity,artifacts,result['report'],self.revision,self.configuration['mode'],
             self.tip_resource,result['report']['planned_tip_consumption'],self.next_tip_index)
         if validate:self.backend.validate(prepared)
+        if 'tip_methods' in execution:
+            self.transfer_preparations[id(prepared)] = (prepared, self.execution_batches.fingerprint(prepared))
         return prepared
 
     def describe_group(self, prepared):
@@ -261,7 +268,7 @@ class HamiltonDeviceExecutionInteractor:
         self.describe_group(prepared)
         result = self.execute(prepared, attempt_id)
         result['payload']['member_step_ids'] = [m.step_id for m in prepared.intent.members]
-        from ..operations.pipetting.channel_receipts import HamiltonChannelReceipts
+        from culsma_driver_hamilton.instruments.pipetting.channel_receipts import HamiltonChannelReceipts
         result['payload']['member_outcomes'] = HamiltonChannelReceipts().member_outcomes(
             prepared, result['outcome'], result['payload']['backend'])
         return result
@@ -281,9 +288,15 @@ class HamiltonDeviceExecutionInteractor:
         if (prepared.configuration_revision != self.revision or prepared.start_tip_index != self.next_tip_index
                 or prepared.report.get('tip_load_id','initial') != self.tip_load_id):
             raise MethodPreparationError('HAM_DEVICE_PLAN_STALE','Configuration or tip stock changed')
+        if 'tip_methods' in self.configuration['execution']:
+            saved = self.transfer_preparations.get(id(prepared))
+            if (saved is None or saved[0] is not prepared or saved[1] != self.execution_batches.fingerprint(prepared)
+                    or prepared.report.get('tip_stock_fingerprint') != self.tip_stock_fingerprint()):
+                raise MethodPreparationError('HAM_DEVICE_PLAN_STALE', 'Prepared tip selection or stock changed')
         return {**({'channel_execution':deepcopy(prepared.report['channel_execution'])} if 'channel_execution' in prepared.report else {}),
                 'step_id':prepared.intent.step_id,'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
-                'resource_requirements':{self.tip_resource:prepared.tip_count},
+                'warnings':deepcopy(prepared.report.get('warnings', [])),
+                'resource_requirements':self.tip_requirements(prepared),
                 'artifact_hashes':{a.name:a.sha256 for a in prepared.artifacts},
                 'entrypoint':prepared.report['entrypoint'],'execution_status':'prepared'}
 
@@ -353,7 +366,7 @@ class HamiltonDeviceExecutionInteractor:
             intent.rate_rpm, intent.duration_seconds, temperature)
 
     def select_shaking_interactor(self, intent, bindings, module_id=None):
-        from .hhs_pool_interactor import HamiltonHHSPoolInteractor
+        from culsma_driver_hamilton.instruments.heater_shaker.pool import HamiltonHHSPoolInteractor
         return HamiltonHHSPoolInteractor().select(self.heater_shakers, intent, bindings, module_id)
 
     def select_thermal_interactor(self, intent, bindings, module_id=None):
@@ -396,6 +409,7 @@ class HamiltonDeviceExecutionInteractor:
                     self.motion.require_location(binding['labware'])
             else:
                 raise MethodPreparationError('HAM_MOTION_PROCESSING_ROUTE_UNSUPPORTED', 'Only the commissioned HiG route supports robot exchange')
+        self.transfer_preparations.pop(id(prepared), None)
         result = self.backend.execute(prepared,attempt_id)
         count = result.consumed_tips
         if type(count) is not int or not 0 <= count <= prepared.tip_count:
@@ -404,8 +418,8 @@ class HamiltonDeviceExecutionInteractor:
             outcome = result.outcome if result.outcome in ('completed','rejected','unknown') else 'unknown'
         if outcome == 'completed' and count != prepared.tip_count:
             outcome = 'unknown'
-        self.next_tip_index += count
-        from ..pipetting_monitoring import liquid_verification
+        consumed_resources = self.record_tip_consumption(prepared, outcome, count, result.evidence)
+        from culsma_driver_hamilton.instruments.pipetting.monitoring import liquid_verification
         payload = {'attempt_id':attempt_id,'backend':deepcopy(result.evidence),
                    'liquid_verification':liquid_verification(result.evidence),
                    'operation_kind': prepared.report.get('operation_kind', 'transfer')}
@@ -421,22 +435,73 @@ class HamiltonDeviceExecutionInteractor:
         return {'outcome':outcome,'mode':prepared.mode,'step_id':prepared.intent.step_id,
                 'configuration_revision':self.revision,
                 'payload':payload,
-                'consumed_resources':{self.tip_resource:count} if count else {}}
+                'consumed_resources':consumed_resources}
+
+    def remaining_tip_positions(self):
+        return self.tip_state.remaining_tip_positions()
+
+    def tip_stock_fingerprint(self):
+        return self.tip_state.tip_stock_fingerprint()
+
+    def tip_requirements(self, prepared):
+        return self.tip_state.tip_requirements(prepared)
+
+    def record_tip_consumption(self, prepared, outcome, count, evidence):
+        return self.tip_state.record_tip_consumption(prepared, outcome, count, evidence)
 
     def restore_supply_loads(self, loads):
-        load=loads.get(self.tip_resource)
-        positions=list(load['positions']) if load else list(self.configuration['execution']['tips']['available_positions'])
-        if not positions or not set(positions)<=set(self.configuration['execution']['tips']['available_positions']):
-            raise MethodPreparationError('HAM_TIP_LOAD_INVALID','Tip load positions do not match the installed source')
-        self.tip_positions=positions
-        self.tip_load_id=load['request_id'] if load else 'initial'
+        return self.tip_state.restore_supply_loads(loads)
 
     def restore_consumables(self, consumption):
-        count = consumption.get(self.tip_resource,0)
-        if (set(consumption)-{self.tip_resource} or type(count) is not int
-                or not 0 <= count <= len(self.tip_positions)):
-            raise MethodPreparationError('HAM_DEVICE_CONSUMPTION_INVALID','Invalid confirmed tip consumption')
-        self.next_tip_index = count
+        return self.tip_state.restore_consumables(consumption)
+
+    @property
+    def next_tip_index(self):
+        return self.tip_state.next_tip_index
+
+    @next_tip_index.setter
+    def next_tip_index(self, value):
+        self.tip_state.next_tip_index = value
+
+    @property
+    def tip_load_id(self):
+        return self.tip_state.tip_load_id
+
+    @tip_load_id.setter
+    def tip_load_id(self, value):
+        self.tip_state.tip_load_id = value
+
+    @property
+    def tip_consumption(self):
+        return self.tip_state.tip_consumption
+
+    @tip_consumption.setter
+    def tip_consumption(self, value):
+        self.tip_state.tip_consumption = value
+
+    @property
+    def tip_load_ids(self):
+        return self.tip_state.tip_load_ids
+
+    @tip_load_ids.setter
+    def tip_load_ids(self, value):
+        self.tip_state.tip_load_ids = value
+
+    @property
+    def tip_positions(self):
+        return self.tip_state.tip_positions
+
+    @tip_positions.setter
+    def tip_positions(self, value):
+        self.tip_state.tip_positions = value
+
+    @property
+    def tip_resource(self):
+        return self.tip_state.tip_resource
+
+    @tip_resource.setter
+    def tip_resource(self, value):
+        self.tip_state.tip_resource = value
 
     def check_ready(self):
         self.backend.check_ready()

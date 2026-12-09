@@ -7,9 +7,9 @@ import pytest
 from culsma_driver_hamilton.interactors.processing_labware_interactor import HamiltonProcessingLabwareInteractor
 from culsma_driver_hamilton.interactors.instrument_settings_interactor import HamiltonInstrumentSettingsInteractor
 from culsma_driver_hamilton.interactors.simulation_loading_interactor import HamiltonSimulationLoadingInteractor
-from culsma_driver_hamilton.interactors.centrifuge_balance_interactor import HamiltonCentrifugeBalanceInteractor
-from culsma_driver_hamilton.interactors.cytomat_method_interactor import HamiltonCytomatMethodInteractor
-from culsma_driver_hamilton.operations.pipetting.catalog import SdkPipettingCatalog
+from culsma_driver_hamilton.instruments.centrifuge.balance import HamiltonCentrifugeBalanceInteractor
+from culsma_driver_hamilton.instruments.incubator.method import HamiltonCytomatMethodInteractor
+from culsma_driver_hamilton.instruments.pipetting.catalog import SdkPipettingCatalog
 from culsma_driver_hamilton.simulation.interactors import HamiltonMethodDecodeInteractor, HamiltonLocalSimulationInteractor, HamiltonHHSSimulationInteractor
 from culsma_driver_hamilton.simulation.models import SimulationCompatibilityProfile, SimulationHHSProfile, SimulationState, DecodedAction, SimulationError
 from culsma_driver_hamilton.models import MethodPreparationError
@@ -117,7 +117,7 @@ def test_sdk_extra_unused_function_is_accepted_but_tampering_is_rejected():
     files = decoder.artifacts(SdkPipettingCatalog().load())
     signatures, includes = decoder.libraries(files)
     assert 'MountedTraverse' in signatures
-    assert len(includes) == 5
+    assert includes == {'#include"pipetting_sdk/' + name + '.hsl"' for name in decoder.functions}
     files['pipetting_sdk/MountedTraverse.hsl'] += b'changed'
     with pytest.raises(SimulationError):
         decoder.libraries(files)
@@ -194,7 +194,7 @@ def test_normalized_station_survives_replacing_reference_plate_and_empty_deck():
 
 def test_empty_tube_inventory_still_validates_model_positions():
     from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
-    from culsma_driver_hamilton.interactors.tube_vortex_interactor import HamiltonTubeVortexConfigurationInteractor
+    from culsma_driver_hamilton.instruments.heater_shaker.tube_vortex import HamiltonTubeVortexConfigurationInteractor
     owner = HamiltonProcessingLabwareInteractor()
     model = HamiltonDeviceLayoutInteractor.models['SMP_CAR_32_EPIL_A01_2.0mLTubes.rck']
     assert owner.require_model_positions(model, ['1','2'], 'BAD') is model
@@ -306,7 +306,7 @@ def test_unusable_inventory_plate_does_not_invalidate_an_instrument(kind):
 
 
 def test_sdk_generated_cancel_recovery_is_accepted_and_mutations_rejected():
-    from culsma_driver_hamilton.monitoring_recovery import HamiltonMonitoringRecovery
+    from culsma_driver_hamilton.instruments.pipetting.recovery import HamiltonMonitoringRecovery
 
     decoder = HamiltonMethodDecodeInteractor()
     originals = SdkPipettingCatalog().load()

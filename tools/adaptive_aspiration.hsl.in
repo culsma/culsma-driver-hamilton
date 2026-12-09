@@ -1,0 +1,50 @@
+// Runtime selection uses a table compiled from Culsma's ordinary profile selector.
+function LivePolicyNumber(variable & text) variable {
+    variable value(0.0), scale(0.0), digit, character;
+    while(StrGetLength(text)>0) {
+        character=StrLeft(text,1);
+        text=StrRight(text,StrGetLength(text)-1);
+        if(character==",") { return(value); }
+        if(character==".") { scale=1.0; }
+        else {
+            digit=StrFind("0123456789",character);
+            if(digit<0) { ErrRaise(101,"Invalid live aspiration policy number"); }
+            if(scale==0) { value=value*10+digit; }
+            else { scale=scale*10; value=value+digit/scale; }
+        }
+    }
+    ErrRaise(101,"Truncated live aspiration policy");
+    return(0);
+}
+
+function LiveAspirationChoice(variable policy, variable surface) variable[] {
+    variable result[], count, index, endpoint, a, b, c, start(0), x, volume(0);
+    variable lower, upper, includeLower, includeUpper, mode, height, depth, touch, above, found(0);
+    count=LivePolicyNumber(policy);
+    if(count<1 || surface<0) { ErrRaise(101,"Invalid detected liquid surface"); }
+    for(index=0;index<count;index++) {
+        endpoint=LivePolicyNumber(policy); a=LivePolicyNumber(policy);
+        b=LivePolicyNumber(policy); c=LivePolicyNumber(policy);
+        x=surface;
+        if(x>endpoint) { x=endpoint; }
+        x=x-start;
+        if(x>0) { volume=volume+x*(a+x*(b+x*c)); }
+        start=endpoint;
+    }
+    if(surface>endpoint) { ErrRaise(101,"Detected surface outside container profile"); }
+    count=LivePolicyNumber(policy);
+    for(index=0;index<count;index++) {
+        lower=LivePolicyNumber(policy); upper=LivePolicyNumber(policy);
+        includeLower=LivePolicyNumber(policy); includeUpper=LivePolicyNumber(policy);
+        mode=LivePolicyNumber(policy); height=LivePolicyNumber(policy);
+        depth=LivePolicyNumber(policy); touch=LivePolicyNumber(policy); above=LivePolicyNumber(policy);
+        if((volume>lower || (includeLower==1 && volume==lower)) &&
+           (volume<upper || (includeUpper==1 && volume==upper))) {
+            found++;
+            result.AddAsLast(mode); result.AddAsLast(height); result.AddAsLast(depth);
+            result.AddAsLast(touch); result.AddAsLast(above); result.AddAsLast(volume);
+        }
+    }
+    if(found!=1) { ErrRaise(101,"Measured source has no unambiguous profile aspiration method"); }
+    return(result);
+}

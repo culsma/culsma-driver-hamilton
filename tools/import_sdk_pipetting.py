@@ -6,12 +6,12 @@ from pathlib import Path
 import re
 import struct
 
-from culsma_driver_hamilton.hsl import make_hsl_artifact
+from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
 from culsma_driver_hamilton.interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 
 COMMIT = '842145551fbea9bb3dfebf7d71a2380fae155532'
 ARCHIVE = '3495538bb3d907600d386cc55a7715a259dc101f8e265f6727b5515aacb05b8b'
-ROOT = Path(__file__).resolve().parents[1] / 'src/culsma_driver_hamilton/operations/pipetting/sdk'
+ROOT = Path(__file__).resolve().parents[1] / 'src/culsma_driver_hamilton/instruments/pipetting/sdk'
 # Parameters here form the driver ABI consumed by HamiltonTransferFragmentInteractor.
 COMMON = 'channelVariable sequenceCounting channelUse'
 LIQUID = 'volumeArray channelVariable liquidClass sequenceCounting channelUse'
@@ -149,6 +149,8 @@ def import_steps(source, target):
             (target / name).write_bytes(content)
             rows.append(dict(name=name, function=function, command_id=command, record_guid=guid,
                              parameters=['ML_STAR', *params], sha256=sha256(content).hexdigest()))
+    from tools.import_sdk_adaptive import import_adaptive
+    rows.extend(import_adaptive(archive, target))
     firmware = source.parents[1] / 'Firmware_Helper.stp'
     archive = firmware.read_bytes()
     digest = sha256(archive).hexdigest()

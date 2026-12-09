@@ -2,8 +2,8 @@ from types import SimpleNamespace
 import pytest
 
 from culsma_driver_hamilton.interactors.execution_batch_interactor import HamiltonExecutionBatchInteractor
-from culsma_driver_hamilton.interactors.heater_shaker_interactor import HamiltonHeaterShakerConfigurationInteractor
-from culsma_driver_hamilton.interactors.hhs_method_interactor import HamiltonHHSMethodInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.interactors import HamiltonHeaterShakerConfigurationInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.method import HamiltonHHSMethodInteractor
 from culsma_driver_hamilton.models import MethodPreparationError
 
 
