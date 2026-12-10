@@ -170,8 +170,7 @@ class HamiltonExecutionBatchInteractor:
                        'material_snapshots': [], 'well_positions': deepcopy(d.configuration.get('well_positions', {}))}
             if operations[0].description.get('channel_batches',{}).get('batches'):
                 program['channel_batches']=operations[0].description['channel_batches']
-            settings = deepcopy(d.configuration['execution'])
-            settings['tips']['available_positions'] = d.remaining_tip_positions()
+            settings = d.tip_state.preparation_settings()
             if magnetic:
                 tip_profiles = magnetic_method.transfer_profiles(settings, operations)
                 clearances = magnetic_method.clearance_profiles(operations, routed, tip_profiles)
@@ -270,6 +269,7 @@ class HamiltonExecutionBatchInteractor:
                 'configuration_revision': d.revision,
                 'consumed_resources': consumed_resources,
                 'payload': {'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
+                            'consumable_positions':deepcopy(d.tip_state.last_pickup_positions),
                             'operation_kind': 'execution_batch', 'member_step_ids': list(prepared.intent.member_step_ids),
                             'backend': deepcopy(result.evidence),
                             'feedback_scope': 'batch',

@@ -20,6 +20,21 @@ class HamiltonConsumableReplacementInteractor:
         revision=sha256(json.dumps({'configuration':c,'stock':stock},sort_keys=True).encode()).hexdigest()
         return {**base,'stock':stock,'revision':revision}
 
+    def restore_operator_loads(self, loads):
+        """Apply explicit OS declarations to the local model, never to native hardware."""
+        if self.configuration['mode'] != 'simulation' or not getattr(self.backend, 'supports_tip_loads', False):
+            return
+        from culsma_driver_hamilton.models import MethodPreparationError
+        for resource, load in loads.items():
+            if load.get('source') != 'operator_declaration' or load.get('mode') != 'simulation':
+                continue
+            current = self.backend.tip_loads.snapshot(resource)
+            if current['load_id'] == load['request_id']:
+                continue
+            receipt = self.backend.tip_loads.replace(load['request_id'], current['token'], resource, load['positions'])
+            if receipt.get('status') != 'applied' or receipt.get('positions') != load['positions']:
+                raise MethodPreparationError('HAM_TIP_DECLARATION_UNAPPLIED', 'Local model did not accept the declared tip load')
+
     def replace(self, request_id, expected_revision, positions):
         view=self.describe()
         if not view['supported'] or view['revision']!=expected_revision or not view['stock']['ready']:

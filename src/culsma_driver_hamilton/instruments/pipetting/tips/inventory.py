@@ -3,6 +3,57 @@ from culsma_driver_hamilton.models import MethodPreparationError
 
 
 class HamiltonTipInventoryInteractor:
+    def preparation_settings(self, execution, candidates=None):
+        """Return an independent, resolved configuration for method preparation.
+
+        candidates, when supplied by live tip state, have already been filtered.
+        Raw configurations are resolved here once; consumers never clear filters.
+        """
+        from copy import deepcopy
+        settings = deepcopy(execution)
+        tips = settings['tips']
+        if candidates is None:
+            if 'selection_positions' in tips and 'tip_methods' not in settings:
+                raise MethodPreparationError('HAM_TIP_METHOD_MISSING',
+                                             'Position selection requires identity-bearing tip methods')
+            candidates = self.selected(tips, tips['available_positions'])
+        tips['available_positions'] = list(candidates)
+        tips.pop('selection_positions', None)
+        return settings
+
+    def selected(self, tips, remaining):
+        """Filter candidates without changing the installed pool or its history."""
+        if 'selection_positions' not in tips:
+            return list(remaining)
+        selected = self.addresses({**tips, 'available_positions': tips['selection_positions']})
+        if not set(selected) <= set(self.addresses(tips)):
+            raise MethodPreparationError('HAM_TIP_SELECTION_INVALID', 'Selected positions must belong to the installed tip pool')
+        allowed = {f'{rack}/{position}' for rack, position in selected}
+        return [value for value in remaining
+                if (value if '/' in value else f"{tips['labware']}/{value}") in allowed]
+
+    def position_history(self, consumption, history):
+        """Resolve the current load from newest receipts, keeping count-only history conservative."""
+        pending = dict(consumption)
+        blocked, identified = set(), {}
+        for record in reversed(history):
+            for rack, count in record['consumption'].items():
+                take = min(pending.get(rack, 0), count)
+                positions = record.get('positions', {}).get(rack, [])
+                # A partially overlapping historical record has no reliable position split.
+                if take and take == count and len(positions) == count:
+                    blocked.update(f'{rack}/{position}' for position in positions)
+                    identified[rack] = identified.get(rack, 0) + count
+                pending[rack] = max(0, pending.get(rack, 0) - take)
+        return {rack: count - identified.get(rack, 0) for rack, count in consumption.items()}, blocked
+
+    def pickup_positions(self, selections):
+        result = {}
+        for row in selections:
+            if row['pickup']:
+                result.setdefault(row['rack'], []).append(row['position'])
+        return result
+
     def resources(self, execution):
         """Publish rack-scoped stock for configured selection, retaining legacy pools."""
         tips = execution['tips']
@@ -18,6 +69,9 @@ class HamiltonTipInventoryInteractor:
     def remaining(self, execution, positions, consumption):
         tips = {**execution['tips'], 'available_positions': list(positions)}
         resources = self.resources({**execution, 'tips': tips})
+        # A declared empty rack remains an installed resource with zero stock.
+        for rack in self.resources(execution):
+            resources.setdefault(rack, [])
         if set(consumption) - resources.keys() or any(type(n) is not int or not 0 <= n <= len(resources[r])
                                                     for r, n in consumption.items()):
             raise MethodPreparationError('HAM_DEVICE_CONSUMPTION_INVALID', 'Invalid per-rack tip consumption')

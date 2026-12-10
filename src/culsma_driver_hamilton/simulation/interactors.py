@@ -1734,7 +1734,7 @@ class HamiltonTipLoadSimulationInteractor:
             before = self.describe(ledger, resource)
             if before['token'] != expected_token or not before['ready']:
                 return {'request_id':request_id,'status':'rejected','error':'HAM_LOCAL_LOAD_STALE_OR_BUSY'}
-            if (not isinstance(positions,list) or not positions or len(positions)!=len(set(positions))
+            if (not isinstance(positions,list) or len(positions)!=len(set(positions))
                     or any(not isinstance(p,str) or not p for p in positions)):
                 return {'request_id':request_id,'status':'rejected','error':'HAM_LOCAL_LOAD_POSITIONS_INVALID'}
             prefix=resource+'/'

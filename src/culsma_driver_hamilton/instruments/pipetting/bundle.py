@@ -87,6 +87,8 @@ class HamiltonProgramBundleInteractor:
         return tuple(resolved), report
 
     def compile(self, program, configuration, execution, bindings, *, clearances=None, aspiration=None, mounted_steps=()):
+        from .tips.inventory import HamiltonTipInventoryInteractor
+        execution = HamiltonTipInventoryInteractor().preparation_settings(execution)
         self.fields(execution, {'environment_id','channel','liquid_class','tips','waste','pipetting','capacities_uL'} | ({'liquid_methods','tip_methods'} & execution.keys()), 'HAM_BUNDLE_SETTINGS_INVALID')
         channel = self.fields(execution['channel'], {'id','index','min_volume_uL','max_volume_uL','volume_resolution_uL'} | ({'model','installed_indices','available_indices','head96'} & execution['channel'].keys()), 'HAM_BUNDLE_CHANNEL_INVALID')
         tips = self.fields(execution['tips'], {'labware','available_positions'}, 'HAM_BUNDLE_TIPS_INVALID')
@@ -200,4 +202,6 @@ class HamiltonProgramBundleInteractor:
                                       evidence=[asdict(item) for item in tip.range_evidence])))
                 if stroke.pickup:
                     resources[tip.resource_id] = resources.get(tip.resource_id, 0) + 1
-        return {'tip_selections': selections, 'tip_resource_requirements': resources, 'warnings': warnings}
+        from .tips.inventory import HamiltonTipInventoryInteractor
+        return {'tip_selections': selections, 'tip_resource_requirements': resources,
+                'resource_positions': HamiltonTipInventoryInteractor().pickup_positions(selections), 'warnings': warnings}

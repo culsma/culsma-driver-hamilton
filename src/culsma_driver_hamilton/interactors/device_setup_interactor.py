@@ -53,6 +53,11 @@ class HamiltonDeviceSetupInteractor:
         HamiltonSimulationClockInteractor(value)
         models = {m.model_id:m for m in HamiltonLayoutCatalogue.models}
         placements = self.layout.execute(value['layout'])
+        if 'selection_positions' in value['execution']['tips']:
+            if 'tip_methods' not in value['execution']:
+                raise MethodPreparationError('HAM_TIP_METHOD_MISSING', 'Position selection requires identity-bearing tip methods')
+            from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+            HamiltonTipInventoryInteractor().selected(value['execution']['tips'], value['execution']['tips']['available_positions'])
         if 'tip_methods' in value['execution']:
             from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
             addresses = HamiltonTipInventoryInteractor().addresses(value['execution']['tips'])

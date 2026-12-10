@@ -170,8 +170,7 @@ class HamiltonPassiveMagnetMethodInteractor:
         if transfers:
             d.require_tip_source()
             declarations, physical = d.execution_batches.transfer_inputs(operations[0].bindings)
-            settings = deepcopy(d.configuration['execution'])
-            settings['tips']['available_positions'] = d.remaining_tip_positions()
+            settings = d.tip_state.preparation_settings()
             program = {'operation_order': tuple(op.intent.step_id for op in operations),
                        'transfers': [asdict(t) for t in transfers], 'containers': declarations,
                 'material_snapshots': [], 'well_positions': deepcopy(d.configuration['well_positions'])}

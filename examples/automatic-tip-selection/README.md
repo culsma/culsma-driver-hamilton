@@ -64,6 +64,20 @@ without it retain their single-model pool behavior, except oversized mixing now
 fails instead of changing the mixing stroke. No experiment-source migration is
 needed. Configuration application does not assert that physical tips were loaded.
 
+Keep `execution.tips.available_positions` as the complete ordered pool for the
+current load. To restrict candidates for a test, set optional
+`execution.tips.selection_positions` to a subset of those addresses; omit it to
+use all remaining stock. This requires `tip_methods` so pickup receipts identify
+the rack and position. The subset does not reset consumption or claim a reload.
+Already-used positions are excluded even when selected. Existing consumption
+prevents reinterpreting a rack's history by shortening or reordering its pool.
+
+New receipts carry `consumable_positions`; planned descriptions carry
+`resource_positions`. Culsma OS persists position identities with quantities and
+keeps uncertain stop reservations separate from confirmed pickups. Old count-only
+history retains its conservative ordered-prefix interpretation. Use the loading
+workflow to record a genuine replacement, rather than editing candidate positions.
+
 Prepared reports expose `tip_selections`, `tip_resource_requirements` and `warnings`. Each
 selection includes the final volume range, nominal capacity, individual bounds,
 source locations and pinned profile identities. Driver descriptions also expose these warnings;

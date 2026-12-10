@@ -20,6 +20,22 @@ class HamiltonConfigurationSnapshotInteractor:
         configuration = HamiltonDeviceSetupInteractor(FileHamiltonDeviceSetupRepository(), profile).execute(path)
         return self.describe(configuration, profile)
 
+    def validate_stock_transition(self, path, previous_path, consumption):
+        """Count-only legacy history refers to the original ordered installed pool."""
+        if previous_path is None:
+            return
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+        repository = FileHamiltonDeviceSetupRepository()
+        before, after = repository.read(previous_path), repository.read(path)
+        if before['device_id'] != after['device_id'] or before['mode'] != after['mode']:
+            return
+        inventory = HamiltonTipInventoryInteractor()
+        old, new = inventory.resources(before['execution']), inventory.resources(after['execution'])
+        for rack in old.keys() & new.keys():
+            if consumption.get(rack, 0) and old[rack] != new[rack]:
+                raise MethodPreparationError('HAM_TIP_HISTORY_POOL_CHANGED',
+                    f'{rack}: preserve the installed ordered pool; use selection_positions to restrict candidates')
+
     def transfer_assessor(self, path, revision):
         from culsma_driver_hamilton.instruments.pipetting.aspiration.preflight import HamiltonAspirationPreflightInteractor
         profile = build_configuration_profile()
@@ -51,6 +67,7 @@ class HamiltonConfigurationSnapshotInteractor:
             supports_transfer=True, setup_required=True, simulation_scope=self.simulation_scope,
             motion_capabilities=HamiltonMotionConfigurationInteractor().capabilities(configuration),
             instrument_drivers=drivers,
+            consumable_positions={(rack or tip_resource): list(positions) for rack, positions in stock.items()},
             transfer_selection_capabilities=(('pipette_mix',) +
                 (('centrifuge_supernatant',) if capabilities.get('centrifuge') else ()))
 )

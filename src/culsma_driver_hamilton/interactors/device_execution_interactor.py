@@ -133,7 +133,7 @@ class HamiltonDeviceExecutionInteractor:
         """Publish declared liquid positions and loading instructions, not sensed stock."""
         from .workspace_interactor import HamiltonWorkspaceInteractor
         configuration=deepcopy(self.configuration)
-        configuration['execution']['tips']['available_positions']=self.remaining_tip_positions()
+        configuration['execution'] = self.tip_state.preparation_settings()
         catalogue = HamiltonWorkspaceInteractor(configuration, self.layout_profile, self.transfer_assessor).describe()
         # Remaining stock changes after execution; the installed configuration does not.
         catalogue['configuration_revision'] = self.revision
@@ -237,8 +237,7 @@ class HamiltonDeviceExecutionInteractor:
                    'well_positions':deepcopy(self.configuration.get('well_positions', {}))}
         if channel_batches is not None:
             program['channel_batches'] = channel_batches
-        execution = deepcopy(self.configuration['execution'])
-        execution['tips']['available_positions'] = self.remaining_tip_positions()
+        execution = self.tip_state.preparation_settings()
         from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import StrokeSelection, material_snapshot
         snapshots = {intents[0].step_id: material_snapshot(expected_material)} if expected_material else {}
         supports = {(intent.step_id, b.labware): self.transfer_assessor.support_for(b.labware, mounted)
@@ -299,6 +298,7 @@ class HamiltonDeviceExecutionInteractor:
                 'step_id':prepared.intent.step_id,'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
                 'warnings':deepcopy(prepared.report.get('warnings', [])),
                 'resource_requirements':self.tip_requirements(prepared),
+                'resource_positions':deepcopy(prepared.report.get('resource_positions', {})),
                 'artifact_hashes':{a.name:a.sha256 for a in prepared.artifacts},
                 'entrypoint':prepared.report['entrypoint'],'execution_status':'prepared'}
 
@@ -401,7 +401,6 @@ class HamiltonDeviceExecutionInteractor:
         result = self.execute_operation(prepared, attempt_id)
         return self.action_receipts.enrich(prepared, result)
 
-
     def execute_operation(self, prepared, attempt_id):
         if isinstance(prepared, PreparedHamiltonExecutionBatch):
             return self.execution_batches.execute(prepared, attempt_id)
@@ -427,6 +426,7 @@ class HamiltonDeviceExecutionInteractor:
             outcome = 'unknown'
         consumed_resources = self.record_tip_consumption(prepared, outcome, count, result.evidence)
         payload = {'attempt_id':attempt_id,'backend':deepcopy(result.evidence),
+                   'consumable_positions':deepcopy(self.tip_state.last_pickup_positions),
                    'operation_kind': prepared.report.get('operation_kind', 'transfer')}
         if prepared.report.get('constraint_resolutions'):
             payload['constraint_resolutions'] = deepcopy(prepared.report['constraint_resolutions'])
@@ -447,11 +447,19 @@ class HamiltonDeviceExecutionInteractor:
     def record_tip_consumption(self, prepared, outcome, count, evidence):
         return self.tip_state.record_tip_consumption(prepared, outcome, count, evidence)
 
+    def restore_labware_positions(self, revision, positions):
+        return self.motion.restore_labware_positions(revision, positions)
+
     def restore_supply_loads(self, loads):
-        return self.tip_state.restore_supply_loads(loads)
+        self.tip_state.restore_supply_loads(loads)
+        from .consumable_replacement_interactor import HamiltonConsumableReplacementInteractor
+        HamiltonConsumableReplacementInteractor(self.configuration, self.backend).restore_operator_loads(loads)
 
     def restore_consumables(self, consumption):
         return self.tip_state.restore_consumables(consumption)
+
+    def restore_consumable_positions(self, consumption, history):
+        return self.tip_state.restore_consumable_positions(consumption, history)
 
     @property
     def next_tip_index(self):

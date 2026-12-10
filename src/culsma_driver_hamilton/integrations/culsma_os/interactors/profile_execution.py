@@ -21,8 +21,7 @@ class HamiltonProfileMethodContext:
         if len(indexed) != len(bindings): raise ModuleProfileError('PROFILE_BINDINGS_AMBIGUOUS')
         if hasattr(intent, 'aliquots'):
             from culsma_driver_hamilton.instruments.pipetting.interactors import prepare_transfer
-            execution = deepcopy(self.configuration['execution'])
-            execution['tips']['available_positions'] = self.remaining_tip_positions()
+            execution = self.tip_state.preparation_settings()
             plan = prepare_transfer(intent, execution, labwares, bindings,
                                     self.configuration.get('well_positions'))
             volumes = tuple(stroke.volume_uL for stroke in plan.payload.strokes)

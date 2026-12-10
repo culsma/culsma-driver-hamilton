@@ -71,12 +71,38 @@ class HamiltonLabwareMotionInteractor:
         if self.state is None:
             self.state = {'configuration_revision': revision, 'revision': 0, 'uncertain': False,
                 'location': HamiltonMotionConfigurationInteractor().home(self.settings['labware'])}
+        # The saved configuration field is provenance, not a validity condition for position facts.
         destinations = HamiltonMotionConfigurationInteractor().capabilities(configuration)['destinations']
         if (not isinstance(self.state, dict) or set(self.state) != {'configuration_revision','revision','uncertain','location'}
-                or self.state['configuration_revision'] != revision or type(self.state['revision']) is not int
+                or type(self.state['revision']) is not int
                 or self.state['revision'] < 0 or type(self.state['uncertain']) is not bool
                 or self.state['location'] not in destinations):
-            raise MethodPreparationError('HAM_MOTION_SAVED_STATE_MISMATCH', 'Persisted dispatch state differs from this configuration')
+            raise MethodPreparationError('HAM_MOTION_SAVED_STATE_MISMATCH', 'Persisted dispatch state has invalid fields or an unsupported location')
+
+    def restore_labware_positions(self, revision, positions):
+        """Adopt host-declared placement without generating or executing a method."""
+        if self.settings is None:
+            raise MethodPreparationError('HAM_MOTION_UNSUPPORTED', 'No configured plate transport')
+        caps = HamiltonMotionConfigurationInteractor().capabilities(self.configuration)
+        location = positions.get(self.settings['labware'])
+        if (type(revision) is not int or revision < 0 or location not in caps['destinations']
+                or set(positions) != set(caps['initial_locations'])
+                or any(positions[k] != value for k, value in caps['initial_locations'].items()
+                       if k != self.settings['labware'])):
+            raise MethodPreparationError('HAM_MOTION_POSITION_INVALID', 'Invalid declared labware placement')
+        # Driver completion can be durable before its OS receipt is registered.
+        # Replaying an older declaration must not rewind that evidence or clear uncertainty.
+        if revision < self.state['revision']:
+            return
+        if revision == self.state['revision']:
+            if self.state['location'] != location:
+                raise MethodPreparationError('HAM_MOTION_POSITION_CONFLICT', 'Different placements at the same state revision')
+            return
+        self.require_known()
+        updated = {**self.state, 'revision': revision, 'location': location}
+        self.repository.save(updated)
+        self.state = updated
+        self.preparations.clear()
 
     def require_known(self):
         if self.settings is None:

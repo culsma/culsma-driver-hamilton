@@ -8,7 +8,8 @@ from .tips.inventory import HamiltonTipInventoryInteractor
 
 def planning_context(execution, placements, catalogue, bindings):
     channel, tips = execution['channel'], execution['tips']
-    addresses = HamiltonTipInventoryInteractor().addresses(tips)
+    inventory = HamiltonTipInventoryInteractor()
+    addresses = inventory.addresses({**tips, 'available_positions': inventory.selected(tips, tips['available_positions'])})
     if not addresses:
         raise MethodPreparationError('HAM_TIPS_EXHAUSTED', 'No configured tips remain')
     maximum = channel['max_volume_uL']
