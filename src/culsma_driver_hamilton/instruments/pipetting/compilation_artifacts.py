@@ -15,6 +15,39 @@ from culsma_driver_hamilton.instruments.pipetting.catalog import library_directo
 from culsma_driver_hamilton.instruments.pipetting.planning import advance_context
 
 
+def expected_source_actions(result):
+    """Use declared lowering membership while retaining ordinary stroke checks.
+
+    A module can replace several source actions with one native action. Its
+    member identities determine coverage; its descriptive purpose stays owned
+    by the module. No particular action implementation is selected here.
+    """
+    strokes = {(p.step_id, s.action_id): (p, s) for p in result.plans for s in p.payload.strokes}
+    lowered, emitted = set(), {}
+    for fragment in result.fragments:
+        for action in fragment.actions:
+            members = action.source_members or ((fragment.plan.step_id, fragment.plan.span,
+                action.stroke.action_id, action.stroke.aliquot_index),)
+            seen = set()
+            for step, span, identity, aliquot in members:
+                key = (step, identity)
+                if key not in strokes or key in seen:
+                    raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID', 'Invalid lowered source membership')
+                plan, stroke = strokes[key]
+                if span != plan.span or aliquot != stroke.aliquot_index:
+                    raise MethodPreparationError('HAM_SOURCE_MAPPING_INVALID', 'Invalid lowered source identity')
+                seen.add(key)
+                if action.source_members:
+                    lowered.add(key)
+                emitted.setdefault(key, []).append((action.native_action,
+                    None if action.source_members else 'transfer'))
+    rows = []
+    for key, (plan, stroke) in strokes.items():
+        calls = emitted[key] if key in lowered else [(name, 'transfer') for name in stroke.native_actions()]
+        rows.extend((plan, stroke, [name], purpose) for name, purpose in calls)
+    return rows
+
+
 def validate_compilation_result(result: HamiltonCompilationResult) -> None:
     if not result.plans or result.environment_id != result.final_planning_context.environment_id:
         raise MethodPreparationError("HAM_RESULT_INVALID", "Missing plans or environment mismatch")
@@ -71,7 +104,7 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
             raise MethodPreparationError("HAM_OEM_LIBRARY_CHANGED", entry["name"])
     function_entries = {e["function"]: e for e in entries if e["name"].endswith(".hsl")}
     source_lines = source.splitlines()
-    expected_strokes = [(p, s, s.native_actions(), 'transfer') for p in result.plans for s in p.payload.strokes]
+    expected_strokes = expected_source_actions(result)
     for fragment in result.preparation_fragments:
         actions = fragment.actions
         if (len(actions) != 2 or [a.native_action for a in actions] != ['tip_pickup', 'tip_eject']
@@ -85,7 +118,9 @@ def validate_compilation_result(result: HamiltonCompilationResult) -> None:
     for plan, stroke, expected_calls, purpose in expected_strokes:
         group = result.source_mapping[offset:offset + len(expected_calls)]
         offset += len(expected_calls)
-        if [m.native_action for m in group] != expected_calls or any(m.purpose != purpose for m in group):
+        if [m.native_action for m in group] != expected_calls or any(
+                (m.purpose != purpose if purpose is not None else
+                 not isinstance(m.purpose, str) or not m.purpose) for m in group):
             raise MethodPreparationError("HAM_SOURCE_MAPPING_INVALID", "Native action order mismatch")
         for mapping in group:
             if mapping.function_name.startswith('Head96'):
