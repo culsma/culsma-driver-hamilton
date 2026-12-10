@@ -133,7 +133,7 @@ class HamiltonOSDeviceFactory:
         self.preparer_factory = preparer_factory
 
     def build_venus(self, context, configuration):
-        from culsma_os.resource_manager.interactors import StationPathInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         workspace = os.environ.get('CULSMA_HAMILTON_VENUS_WORKSPACE')
         if workspace is None:
             workspace = StationPathInteractor().device_state_directory(context) / 'venus'
@@ -235,7 +235,7 @@ class HamiltonOSDeviceFactory:
         layout_profile = build_configuration_profile()
         configuration = self.selected_configuration(context, selection)
         backend = self.build_backend(context, configuration)
-        from culsma_os.resource_manager.interactors import StationPathInteractor
+        from culsma_os.workspace_manager.state.storage import StationPathInteractor
         motion_state = FileHamiltonMotionStateRepository(StationPathInteractor().device_state_directory(context)/('hamilton-motion.json' if configuration['mode'] == 'physical' else 'hamilton-motion-simulation.json'))
         from .interactors.profile_execution import HamiltonProfiledDeviceExecutionInteractor
         preparer = (self.preparer_factory() if self.preparer_factory else
