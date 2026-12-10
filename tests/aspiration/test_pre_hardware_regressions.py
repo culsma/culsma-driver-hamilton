@@ -96,3 +96,31 @@ def test_probe_native_record_is_sdk_detection_recipe_not_normal_zero_depth_draw(
     for field in ('3LiquidFollowing', '3TouchOffMode'):
         assert Counter(probe[i+1] for i, t in enumerate(probe[:-1]) if t == field) == {'0': 16}
     # This verifies emitted settings, not physical absence of liquid movement.
+
+
+def test_probe_fixed_height_is_not_the_actual_draw_height_binding():
+    root = Path(__file__).parents[2]
+    content = (root / 'src/culsma_driver_hamilton/instruments/pipetting/sdk/Channel_AdaptiveAspirate.stp').read_bytes()
+    probe = sdk_record_tokens(content, '4025da5c_4ce7_4215_8284213055da5c3c')
+    actual = sdk_record_tokens(content, '8a73d258_6ca0_436b_a63351b9d91b913a')
+    # Pinned SDK detection recipe has a literal fixed-height field. The
+    # calculated aspiration height is bound only to the later actual draw.
+    assert Counter(probe[i+1] for i, t in enumerate(probe[:-1]) if t == '5-534183928') == {'5': 16}
+    assert Counter(actual[i+1] for i, t in enumerate(actual[:-1]) if t == '1-534183928') == {'l_arrFixedHeight[*1]': 16}
+    assert 'l_arrFixedHeight[*1]' not in probe
+
+
+def test_tube_search_start_is_emitted_into_native_container_definition():
+    from culsma_driver_hamilton.labware_profiles.catalogue import LabwareProfiles
+    from culsma_driver_hamilton.labware_profiles.aspiration import container_record
+    from culsma_driver_hamilton.labware_profiles.native import container_fields
+
+    catalogue = LabwareProfiles()
+    record = container_record(catalogue,
+        r'UPMC\SMP_CAR_32_Blue_Adapters_Flip_Top_Tube\SMP_CAR_32_EPIL_A01_2.0mLTubes.rck')
+    fields = container_fields(record)
+    assert fields['LSHt'] == '40'
+    assert fields['LS'] == '1'
+    assert fields['BaseMM'] == '1'
+    # This confirms serialization only; it is not an observation of the native
+    # probe's actual start position or a substitute for the vendor comparison.

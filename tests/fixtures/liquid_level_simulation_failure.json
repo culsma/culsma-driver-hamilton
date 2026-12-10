@@ -1,0 +1,19 @@
+{
+  "scope": "Recorded simulator output, not measured physical liquid or a documented simulator default",
+  "run_id": "e22d2ae5-91cf-42da-8a01-38da0462be27",
+  "attempt_id": "4d673e70-c179-47b2-85ea-c0635d94993f",
+  "trace_sha256": "bac6636238fb22e734175d272eb2321c1660da76bfca30148c8f1c466ca36ff0",
+  "coordinate_diagnostic_request": "water-liquid-coordinate-check-20261209",
+  "coordinate_trace_sha256": "19fab7aa0d4fd84b98fdf0334f915cac32746d04229faafb393809ad75b2415a",
+  "raw_level_return": "0[01,00,00,0,123.4,,[02,00,00,0,123.4,,[03,00,00,0,123.4,,[04,00,00,0,123.4,,[05,00,00,0,123.4,,[06,00,00,0,123.4,,[07,00,00,0,123.4,,[08,00,00,0,123.4,,",
+  "parsed_channel_1_mm": "123.4",
+  "native_bottom_mm": "136",
+  "relative_surface_mm": "-12.6",
+  "requested_volume_ul": "5",
+  "source_model": "SMP_CAR_32_EPIL_A01_2.0mLTubes.rck",
+  "tip_model": "TIP_50ulF_L.rck",
+  "liquid_class": "Tip_50ulFilter_Water_DispenseJet_Empty",
+  "channel": "independent-channel-1",
+  "native_error": "Invalid detected liquid surface",
+  "cause_of_native_value": "not_yet_established"
+}

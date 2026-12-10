@@ -1,3 +1,14 @@
+// Match the pinned SDK Tools_Helper::GetLLDFromChannels simulation convention.
+// 10 mm is the vendor SDK's synthetic test surface, NOT a measured liquid level.
+// Physical readings are never clamped or replaced, even when invalid.
+function LiveAspirationSurface(variable measuredLevel, variable bottom, variable simulationMode) variable {
+    if(simulationMode==1) {
+        Trace("[CULSMA_ASPIRATION] SURFACE_SOURCE kind=sdk_simulation_fixture relative_mm=10 physical_measurement=0");
+        return(10.0);
+    }
+    return(measuredLevel-bottom);
+}
+
 // Runtime selection uses a table compiled from Culsma's ordinary profile selector.
 function LivePolicyNumber(variable & text) variable {
     variable value(0.0), scale(0.0), digit, character;

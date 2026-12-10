@@ -6,7 +6,12 @@ from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artif
 from culsma_driver_hamilton.interactors.native_archive_interactor import HamiltonNativeArchiveInteractor
 
 
-def import_adaptive(archive, target):
+SIMULATION_HELPER_SHA256 = '3b3719c93928b0e50eba35dd80f2201d10c868bd5a0830a0023b65124ced59fc'
+
+
+def import_adaptive(archive, target, simulation_helper):
+    if sha256(simulation_helper).hexdigest() != SIMULATION_HELPER_SHA256:
+        raise ValueError('Unexpected upstream liquid-level simulation helper')
     from tools.import_sdk_pipetting import METHODS, make_wrapper, sdk_section, step_record
     name = 'Channel_AdaptiveAspirate'
     _, command, guid, parameters = METHODS[2]
@@ -50,7 +55,7 @@ for(channel=0;channel<8;channel++) {
         if(matches!=1) { ErrRaise(101,"Missing active-channel liquid detection result"); }
         detectedPositions.SetCurrentPosition(position);
         DevGetLabwarePositionEx(ML_STAR,SeqGetLabwareId(detectedPositions),SeqGetPositionId(detectedPositions),x,y,bottom,angle);
-        surface=StepReturn::GetLastLiquidLevel(channel+1,levelResult.GetAt(2))-bottom;
+        surface=LiveAspirationSurface(StepReturn::GetLastLiquidLevel(channel+1,levelResult.GetAt(2)),bottom,GetSimulationMode());
         choice=LiveAspirationChoice(livePolicy,surface);
         l_arrAspMode.SetAt(channel,0);
         if(choice.GetAt(0)==2) { l_arrAspMode.SetAt(channel,2); }
@@ -81,4 +86,10 @@ l_seqPositions=aspirateSequence;'''.splitlines()
         (target / filename).write_bytes(content)
         rows.append(dict(name=filename, function=name, command_id=command, record_guid=guid,
                          parameters=['ML_STAR', *params], sha256=sha256(content).hexdigest()))
+        if suffix == '.hsl':
+            rows[-1]['simulation_behavior'] = dict(
+                source='sdk_method_structure/Library/Tools_Helper.hsi',
+                source_sha256=SIMULATION_HELPER_SHA256,
+                function='TOOLS_HELPER::GetLLDFromChannels',
+                height_from_bottom_mm=10, physical_measurement=False)
     return rows

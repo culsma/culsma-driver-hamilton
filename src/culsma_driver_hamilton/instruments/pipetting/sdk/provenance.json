@@ -228,7 +228,14 @@
         "aspPosAboveTouch",
         "livePolicy"
       ],
-      "sha256": "99b9b25b830a3da3ca613fcb9f8b3d5aa27d7e2f1aaee96f94769778be7eb651"
+      "sha256": "98ebaea999fca3c7fb82a0aa9c811e4760097f2d8c5fed7bc2dcd00ad1f84c2f",
+      "simulation_behavior": {
+        "source": "sdk_method_structure/Library/Tools_Helper.hsi",
+        "source_sha256": "3b3719c93928b0e50eba35dd80f2201d10c868bd5a0830a0023b65124ced59fc",
+        "function": "TOOLS_HELPER::GetLLDFromChannels",
+        "height_from_bottom_mm": 10,
+        "physical_measurement": false
+      }
     },
     {
       "name": "Channel_AdaptiveAspirate.stp",

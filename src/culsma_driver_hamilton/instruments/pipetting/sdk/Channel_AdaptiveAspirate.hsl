@@ -1,3 +1,14 @@
+// Match the pinned SDK Tools_Helper::GetLLDFromChannels simulation convention.
+// 10 mm is the vendor SDK's synthetic test surface, NOT a measured liquid level.
+// Physical readings are never clamped or replaced, even when invalid.
+function LiveAspirationSurface(variable measuredLevel, variable bottom, variable simulationMode) variable {
+    if(simulationMode==1) {
+        Trace("[CULSMA_ASPIRATION] SURFACE_SOURCE kind=sdk_simulation_fixture relative_mm=10 physical_measurement=0");
+        return(10.0);
+    }
+    return(measuredLevel-bottom);
+}
+
 // Runtime selection uses a table compiled from Culsma's ordinary profile selector.
 function LivePolicyNumber(variable & text) variable {
     variable value(0.0), scale(0.0), digit, character;
@@ -127,7 +138,7 @@ for(channel=0;channel<8;channel++) {
         if(matches!=1) { ErrRaise(101,"Missing active-channel liquid detection result"); }
         detectedPositions.SetCurrentPosition(position);
         DevGetLabwarePositionEx(ML_STAR,SeqGetLabwareId(detectedPositions),SeqGetPositionId(detectedPositions),x,y,bottom,angle);
-        surface=StepReturn::GetLastLiquidLevel(channel+1,levelResult.GetAt(2))-bottom;
+        surface=LiveAspirationSurface(StepReturn::GetLastLiquidLevel(channel+1,levelResult.GetAt(2)),bottom,GetSimulationMode());
         choice=LiveAspirationChoice(livePolicy,surface);
         l_arrAspMode.SetAt(channel,0);
         if(choice.GetAt(0)==2) { l_arrAspMode.SetAt(channel,2); }
@@ -148,4 +159,4 @@ l_seqPositions=aspirateSequence;
 result = ML_STAR._541143F5_7FA2_11D3_AD85_0004ACB1DCB2("8a73d258_6ca0_436b_a63351b9d91b913a");
 return(result);
 }
-// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=fb5774b1$$length=085$$
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=53251c3d$$length=085$$

@@ -150,7 +150,7 @@ def import_steps(source, target):
             rows.append(dict(name=name, function=function, command_id=command, record_guid=guid,
                              parameters=['ML_STAR', *params], sha256=sha256(content).hexdigest()))
     from tools.import_sdk_adaptive import import_adaptive
-    rows.extend(import_adaptive(archive, target))
+    rows.extend(import_adaptive(archive, target, (source.parents[1] / 'Tools_Helper.hsi').read_bytes()))
     firmware = source.parents[1] / 'Firmware_Helper.stp'
     archive = firmware.read_bytes()
     digest = sha256(archive).hexdigest()
