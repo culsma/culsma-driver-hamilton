@@ -53,11 +53,16 @@ def remaining_after_aspiration(before: Decimal, amount: Decimal) -> Decimal:
 
 class StrokeSelection:
     """Compilation-local projected inventory. Step snapshots override prior projections."""
-    def __init__(self, profiles, material_by_step, supports=None):
+    def __init__(self, profiles, material_by_step, supports=None, *, action_modules=None):
         self.profiles = profiles
         self.snapshots = material_by_step
         self.supports = supports or {}
         self.volumes = {}
+        self.action_modules = action_modules
+
+    def for_modules(self, action_modules):
+        """Create fresh projected state with the owning pipeline's module collection."""
+        return StrokeSelection(self.profiles, self.snapshots, self.supports, action_modules=action_modules)
 
     def bind(self, plan, intent, profile):
         from dataclasses import replace
@@ -77,8 +82,13 @@ class StrokeSelection:
             context = plan.payload.planning_context
             tip = profile.tip_positions[stroke.tip_index]
             support = self.supports.get((intent.step_id, pos.labware_id), 'home')
-            decision = self.profiles.select(pos.labware_id, pos.position, tip.labware_id, context.channel_id,
-                                            (stroke.liquid_class or context.liquid_class), support, before, amount)
+            from ..action_modules import StrokeAspirationContext
+            decision = (self.action_modules.select_aspiration(
+                StrokeAspirationContext(plan, stroke, profile, self.profiles, before, support))
+                if self.action_modules is not None else None)
+            if decision is None:
+                decision = self.profiles.select(pos.labware_id, pos.position, tip.labware_id, context.channel_id,
+                                                (stroke.liquid_class or context.liquid_class), support, before, amount)
             strokes.append(replace(stroke, aspiration=decision))
             if before is not None:
                 self.volumes[source] = remaining_after_aspiration(before, amount)

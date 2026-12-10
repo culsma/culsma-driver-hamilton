@@ -44,6 +44,56 @@ def use_volume_profiles(execution):
     return execution
 
 
+@pytest.mark.parametrize('names,sites', [(('small_stock', 'large_stock'), ('5', '2')),
+                                      (('other_small', 'other_filter'), ('3', '4'))])
+def test_filter_300ul_tip_switches_by_model_at_configured_sites(names, sites):
+    program, layout, execution, bindings = mixed_inputs(names)
+    use_volume_profiles(execution)
+    small, large = names
+    layout['labware'][small]['site'] = sites[0]
+    layout['labware'][large].update(model='STF_L.rck', site=sites[1])
+    method = execution['tip_methods'].pop('ST_L.rck')
+    method['liquid_class'] = 'StandardVolumeFilter_Water_DispenseJet_Empty'
+    execution['tip_methods']['STF_L.rck'] = method
+    template = program['transfers'][0]
+    program['transfers'] = []
+    for index, volume in enumerate((5, 150, 5)):
+        transfer = deepcopy(template)
+        transfer['step_id'] = f'filtered-{index}'
+        transfer['aliquots'][0]['volume_uL'] = volume
+        program['transfers'].append(transfer)
+    owner = build_program_bundle_preparer()
+    result, _, _ = owner.compile(program, layout, execution, bindings)
+    strokes = [s for plan in result.plans for s in plan.payload.strokes]
+    assert [s.volume_uL for s in strokes] == [5, 150, 5]
+    assert [s.pickup for s in strokes] == [True, True, True]
+    report = owner.tip_selection_report(result)
+    assert [r['rack'] for r in report['tip_selections']] == [small, large, small]
+    assert [r['model'] for r in report['tip_selections']] == ['TIP_50ulF_L.rck', 'STF_L.rck', 'TIP_50ulF_L.rck']
+    assert report['tip_selections'][1]['liquid_class'] == 'StandardVolumeFilter_Water_DispenseJet_Empty'
+
+
+@pytest.mark.parametrize('support', ['deck', 'Ariumlab_X_96PLT'])
+def test_filter_300ul_clearance_matches_native_tip_geometry(support):
+    from culsma_driver_hamilton.repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
+    from culsma_driver_hamilton.labware_profiles.catalogue import LabwareProfiles
+    from culsma_driver_hamilton.labware_profiles.aspiration import container_record
+    repository = FileHamiltonHardwareProfileRepository()
+    geometry = LabwareProfiles()
+    standard = container_record(geometry, r'ML_STAR\ST_L.rck')
+    filtered = container_record(geometry, r'ML_STAR\STF_L.rck')
+    assert filtered == standard
+    assert filtered['container']['depth_mm'] == 60
+    profile = repository.read(repository.select('clearance',
+        plate_model='ABg_96_VB_DWP_2200ul', support_model=support,
+        tip_model='STF_L.rck', native_tip_depth_mm=60))
+    original = repository.read(repository.select('clearance',
+        plate_model='ABg_96_VB_DWP_2200ul', support_model=support,
+        tip_model='ST_L.rck', native_tip_depth_mm=60))
+    for key in ('rack_path', 'rack_sha256', 'container_sha256'):
+        assert profile[key] == original[key]
+
+
 @pytest.mark.parametrize('volume,capacity', [(5,50),(50,50),(50.1,300),(150,300),(300,300),(400,1000)])
 def test_selects_smallest_supported_capacity(volume, capacity):
     tips = tuple(TipCapability(i, f'rack-{i}', f'model-{i}', cap, 1, cap, 'method')
@@ -89,9 +139,11 @@ def test_complete_native_method_switches_models_and_keeps_five_150ul_mixes(names
         assert report['tip_selections'][1]['volume_range']['minimum_uL'] == 10
         assert report['tip_selections'][1]['volume_range']['evidence'][0]['profile']['revision'] == 1
     native = [a for f in result.fragments for a in f.actions if a.native_action == 'aspirate']
-    assert [a.stroke.volume_uL for a in native] == [5,150,150,150,150,150,5]
-    for action, stroke in zip(native, strokes, strict=True):
-        assert {a.name:a.value for a in action.arguments}['liquidClass'] == stroke.liquid_class
+    assert [a.stroke.volume_uL for a in native] == [5,150,5]
+    assert [len(a.source_members) for a in native] == [0,5,0]
+    assert {a.name:a.value for a in native[1].arguments}['mixCycles'] == 5
+    for action in native:
+        assert {a.name:a.value for a in action.arguments}['liquidClass'] == action.stroke.liquid_class
 
 
 def test_configured_capabilities_validate_method_ranges_and_do_not_mutate_configuration():
@@ -204,7 +256,9 @@ def test_batch_uses_same_choices_and_local_native_actions(tmp_path):
     outcome = device.execute(prepared, 'trial')
     assert outcome['outcome'] == 'completed', outcome
     events = outcome['payload']['backend']['action_results']
-    assert [float(e['volume_uL']) for e in events if e['kind']=='aspirate'] == [5,150,150,150,150,150,5]
+    assert [float(e['volume_uL']) for e in events if e['kind']=='aspirate'] == [5,0,5]
+    mix, = [e for e in events if 'mix_cycles' in e]
+    assert mix['mix_cycles'] == 5 and float(mix['mix_volume_uL']) == 150
     assert [e['location'] for e in events if e['kind']=='tip_pickup'] == ['small_stock/1','large_stock/1','small_stock/2']
     assert outcome['consumed_resources'] == {'small_stock':2,'large_stock':1}
     with pytest.raises(ValueError, match='Prepared sequence'):

@@ -1,4 +1,5 @@
 """Hamilton-owned processing contracts; material semantics remain with Culsma."""
+from .action_results import PreparedActionResult
 from dataclasses import dataclass
 from typing import ClassVar
 from .models import MethodArtifact
@@ -29,7 +30,7 @@ class HamiltonCentrifugeIntent:
 
 
 @dataclass(frozen=True)
-class PreparedHamiltonCentrifuge:
+class PreparedHamiltonCentrifuge(PreparedActionResult):
     intent: HamiltonCentrifugeIntent
     artifacts: tuple[MethodArtifact, ...]
     report: dict
@@ -92,7 +93,7 @@ class HamiltonVortexIntent:
 
 
 @dataclass(frozen=True)
-class PreparedHamiltonHeaterShaker:
+class PreparedHamiltonHeaterShaker(PreparedActionResult):
     intent: HamiltonThermalHoldIntent | HamiltonOrbitalShakeIntent | HamiltonVortexIntent
     artifacts: tuple[MethodArtifact, ...]
     report: dict
@@ -102,7 +103,7 @@ class PreparedHamiltonHeaterShaker:
 
 
 @dataclass(frozen=True)
-class PreparedHamiltonIncubation:
+class PreparedHamiltonIncubation(PreparedActionResult):
     intent: HamiltonThermalHoldIntent
     artifacts: tuple[MethodArtifact, ...]
     report: dict
@@ -120,7 +121,7 @@ class HamiltonMagneticIntent:
 
 
 @dataclass(frozen=True)
-class PreparedHamiltonMagnetic:
+class PreparedHamiltonMagnetic(PreparedActionResult):
     intent: HamiltonMagneticIntent
     artifacts: tuple[MethodArtifact, ...]
     report: dict

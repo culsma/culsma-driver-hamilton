@@ -175,6 +175,8 @@ class HamiltonTransferCompiler:
             raise MethodPreparationError(
                 "HAM_TRANSFER_ID_CONFLICT", "Step identities must be unique"
             )
+        if aspiration is not None:
+            aspiration = aspiration.for_modules(self.emitter.action_modules)
         plans = []
         current = context
         ids = tuple(t.step_id for t in transfers)

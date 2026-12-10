@@ -61,8 +61,11 @@ class HamiltonHslEmitter:
         self,
         fragments: HamiltonTransferFragmentInteractor,
         serializer: HamiltonActionSerializationInteractor,
+        *, action_modules=None,
     ):
+        from .action_modules import PipettingActionModules
         self.fragments, self.serializer = fragments, serializer
+        self.action_modules = action_modules if action_modules is not None else PipettingActionModules.standard()
 
     def validate_traverses(self, plans, profile, traverses):
         if traverses is None:
@@ -96,8 +99,6 @@ class HamiltonHslEmitter:
         from culsma_driver_hamilton.instruments.pipetting.monitoring import HamiltonPipettingMonitoringEmitter
         from culsma_driver_hamilton.instruments.pipetting.recovery import HamiltonMonitoringRecovery
         monitoring = HamiltonPipettingMonitoringEmitter()
-        if profile.monitoring.enabled:
-            libraries = HamiltonMonitoringRecovery().libraries(libraries)
         TipLifecycle().validate_plan(plans, profile)
         current = plans[0].payload.planning_context
         validate_profile(current, profile)
@@ -114,6 +115,29 @@ class HamiltonHslEmitter:
                 "HAM_PLANNING_STATE_INVALID",
                 "Final resource state differs from plan sequence",
             )
+        fragments = []
+        offset = 0
+        retained_traverses = {}
+        assignments = {m['step_id']: m['channel'] for batch in profile.channel_batches for m in batch}
+        for plan in plans:
+            channel = assignments.get(plan.step_id, profile.channel_index)
+            heights = traverses.get(plan.step_id, profile.pipette_traverse)
+            retained = retained_traverses.get(channel)
+            if not plan.payload.strokes[0].pickup and retained:
+                heights = (PipetteTraverse(max(heights.begin_min_tip_z_mm, retained.end_min_tip_z_mm),
+                                           max(heights.end_min_tip_z_mm, retained.end_min_tip_z_mm)) if heights else retained)
+            effective_profile = replace(profile, pipette_traverse=heights, channel_index=channel)
+            retained_traverses[channel] = None if plan.payload.strokes[-1].eject else heights
+            fragment = self.fragments.execute(plan, effective_profile, offset)
+            if profile.channel_batches:
+                from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
+                fragment = HamiltonMultichannel().assign_action_channels(fragment, profile)
+                fragment = HamiltonMultichannel().assign_shared_source_access_point(fragment, profile)
+            fragments.append(fragment)
+            offset += len(plan.payload.strokes)
+        fragments, profile = self.action_modules.lower(tuple(fragments), profile)
+        if profile.monitoring.enabled:
+            libraries = HamiltonMonitoringRecovery().libraries(libraries)
         directory, _, entries = method_libraries(libraries)
         functions = (
             "Prep_Initialize_002",
@@ -147,26 +171,6 @@ class HamiltonHslEmitter:
         )
         lines += method_includes(directory, (entries[name]["name"] for name in functions), profile.monitoring)
         lines += ["variable stepResults[];", "variable resultIndex(0);"]
-        fragments = []
-        offset = 0
-        retained_traverses = {}
-        assignments = {m['step_id']: m['channel'] for batch in profile.channel_batches for m in batch}
-        for plan in plans:
-            channel = assignments.get(plan.step_id, profile.channel_index)
-            heights = traverses.get(plan.step_id, profile.pipette_traverse)
-            retained = retained_traverses.get(channel)
-            if not plan.payload.strokes[0].pickup and retained:
-                heights = (PipetteTraverse(max(heights.begin_min_tip_z_mm, retained.end_min_tip_z_mm),
-                                           max(heights.end_min_tip_z_mm, retained.end_min_tip_z_mm)) if heights else retained)
-            effective_profile = replace(profile, pipette_traverse=heights, channel_index=channel)
-            retained_traverses[channel] = None if plan.payload.strokes[-1].eject else heights
-            fragment = self.fragments.execute(plan, effective_profile, offset)
-            if profile.channel_batches:
-                from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
-                fragment = HamiltonMultichannel().assign_action_channels(fragment, profile)
-                fragment = HamiltonMultichannel().assign_shared_source_access_point(fragment, profile)
-            fragments.append(fragment)
-            offset += len(plan.payload.strokes)
         for fragment in fragments:
             for volume_array in fragment.volume_arrays:
                 for binding in fragment.sequences:
@@ -273,7 +277,7 @@ class HamiltonHslEmitter:
         if profile.channel_batches:
             from culsma_driver_hamilton.instruments.pipetting.multichannel_emission import HamiltonMultichannelEmission
             result = HamiltonMultichannelEmission().emit(result,self.serializer)
-        return result
+        return self.action_modules.finish(result)
 
 # Compatibility re-export; production calls the owning class directly.
 from .tips.lifecycle import validate_tip_lifecycle

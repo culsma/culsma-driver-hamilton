@@ -470,5 +470,25 @@
     "path": "pipetting_volumes/star_1000ul_core_1000ul_volume_v1.json",
     "revision": 1,
     "sha256": "d26a1f63cc702f5bd479df0aacb373e771da0a2f602bbccdc0276ec9a02dd415"
+  },
+  "stf_l_300ul_channel": {
+    "revision": 1,
+    "path": "tips/stf_l_300ul_channel_v1.json",
+    "sha256": "4b481738437aceb4493d4b1748684bcb544c285fc4d9f5e1c44db1512ce035cf"
+  },
+  "stf_l_300ul_channel_lld": {
+    "revision": 1,
+    "path": "tips/stf_l_300ul_channel_lld_v1.json",
+    "sha256": "f9eaa4bcbac747847b67abd11bddc9a6d5b1ad9840d5c854f247a7f7fbe0d9a9"
+  },
+  "abgene_x96_stf": {
+    "path": "clearance/abgene_x96_stf_v1.json",
+    "revision": 1,
+    "sha256": "bb3d69b470e20357f89edabadb4c501d743248d0f75d19282c63dff9ecb3cc21"
+  },
+  "abgene_home_stf": {
+    "path": "clearance/abgene_home_stf_v1.json",
+    "revision": 1,
+    "sha256": "5e881fe4e5a17ce7fb42927c179cd86c4837fdb0a2c1cb5e2be08b9ecd56c6bc"
   }
 }

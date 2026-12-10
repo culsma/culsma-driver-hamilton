@@ -1,6 +1,7 @@
 """Compose typed operations into one mode-specific method with shared sessions."""
 from culsma_driver_hamilton.instruments.plate_transport.exchange_library import INCLUDE, exchange_library
 from ..execution_context import HamiltonExecutionContext
+from ..instruments.incubator.environment import HamiltonCytomatEnvironmentInteractor
 from copy import copy, deepcopy
 from dataclasses import asdict, is_dataclass, replace
 from hashlib import sha256
@@ -15,7 +16,6 @@ from ..operations.sdk_notice import sdk_notice
 from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
 from culsma_driver_hamilton.instruments.plate_transport.method import HamiltonTransportMethodInteractor
 from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string, hsl_number
-from culsma_driver_hamilton.instruments.incubator.environment import HamiltonCytomatEnvironmentInteractor
 from culsma_driver_hamilton.instruments.heater_shaker.parallel import HamiltonHHSParallelInteractor
 
 
@@ -32,6 +32,8 @@ class HamiltonExecutionBatchInteractor:
     def __init__(self, device):
         self.device = device
         self.preparations = {}
+        from ..native_actions import NativeActionModules
+        self.native_actions = NativeActionModules.standard()
 
     def require_station_methods(self, operations):
         if any(getattr(op, 'method', None) is not None for op in operations):
@@ -96,6 +98,7 @@ class HamiltonExecutionBatchInteractor:
         if initial is not None:
             projected.require_known()
         kinds, transfers, modules = [], [], {}
+        action_reports = {}
         magnetic = d.magnetic.settings is not None and d.magnetic.settings['execution'] == 'venus_simulation' and any(getattr(op.intent, 'capability', None) == 'magnetic_separation' for op in operations)
         if magnetic:
             from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
@@ -138,6 +141,7 @@ class HamiltonExecutionBatchInteractor:
                 prepared = (validator.prepare(converted, cycle_bindings[intent.step_id], for_batch=True,
                                               rotor_loading=getattr(intent, 'rotor_loading', None))
                             if capability == 'centrifuge' else validator.prepare(converted, op.bindings))
+                action_reports[intent.step_id] = prepared.report_values()
                 if initial is not None:
                     if capability != 'centrifuge':
                         raise MethodPreparationError('HAM_BATCH_MOTION_SCOPE_UNSUPPORTED', 'No commissioned exchange route')
@@ -196,10 +200,10 @@ class HamiltonExecutionBatchInteractor:
         from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
         channel_summary=HamiltonMultichannel().execution_summary(next(a.content.decode() for a in artifacts
             if a.name=='execution_batch_generated.hsl'), artifacts)
-        report = {'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
+        report = {'action_reports': action_reports, 'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
                   'member_step_ids': list(ids), 'operation_kinds': kinds, 'planned_tip_consumption': tip_count,
                   'physical_execution_supported': d.configuration['mode'] == 'physical', 'vendor_validation': 'not_performed',
-                  'module_assignments': {step: settings['module_id'] for step, settings in modules.get('hhs', {}).get('step_settings', {}).items()},
+                  'module_assignments': {},
                   'requests': [{'step_id': op.intent.step_id, 'kind': kind, 'intent': asdict(op.intent)}
                                for op, kind in zip(operations, kinds)],
                   'simulation_fidelity': 'vendor_control_flow_only' if d.configuration['mode'] == 'simulation' else None, 'physical_transport': d.configuration['mode'] == 'physical' and (any(k in ('labware_move', 'magnetic_separation') for k in kinds) or any(m.get('loading') == 'robot_transport_simulation' for m in processing_settings)),
@@ -209,23 +213,19 @@ class HamiltonExecutionBatchInteractor:
                   'hhs_parallel_waves': [[operations[i].intent.step_id for i in wave.indices] for wave in parallel_waves],
                   'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (hhs_pool and k == 'hhs' and not parallel_waves)}
                                             | ({'hig'} if 'labware_move' in kinds else set()))}
-        if modules.get('cytomat', {}).get('loading') == 'robot_transport_simulation':
-            report['transport_profile'] = modules['cytomat']['transport_profile']
-            report['transport_simulated'] = d.configuration['mode'] == 'simulation'
+        from ..native_actions import NativeActionContext
+        native_actions = self.native_actions
+        contexts = {kind: NativeActionContext(d, modules[kind], HamiltonExecutionContext(d.configuration['mode']),
+            simulation_clock) for kind in native_actions.modules if kind in modules}
+        report.update(native_actions.reports(contexts))
         report['simulation_clock'] = simulation_clock.report()
         if compilation:
+            report.update(compilation.report_values())
             report.update(d.preparer.tip_selection_report(compilation))
             if 'tip_methods' in d.configuration['execution']:
                 report['tip_stock_fingerprint'] = d.tip_stock_fingerprint()
         if magnetic and d.mounted:
             report.update(magnet_model=d.mounted.support_model, mounted_placement=magnetic_method.placement_report(tip_profiles, clearances))
-        if modules.get('centrifuge', {}).get('transport_profile') == 'native_instance_exchange_v1':
-            s = modules['centrifuge']
-            cycles = s['cycles']
-            report['centrifuge_loading'] = {'cycles': cycles, 'return_to_source': True, 'mass_measured': False}
-            first = next(iter(cycles.values()))
-            if all(cycle == first for cycle in cycles.values()):
-                report['centrifuge_loading'].update(first)
         prepared = PreparedHamiltonExecutionBatch(HamiltonExecutionBatchIntent(step_id, ids), artifacts, report,
             d.revision, d.configuration['mode'], d.tip_resource, tip_count, d.next_tip_index, initial, deepcopy(projected.state))
         d.backend.validate(prepared)  # Commission only the combined method, never its standalone components.
@@ -266,13 +266,13 @@ class HamiltonExecutionBatchInteractor:
         consumed_resources = d.record_tip_consumption(prepared, outcome, count, result.evidence)
         if prepared.initial_motion is not None:
             d.motion.finish_batch(prepared.initial_motion, prepared.final_motion, outcome)
-        from culsma_driver_hamilton.instruments.pipetting.monitoring import liquid_verification
         return {'outcome': outcome, 'mode': prepared.mode, 'step_id': prepared.intent.step_id,
                 'configuration_revision': d.revision,
                 'consumed_resources': consumed_resources,
                 'payload': {'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
                             'operation_kind': 'execution_batch', 'member_step_ids': list(prepared.intent.member_step_ids),
-                            'backend': deepcopy(result.evidence), 'liquid_verification':liquid_verification(result.evidence), 'feedback_scope': 'batch',
+                            'backend': deepcopy(result.evidence),
+                            'feedback_scope': 'batch',
                             'requests': deepcopy(prepared.report['requests']),
                             **({'mounted_placement': deepcopy(prepared.report['mounted_placement'])}
                                if 'mounted_placement' in prepared.report else {})}}
@@ -376,6 +376,7 @@ class HamiltonExecutionBatchInteractor:
             monitoring = HamiltonPipettingMonitoringEmitter()
             if compilation.profile.monitoring.enabled:
                 header += monitoring.headers()
+            artifacts.update({a.name: a for a in compilation.report_artifacts()})
             monitored_fragments = []
             from culsma_driver_hamilton.instruments.pipetting.catalog import method_includes, method_libraries
             directory, libraries, entries = method_libraries(compilation.artifacts)
@@ -518,6 +519,10 @@ class HamiltonExecutionBatchInteractor:
         if 'cytomat' in kinds:
             s = modules['cytomat']
             body += [f'Check("CYTOMAT_INITIALIZE",ThermoScientific_Cytomat_Interface::Initialize({execution.cytomat_port(s)},ThermoScientific_Cytomat_Interface::CytomatType::C5,{execution.hsl_simulation},cytoId)); cytoOpen=hslTrue;']
+        from ..native_actions import NativeActionContext
+        native_actions = self.native_actions
+        native_contexts = {kind: NativeActionContext(self.device, modules[kind], execution, simulation_clock,
+            deck_transport, has_motion, waves) for kind in native_actions.modules if kind in modules}
         step_functions = []
         function_index = 0
         for step_index, (op, kind) in enumerate(zip(operations, kinds)):
@@ -536,11 +541,6 @@ class HamiltonExecutionBatchInteractor:
             step_start = len(body)
             trace_step_id = execution_batch_trace_step_id(intent, kind)
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_BEGIN " + trace_step_id)});']
-            if kind in ('centrifuge', 'hhs', 'cytomat'):
-                module_key = 'hig' if kind == 'centrifuge' else kind
-                plate = (modules[kind]['cycles'][intent.step_id]['buckets']['0'] if kind == 'centrifuge'
-                         else modules[kind]['step_labware'][intent.step_id])
-                body += [f'Trace("[CULSMA_LOAD] {module_key} plate=",{hsl_string(plate)});']
             if kind == 'transfer':
                 body += fragments[intent.step_id]
             elif kind in ('magnetic_separation', 'magnetic_release'):
@@ -552,83 +552,8 @@ class HamiltonExecutionBatchInteractor:
                              'Check("MAGNET_WAIT",batchTimer.WaitTimer(hslFalse));']
             elif kind == 'labware_move':
                 body += self.motion_fragment(intent, records)
-            elif kind == 'centrifuge':
-                s = modules[kind]
-                buckets = s['cycles'][intent.step_id]['buckets']
-                if not has_motion:
-                    body += ['HomeEmpty();']
-                if hig_exchange:
-                    if '1' in buckets:
-                        from culsma_driver_hamilton.instruments.centrifuge.balance import HamiltonCentrifugeBalanceInteractor
-                        body += HamiltonCentrifugeBalanceInteractor().load(buckets['1'], 1)
-                    body += ['Stopped(); HiGCheck("OPEN_FOR_LOAD",HSLHiGCentrifugeLib::OpenShield(0));',
-                        f'TRANSPORTCONTROLLER::IPG_DeckToCentrifuge(ML_STAR,{hsl_string(buckets["0"])});',
-                        'TRANSPORTCONTROLLER::IPG_Park(ML_STAR);']
-                body += ['Stopped(); HiGCheck("CLOSE_FOR_SPIN",HSLHiGCentrifugeLib::CloseShield());',
-                         f'HiGCheck("SPIN_AND_WAIT",HSLHiGCentrifugeLib::SpinAndWait({hsl_number(intent.drive_value)},{s["acceleration_percent"]},{s["deceleration_percent"]},{simulation_clock.seconds(intent.duration_seconds, intent.step_id)}));',
-                         'Stopped(); HiGCheck("CHECK_SPIN_ERROR",HSLHiGCentrifugeLib::CheckSpinError(spinError));']
-                if hig_exchange:
-                    body += ['HiGCheck("OPEN_FOR_UNLOAD",HSLHiGCentrifugeLib::OpenShield(0));',
-                        f'TRANSPORTCONTROLLER::IPG_CentrifugeToDeck(ML_STAR,{hsl_string(buckets["0"])});',
-                        'TRANSPORTCONTROLLER::IPG_Park(ML_STAR);',
-                        'HiGCheck("CLOSE_AFTER_UNLOAD",HSLHiGCentrifugeLib::CloseShield());']
-                    if '1' in buckets:
-                        body += HamiltonCentrifugeBalanceInteractor().unload(buckets['1'], 1)
-            elif kind == 'hhs':
-                s = hhs_steps.get(intent.step_id, modules['hhs'])
-                plate = modules['hhs']['step_labware'][intent.step_id]
-                exchange = s['loading'] == 'robot_transport_simulation'
-                if hhs_pool:
-                    body += [f'Trace("[CULSMA_HHS] module=",{hsl_string(s["module_id"])});']
-                    body += HamiltonHHSPoolInteractor().prelude(s, execution)
-                    if waves:
-                        body += ['hhsActiveIds.SetSize(0);', 'hhsActiveIds.AddAsLast(hhsSelected);']
-                if exchange:
-                    body += deck_transport.route(plate, s['transport_endpoint'])
-                thermal = getattr(intent, 'capability', '') == 'thermal_hold'
-                body += ['Check("STOP_SHAKER",HamiltonHeaterShaker3G::StopShaker(hhsSelected));',
-                         'Check("STOP_HEAT",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));',
-                         'Check("LOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsSelected,hslTrue));']
-                heating = thermal or self.device.convert_shaking_intent(intent).temperature_celsius is not None
-                temperature = intent.temperature_celsius if thermal else self.device.convert_shaking_intent(intent).temperature_celsius
-                if heating:
-                    body += [f'Check("HEAT",HamiltonHeaterShaker3G::StartTempCtrl(hhsSelected,{hsl_number(temperature)},hslFalse));',
-                             'Check("WAIT_TEMPERATURE",HamiltonHeaterShaker3G::WaitForTempCtrl(hhsSelected));']
-                if not thermal:
-                    body += [f'Check("SHAKE",HamiltonHeaterShaker3G::StartShaker(hhsSelected,{intent.rate_rpm}));']
-                for segment in self.device.heater_shaker.emitter.timer_segments(intent.duration_seconds):
-                    body += [f'Check("TIMER",batchTimer.SetTimer({simulation_clock.seconds(segment, intent.step_id)}));',
-                             'Check("WAIT_TIMER",batchTimer.WaitTimer(hslFalse));']
-                if not thermal:
-                    body += ['Check("STOP",HamiltonHeaterShaker3G::StopShaker(hhsSelected));']
-                if heating:
-                    body += ['Check("STOP",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));']
-                body += ['Check("UNLOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsSelected,hslFalse));']
-                if exchange:
-                    body += deck_transport.route(s['transport_endpoint'], plate)
-                if hhs_pool:
-                    body += ['HamiltonHeaterShaker3G::Terminate(); hhsOpen=hslFalse;']
-                    if waves:
-                        body += ['hhsActiveIds.SetSize(0);']
-            elif kind == 'cytomat':
-                s = modules[kind]
-                e = s['step_environments'][intent.step_id]
-                if self.device.configuration['mode'] == 'physical':
-                    call = HamiltonCytomatEnvironmentInteractor().call('cytoId', intent.temperature_celsius, e)
-                else:
-                    call = f'ThermoScientific_Cytomat_Interface::SetEnvironment(cytoId,{hsl_number(float(intent.temperature_celsius))},{hsl_number(float(e["humidity_percent"]))},{hsl_number(float(e["co2_percent"]))},{hsl_number(float(e["o2_percent"]))})'
-                body += [f'Check("SET_ENVIRONMENT",{call});',
-                         'Check("READ_ENVIRONMENT",ThermoScientific_Cytomat_Interface::GetEnvironment(cytoId,tn,ta,hn,ha,cn,ca,o2n,o2a));']
-                if cy_exchange:
-                    body += [f'TRANSPORTCONTROLLER::IPG_DeckToCytomat(ML_STAR,{hsl_string(s["step_labware"][intent.step_id])});']
-                body += [f'Check("STORE",ThermoScientific_Cytomat_Interface::StorePlateByPosition(cytoId,{s["stacker"]},{s["level"]},hslTrue));']
-                for segment in self.device.incubation.emitter.timer_segments(intent.duration_seconds):
-                    body += [f'Check("TIMER",batchTimer.SetTimer({simulation_clock.seconds(segment, intent.step_id)}));',
-                             'Check("WAIT_TIMER",batchTimer.WaitTimer(hslFalse));']
-                body += [f'Check("RETRIEVE",ThermoScientific_Cytomat_Interface::GetPlateByPosition(cytoId,{s["stacker"]},{s["level"]},hslTrue));']
-                if cy_exchange:
-                    body += [f'TRANSPORTCONTROLLER::IPG_CytomatToDeck(ML_STAR,{hsl_string(s["step_labware"][intent.step_id])});',
-                             'TRANSPORTCONTROLLER::IPG_Park(ML_STAR);']
+            elif kind in native_contexts:
+                body += native_actions.render(kind, intent, native_contexts[kind])
             body[step_start+1:step_start+1] = simulation_clock.traces(intent.step_id)
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_RETURNED " + trace_step_id)});']
             # A small number of logical operations can expand into thousands

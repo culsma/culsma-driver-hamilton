@@ -1,4 +1,5 @@
 """Resolved carrier movement, independent of OS classes and liquid semantics."""
+from .action_results import PreparedActionResult
 from dataclasses import dataclass
 from typing import ClassVar
 from .models import MethodArtifact
@@ -35,7 +36,7 @@ class HamiltonLabwareMoveIntent:
 
 
 @dataclass(frozen=True)
-class PreparedHamiltonLabwareMove:
+class PreparedHamiltonLabwareMove(PreparedActionResult):
     intent: HamiltonLabwareMoveIntent
     artifacts: tuple[MethodArtifact, ...]
     report: dict

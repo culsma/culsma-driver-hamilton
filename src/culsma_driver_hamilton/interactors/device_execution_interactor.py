@@ -85,6 +85,8 @@ class HamiltonDeviceExecutionInteractor:
         self.motion = HamiltonLabwareMotionInteractor(configuration, self.revision, backend,
             preparer.layout, motion_repository or MemoryHamiltonMotionStateRepository())
         self.execution_batches = HamiltonExecutionBatchInteractor(self)
+        from ..action_receipts import ActionReceiptModules
+        self.action_receipts = ActionReceiptModules.standard()
 
     def execution_layout(self, clearance_by_step=None):
         layout = self.configuration['layout']
@@ -396,6 +398,11 @@ class HamiltonDeviceExecutionInteractor:
         return self.centrifuge.describe(prepared)
 
     def execute(self, prepared, attempt_id):
+        result = self.execute_operation(prepared, attempt_id)
+        return self.action_receipts.enrich(prepared, result)
+
+
+    def execute_operation(self, prepared, attempt_id):
         if isinstance(prepared, PreparedHamiltonExecutionBatch):
             return self.execution_batches.execute(prepared, attempt_id)
         if isinstance(prepared, PreparedHamiltonLabwareMove):
@@ -419,19 +426,10 @@ class HamiltonDeviceExecutionInteractor:
         if outcome == 'completed' and count != prepared.tip_count:
             outcome = 'unknown'
         consumed_resources = self.record_tip_consumption(prepared, outcome, count, result.evidence)
-        from culsma_driver_hamilton.instruments.pipetting.monitoring import liquid_verification
         payload = {'attempt_id':attempt_id,'backend':deepcopy(result.evidence),
-                   'liquid_verification':liquid_verification(result.evidence),
                    'operation_kind': prepared.report.get('operation_kind', 'transfer')}
         if prepared.report.get('constraint_resolutions'):
             payload['constraint_resolutions'] = deepcopy(prepared.report['constraint_resolutions'])
-        if isinstance(prepared, PreparedHamiltonMagnetic):
-            payload.update(module_id=prepared.report['module_id'],request=deepcopy(prepared.report['request']),
-                phases=({'verify_removed':'returned'} if prepared.intent.producer_step_id is not None else
-                        {'dock':'returned','wait':'returned'}) if outcome=='completed' else {})
-        if isinstance(prepared, (PreparedHamiltonHeaterShaker, PreparedHamiltonIncubation)):
-            payload['processing'] = deepcopy(prepared.report)
-            payload['processing']['execution'] = outcome
         return {'outcome':outcome,'mode':prepared.mode,'step_id':prepared.intent.step_id,
                 'configuration_revision':self.revision,
                 'payload':payload,

@@ -172,6 +172,7 @@ class HamiltonProgramBundleInteractor:
         return {'artifacts': tuple({'name': a.name, 'content': a.content, 'sha256': a.sha256} for a in output.values()),
             'report': {'status': 'prepared', 'entrypoint': result.entrypoint, 'layout_sha256': result.profile.layout.sha256,
                 'constraint_resolutions': manifest['constraint_resolutions'], 'channel_execution': summary,
+                **result.report_values(),
                 'bindings': binding_report, 'planned_tip_consumption': result.final_planning_context.next_tip_index,
                 **self.tip_selection_report(result),
                 'physical_execution_supported': False, 'vendor_validation': 'not_performed', 'execution': 'not_submitted',

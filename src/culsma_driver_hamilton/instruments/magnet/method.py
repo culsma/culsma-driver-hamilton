@@ -202,6 +202,7 @@ class HamiltonPassiveMagnetMethodInteractor:
             'requests': [{'step_id': op.intent.step_id, 'kind': kind, 'intent': asdict(op.intent)}
                 for op, kind in zip(operations, kinds)]}
         if compilation:
+            report.update(compilation.report_values())
             report.update(d.preparer.tip_selection_report(compilation))
             if 'tip_methods' in d.configuration['execution']:
                 report['tip_stock_fingerprint'] = d.tip_stock_fingerprint()
@@ -256,6 +257,7 @@ class HamiltonPassiveMagnetMethodInteractor:
         fragments = {}
         channel_skipped=set()
         if compilation:
+            artifacts.extend(compilation.report_artifacts())
             from culsma_driver_hamilton.instruments.pipetting.monitoring import HamiltonPipettingMonitoringEmitter
             monitoring = HamiltonPipettingMonitoringEmitter()
             monitored_fragments = []

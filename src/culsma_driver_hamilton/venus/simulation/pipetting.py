@@ -10,6 +10,8 @@ def pipetting_success_status(contract, mode):
         return 'simulated'
     if any(action.get('aspiration_mode') == 'aspirate_all' for action in contract['actions']):
         return 'completed'
+    if any(a.get('verification_status') == 'completed' for a in contract['actions']):
+        return 'completed'  # Respect module evidence limits; do not promote them to measured volume.
     if contract['policy']['aspiration'] == 'mad_1000ul':
         return 'passed'
     levels = {action.get('liquid_level') for action in contract['actions'] if action['action'] == 'aspirate'}

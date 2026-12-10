@@ -231,6 +231,9 @@ def test_native_magnet_batch_keeps_channels_after_endpoint_remapping(tmp_path, r
     config['well_positions'] = {name: {f'{r}1': f'{r}1' for r in 'ABCDEFGH'} for name in ('batch_A', 'batch_B')}
     preparer = build_program_bundle_preparer()
     preparer.mounted_travel = MountedTravel(182.7, 205.7, 25, 42.5, 10)
+    from test_pipetting_action_modules import ExampleActionModule
+    from culsma_driver_hamilton.instruments.pipetting.action_modules import PipettingActionModules
+    preparer.compiler.emitter.action_modules = PipettingActionModules((ExampleActionModule(),))
     owner = HamiltonDeviceExecutionInteractor(preparer, config, SimpleNamespace(supports_native_magnetic=True, validate=lambda plan: None))
     bindings = [SimpleNamespace(reference=ResolvedContainerRef(f'{name}_{row}'), allocation_step_id=f'alloc_{name}_{row}',
         labware=name, well=f'{row}1', capacity_uL=2000, carrier_position=f'{row}1', carrier_geometry=(8,12),
@@ -258,3 +261,5 @@ def test_native_magnet_batch_keeps_channels_after_endpoint_remapping(tmp_path, r
         assert f'channelPositions1.Add("culsma_magnet_plate_endpoint", "{row}1");' in hsl
     assert 'MountedTraverse(ML_STAR, channelPositions1, "11111111", 260.2)' in hsl
     assert 'MountedRetract(ML_STAR, "11111111", 260.2)' in hsl
+    assert prepared.report['example_action'] == {'planned_steps': [t.step_id for t in transfers]}
+    assert any(a.name == 'example-action.json' for a in prepared.artifacts)

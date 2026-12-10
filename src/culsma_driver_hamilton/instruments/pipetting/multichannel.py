@@ -152,6 +152,7 @@ class HamiltonMultichannel:
         for batch in profile.channel_batches:
             lanes = [[(by_step[m['step_id']], a) for a in by_step[m['step_id']].actions
                       if m.get('aliquot_index',a.stroke.aliquot_index)==a.stroke.aliquot_index] for m in batch]
+            lanes = [lane for lane in lanes if lane]
             if len({lane[0][1].channel_index for lane in lanes}) != len(lanes):
                 # Explicit reuse of a channel must finish its current tip cycle
                 # before starting another lane. Raised travel does not change IDs.

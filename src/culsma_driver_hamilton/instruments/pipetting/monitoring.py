@@ -24,13 +24,14 @@ class PipettingMonitoring:
     aspiration: AspirationMonitoring = AspirationMonitoring.DISABLED
     liquid_level: LiquidLevelDetection = LiquidLevelDetection.FIXED_HEIGHT
     submerge_depth_mm: float = 0
+    native_results: bool = False
 
     @property
     def enabled(self):
-        return self.aspiration != AspirationMonitoring.DISABLED or self.liquid_level != LiquidLevelDetection.FIXED_HEIGHT
+        return self.native_results or self.aspiration != AspirationMonitoring.DISABLED or self.liquid_level != LiquidLevelDetection.FIXED_HEIGHT
 
     def validate(self):
-        if (not isinstance(self.aspiration, AspirationMonitoring)
+        if (type(self.native_results) is not bool or not isinstance(self.aspiration, AspirationMonitoring)
                 or not isinstance(self.liquid_level, LiquidLevelDetection)
                 or type(self.submerge_depth_mm) not in (int, float)
                 or not isfinite(self.submerge_depth_mm)
@@ -43,10 +44,11 @@ class PipettingMonitoring:
     def parse(cls, value):
         if value is None:
             return cls()
-        if not isinstance(value, dict) or set(value) != {'aspiration', 'liquid_level', 'submerge_depth_mm'}:
+        if not isinstance(value, dict) or set(value) not in ({'aspiration', 'liquid_level', 'submerge_depth_mm'},
+                {'aspiration', 'liquid_level', 'submerge_depth_mm', 'native_results'}):
             raise MethodPreparationError('HAM_MONITORING_INVALID', 'Expected aspiration, liquid_level and submerge_depth_mm')
         try:
-            result = cls(AspirationMonitoring(value['aspiration']), LiquidLevelDetection(value['liquid_level']), value['submerge_depth_mm'])
+            result = cls(AspirationMonitoring(value['aspiration']), LiquidLevelDetection(value['liquid_level']), value['submerge_depth_mm'], value.get('native_results', False))
         except (TypeError, ValueError) as error:
             raise MethodPreparationError('HAM_MONITORING_INVALID', 'Unsupported monitoring mode') from error
         result.validate()
@@ -54,7 +56,7 @@ class PipettingMonitoring:
 
     def as_dict(self):
         return {'aspiration': self.aspiration.value, 'liquid_level': self.liquid_level.value,
-                'submerge_depth_mm': self.submerge_depth_mm}
+                'submerge_depth_mm': self.submerge_depth_mm, **({'native_results': True} if self.native_results else {})}
 
 
 class HamiltonPipettingMonitoringEmitter:
@@ -123,6 +125,7 @@ class HamiltonPipettingMonitoringEmitter:
                     'channel': str(action.channel_index), 'labware': binding.position.labware_id,
                     'position': binding.position.position, 'volume_uL': action.stroke.volume_uL,
                     'tip_index': action.stroke.tip_index})
+                actions[-1].update(action.report_fields)
                 if action.native_action == 'aspirate':
                     arguments = {argument.name: argument.value for argument in action.arguments}
                     if arguments['aspirateMode'] == NativeAspirateMode.ASPIRATE_ALL:

@@ -106,6 +106,8 @@ class HamiltonLayoutCatalogue:
             parents=('CAR_5TIP',), geometry=(8, 12), tip_capacity_uL=50),
         HamiltonLayoutModel('ST_L.rck', 'Standard 300 µL tip rack', r'ML_STAR\ST_L.rck',
             'labware', parents=('CAR_5TIP',), geometry=(8, 12), tip_capacity_uL=300),
+        HamiltonLayoutModel('STF_L.rck', 'Standard 300 µL filter tip rack', r'ML_STAR\STF_L.rck',
+            'labware', parents=('CAR_5TIP',), geometry=(8, 12), tip_capacity_uL=300),
         HamiltonLayoutModel('HTF_L', 'Filter tip rack', r'ML_STAR\HTF_L.rck',
             'labware', parents=('CAR_5TIP',), geometry=(8, 12), tip_capacity_uL=1000),
         HamiltonLayoutModel('HTF_P', 'Filter tip rack · portrait', r'ML_STAR\htf_p.rck',

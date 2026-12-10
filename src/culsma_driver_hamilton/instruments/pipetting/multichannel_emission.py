@@ -45,7 +45,7 @@ class HamiltonMultichannelEmission:
                         'Trace('+hsl_string('[CULSMA] CALL_RETURNED batch_'+str(index)+' '+phase.members[0][1].native_action)+', " index=", resultIndex, " value=", stepResults.GetAt(resultIndex));','}']
                 continue
             declarations.append(f'variable channelVolumes{index}[];')
-            volumes={a.channel_index:a.stroke.volume_uL for _,a in phase.members}
+            volumes={a.channel_index:a.native_volume_uL for _,a in phase.members}
             body += [f'channelVolumes{index}.AddAsLast({hsl_number(volumes.get(c,0))});' for c in range(1,17)]
             merged=planner.merged_arguments(phase,index)
             if profile.monitoring.enabled:
@@ -83,7 +83,8 @@ class HamiltonMultichannelEmission:
         for index, phase in enumerate(phases):
             for fragment, action in phase.members:
                 row = json.loads(monitoring.contract((replace(fragment, actions=(action,)),), profile).content)['actions'][0]
-                row.update(phase=index, purpose=phase.purpose)
+                row.update(phase=index)
+                row.setdefault('purpose', phase.purpose)
                 if phase.head96 and action.native_action == 'tip_eject':
                     row.update(labware='Head96', position='default_waste')
                 contract['actions'].append(row)

@@ -1,4 +1,5 @@
 """One Hamilton method and its frozen ordered operation coverage."""
+from .action_results import PreparedActionResult
 from dataclasses import dataclass
 from .models import MethodArtifact
 
@@ -17,7 +18,7 @@ class HamiltonExecutionBatchIntent:
 
 
 @dataclass(frozen=True)
-class PreparedHamiltonExecutionBatch:
+class PreparedHamiltonExecutionBatch(PreparedActionResult):
     intent: HamiltonExecutionBatchIntent
     artifacts: tuple[MethodArtifact, ...]
     report: dict

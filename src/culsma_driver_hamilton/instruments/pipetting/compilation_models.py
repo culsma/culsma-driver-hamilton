@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from dataclasses import dataclass
+from culsma_driver_hamilton.action_results import HamiltonModuleReport, ModuleReportCollection
 from typing import TYPE_CHECKING, Literal
 from culsma.common.source import Span
 from culsma_driver_hamilton.operations import TransferIntent, TransferPlan
@@ -64,7 +65,7 @@ class HamiltonActionSourceMapping:
 
 
 @dataclass(frozen=True)
-class HamiltonCompilationResult:
+class HamiltonCompilationResult(ModuleReportCollection):
     entrypoint: str
     environment_id: str
     artifacts: tuple[MethodArtifact, ...]
@@ -74,8 +75,8 @@ class HamiltonCompilationResult:
     profile: HamiltonHslProfile
     fragments: tuple[HamiltonTransferFragment, ...] = ()
     preparation_fragments: tuple[HamiltonTransferFragment, ...] = ()
+    reports: tuple[HamiltonModuleReport, ...] = ()
     # Status is derived by manifest construction; callers cannot assert execution here.
-
 
 @dataclass(frozen=True)
 class HamiltonTransferCompilationRequest:
@@ -100,6 +101,13 @@ class HamiltonDeviceAction:
     stroke_index: int
     arguments: tuple[HamiltonCallArgument, ...]
     channel_index: int = 1
+    source_members: tuple = ()  # (step_id, span, stroke_id, aliquot_index)
+    main_volume_uL: float | None = None
+    report_fields: tuple[tuple[str, object], ...] = ()
+
+    @property
+    def native_volume_uL(self):
+        return self.stroke.volume_uL if self.main_volume_uL is None else self.main_volume_uL
 
 
 @dataclass(frozen=True)

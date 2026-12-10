@@ -1,4 +1,5 @@
 """Hamilton-local operation plans and execution backend contracts."""
+from .action_results import PreparedActionResult, PreparedOperation
 from dataclasses import dataclass
 from typing import Protocol
 from .models import MethodArtifact
@@ -23,7 +24,7 @@ class HamiltonTransferGroupIntent:
 
 
 @dataclass(frozen=True)
-class PreparedHamiltonTransfer:
+class PreparedHamiltonTransfer(PreparedActionResult):
     intent: TransferIntent | HamiltonTransferGroupIntent
     artifacts: tuple[MethodArtifact, ...]
     report: dict
@@ -43,6 +44,6 @@ class HamiltonOperationOutcome:
 
 class HamiltonOperationBackendPort(Protocol):
     def check_ready(self) -> None: ...
-    def validate(self, prepared: PreparedHamiltonTransfer | PreparedHamiltonCentrifuge | PreparedHamiltonHeaterShaker | PreparedHamiltonIncubation | PreparedHamiltonLabwareMove | PreparedHamiltonExecutionBatch | PreparedHamiltonMagnetic) -> None: ...
-    def execute(self, prepared: PreparedHamiltonTransfer | PreparedHamiltonCentrifuge | PreparedHamiltonHeaterShaker | PreparedHamiltonIncubation | PreparedHamiltonLabwareMove | PreparedHamiltonExecutionBatch | PreparedHamiltonMagnetic, attempt_id: str) -> HamiltonOperationOutcome: ...
+    def validate(self, prepared: PreparedOperation) -> None: ...
+    def execute(self, prepared: PreparedOperation, attempt_id: str) -> HamiltonOperationOutcome: ...
     def close(self) -> None: ...

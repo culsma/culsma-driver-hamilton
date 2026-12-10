@@ -600,6 +600,8 @@ class HamiltonMethodDecodeInteractor:
         pattern = '0'*(profile.channel_index-1)+'1'+'0'*(8-profile.channel_index)
         if args.get('channelVariable') != ('string', pattern):
             raise SimulationError('HAM_LOCAL_PARAMETER_UNSUPPORTED', 'Single active channel required')
+        from .mixing import HamiltonMixSimulation
+        mixing = kind == 'aspirate' and HamiltonMixSimulation().requested({k: v for k, (_, v) in args.items()})
         registered = False
         if kind == 'aspirate' and profile.aspiration_methods:
             source = sequences.get(args['aspirateSequence'][1], ('',))[0]
@@ -615,6 +617,8 @@ class HamiltonMethodDecodeInteractor:
                 if data_type != 'number':
                     raise SimulationError('HAM_LOCAL_PARAMETER_UNSUPPORTED', name)
                 continue  # checked against the loadout and actual inventory in apply()
+            if mixing and name in {'mixCycles', 'mixVolume', 'mixPosition'} and data_type == 'number':
+                continue
             if name in {'ML_STAR', 'channelVariable', 'liquidClass', 'volumeArray'} or name.endswith('Sequence'):
                 continue
             expected = Decimal(2) if name == 'channelUse' else Decimal(1) if name == 'dispenseMode' else Decimal(0)
@@ -643,7 +647,9 @@ class HamiltonMethodDecodeInteractor:
             volume = vector[profile.channel_index-1]
             if any(value != 0 for i, value in enumerate(vector) if i != profile.channel_index-1):
                 raise SimulationError('HAM_LOCAL_VOLUME_ARRAY_INVALID', 'Inactive channels must be zero')
-            if not 0 < volume <= Decimal(profile.max_volume_uL) or volume % Decimal(profile.volume_resolution_uL):
+            if mixing:
+                HamiltonMixSimulation().validate({k: v for k, (_, v) in args.items()}, volume, profile)
+            elif not 0 < volume <= Decimal(profile.max_volume_uL) or volume % Decimal(profile.volume_resolution_uL):
                 raise SimulationError('HAM_LOCAL_VOLUME_OUT_OF_RANGE')
         parameters = tuple((name, format(v, 'f') if isinstance(v, Decimal) else str(v))
                            for name, (_, v) in args.items())
@@ -665,15 +671,28 @@ class HamiltonMethodDecodeInteractor:
                 continue
             index += 1
             start = index
-            while index + 1 < len(actions) and actions[index].kind == 'aspirate' and actions[index + 1].kind == 'dispense':
-                index += 2
+            from .mixing import HamiltonMixSimulation
+            liquid_actions = []
+            while index < len(actions) and actions[index].kind == 'aspirate':
+                if HamiltonMixSimulation().requested(dict(actions[index].parameters)):
+                    liquid_actions.append(actions[index])
+                    index += 1
+                elif index + 1 < len(actions) and actions[index + 1].kind == 'dispense':
+                    liquid_actions.extend(actions[index:index+2])
+                    index += 2
+                else:
+                    return False
             if index == start and index < len(actions) and actions[index].kind == 'tip_eject' and dict(actions[index].parameters).get('return_to_support') == 'true':
                 index += 1
                 continue
             if index == start or index >= len(actions) or actions[index].kind != 'tip_eject':
                 return False
-            if index - start > 2 and any(a.location != actions[start+1].location for a in actions[start+2:index]):
-                return False
+            if liquid_actions:
+                ordinary_first = len(liquid_actions) > 1 and liquid_actions[1].kind == 'dispense'
+                well = liquid_actions[1 if ordinary_first else 0].location
+                later = liquid_actions[2:] if ordinary_first else liquid_actions
+                if any(a.location != well for a in later):
+                    return False
             index += 1
         return True
 
@@ -699,7 +718,8 @@ class HamiltonMethodDecodeInteractor:
         if entrypoint not in ('transfer_generated.hsl', 'execution_batch_generated.hsl') or entrypoint not in files:
             raise SimulationError('HAM_LOCAL_ENTRYPOINT_UNSUPPORTED')
         batch = entrypoint == 'execution_batch_generated.hsl'
-        source = self.source(files[entrypoint])
+        from .monitoring import HamiltonMonitoringDecode
+        source = HamiltonMonitoringDecode().strip(self.source(files[entrypoint]))
         cy_exchange = batch and any(v in ('#include"Cell Assays\\\\ExecutingLayer\\\\VantageController\\\\TransportController.hs_"', '#include"transport_sdk/Exchange.hsl"') for _,v in source)
         motion = batch and 'execution_batch_generated.stp' in files and not cy_exchange
         if any(name.startswith('oem/') for name in files):
@@ -1098,6 +1118,10 @@ class HamiltonTransferSimulationInteractor:
         """One transition; validate completely before changing this action's state."""
         evidence = {}
         volume = Decimal(action.volume_uL)
+        from .mixing import HamiltonMixSimulation
+        mix = action.kind == 'aspirate' and HamiltonMixSimulation().requested(dict(action.parameters))
+        if mix:
+            cycles, volume = HamiltonMixSimulation().validate(dict(action.parameters), volume, profile)
         held = Decimal(state.channel_volume_uL)
         if not volume.is_finite() or not held.is_finite() or held < 0:
             raise SimulationError('HAM_LOCAL_STATE_INVALID')
@@ -1140,13 +1164,19 @@ class HamiltonTransferSimulationInteractor:
                 from .tips import validate_tip_aspiration
                 validate_tip_aspiration(profile, state.tip_identity, volume, held,
                                         dict(action.parameters).get('liquidClass'))
+                if mix and held:
+                    raise SimulationError('HAM_LOCAL_MIX_INVALID', 'Mix starts with liquid retained in tip')
                 remaining = remaining_after_aspiration(inventory, volume)
                 if remaining < 0 or held+volume > Decimal(profile.tip_capacity_uL):
                     raise SimulationError('HAM_LOCAL_INVENTORY_INSUFFICIENT')
                 if profile.aspiration_methods:
                     from .aspiration import verify_aspiration
-                    verify_aspiration(action, state, profile, inventory, volume)
-                inventory, held = remaining, held+volume
+                    verifier = HamiltonMixSimulation().verify_aspiration if mix else verify_aspiration
+                    verifier(action, state, profile, inventory, volume)
+                if mix:
+                    evidence.update(mix_cycles=cycles, mix_volume_uL=str(volume), main_aspiration_uL='0', volume_measured=False)
+                else:
+                    inventory, held = remaining, held+volume
             else:
                 if held < volume or inventory+volume > capacity:
                     raise SimulationError('HAM_LOCAL_DISPENSE_INVALID')
