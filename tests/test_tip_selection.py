@@ -221,6 +221,26 @@ def transfer_intent(step, amount, *, mix=False):
                            selection_kind='pipette_mix' if mix else None)
 
 
+@pytest.mark.parametrize('strategy,extra', [('batch', {}), ('stepwise', {'large_stock': 1})])
+def test_projection_tracks_rack_and_reuse_without_mutating_the_session(tmp_path, strategy, extra):
+    device, _, bindings = mixed_device(tmp_path)
+    device.transfer_assessor.configuration['execution_strategy'] = strategy
+    original = device.remaining_tip_positions()
+    stock = {'small_stock': {'current_load_consumed': 8, 'blocked': [str(i) for i in range(1, 9)]}}
+    before = deepcopy(stock)
+    preview = device.transfer_assessor.consumable_projection(stock)
+    def demand(step, amount, mix=False):
+        return preview.project_transfer(transfer_intent(step, amount, mix=mix), bindings, ())[1]
+    assert demand('first', 5) == {'small_stock': 1}
+    assert demand('change', 150, True) == {'large_stock': 1}
+    assert demand('repeat', 150, True) == extra
+    preview.break_sequence()
+    assert demand('restart', 150, True) == {'large_stock': 1}
+    with pytest.raises(DriverPlanningError):
+        demand('exhausted', 5)
+    assert device.remaining_tip_positions() == original and stock == before
+
+
 @pytest.mark.parametrize('sourced_ranges', [False, True])
 def test_stepwise_execution_restoration_and_rack_scoped_stock(tmp_path, sourced_ranges):
     from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
@@ -314,6 +334,13 @@ def test_os_profile_preview_and_configuration_resources_match_actual_selection(t
     assert context.aspiration_volumes_uL == (150.0,)
     snapshot = HamiltonConfigurationSnapshotInteractor().describe(device.configuration,device.layout_profile)
     assert snapshot.consumable_capacities == {'small_stock':9,'large_stock':9}
+    assert snapshot.consumable_positions == {rack: [str(i) for i in range(1, 97)]
+                                            for rack in ('small_stock', 'large_stock')}
+    empty_secondary = deepcopy(device.configuration)
+    empty_secondary['execution']['tips']['available_positions'] = ['small_stock/1']
+    empty_snapshot = HamiltonConfigurationSnapshotInteractor().describe(empty_secondary, device.layout_profile)
+    assert empty_snapshot.consumable_capacities == {'small_stock': 1, 'large_stock': 0}
+    assert empty_snapshot.consumable_positions == snapshot.consumable_positions
 
 
 @pytest.mark.parametrize('shared_class', [False, True])

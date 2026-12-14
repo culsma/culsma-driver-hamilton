@@ -12,7 +12,18 @@
   "HAM_TIPS_EXHAUSTED": {
     "code": "TIP_UNAVAILABLE",
     "reason": "culsma.tip.stock_exhausted",
-    "provenance": "Hamilton plugin diagnostic identity"
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "device_prepare"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "update_stock",
+      "reprepare"
+    ],
+    "fields": {
+      "available": "int"
+    }
   },
   "HAM_TIPS_INSUFFICIENT": {
     "code": "TIP_UNAVAILABLE",
@@ -87,7 +98,11 @@
   "VENUS_EXCHANGE_UNCONFIRMED": {
     "code": "COMMUNICATION_LOST",
     "reason": "culsma.connection.response_missing",
-    "provenance": "Hamilton plugin diagnostic identity"
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "device_execute"
+    ],
+    "basis": "transport_observation"
   },
   "VENUS_COMPLETION_UNCONFIRMED": {
     "code": "COMMUNICATION_LOST",
@@ -148,5 +163,136 @@
     "code": "DEVICE_ERROR",
     "reason": "culsma.liquid.transfer_unverified",
     "provenance": "Hamilton StepReturn main errors; installed ReportController source; no volume measurement"
+  },
+  "DRV_HAM_TIP_MODEL_UNAVAILABLE": {
+    "code": "TIP_UNAVAILABLE",
+    "reason": "culsma.tip.stock_exhausted",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "device_prepare"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "update_stock",
+      "reprepare"
+    ],
+    "fields": {
+      "model": "str",
+      "requested": "int",
+      "available": "int"
+    }
+  },
+  "DRV_HAM_TIP_CAPABILITY_UNAVAILABLE": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.tip.method_unavailable",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "device_prepare"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "correct_input",
+      "reprepare"
+    ],
+    "fields": {
+      "volume_uL": "number"
+    }
+  },
+  "VENUS_ANALYSIS_REJECTED": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.method.analysis_rejected",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "device_execute"
+    ],
+    "basis": "device_receipt",
+    "recovery": [
+      "correct_input",
+      "reprepare"
+    ],
+    "fields": {
+      "start_requests": "int",
+      "http_status": "optional_int"
+    }
+  },
+  "HAM_LOCAL_LOAD_REQUEST_CONFLICT": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.stock.request_conflict",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "state_update"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "review_state"
+    ],
+    "fields": {
+      "resource_id": "str"
+    }
+  },
+  "HAM_LOCAL_LOAD_STALE_OR_BUSY": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.stock.stale_or_busy",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "state_update"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "review_state"
+    ],
+    "fields": {
+      "resource_id": "str",
+      "stale": "bool",
+      "blocked": "bool",
+      "tip_attached": "bool",
+      "running": "bool"
+    }
+  },
+  "HAM_LOCAL_LOAD_POSITIONS_INVALID": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.stock.positions_invalid",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "state_update"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "correct_input"
+    ],
+    "fields": {
+      "resource_id": "str"
+    }
+  },
+  "HAM_LOCAL_LOAD_POSITION_UNMODELLED": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.stock.unmodelled",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "state_update"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "correct_input"
+    ],
+    "fields": {
+      "resource_id": "str"
+    }
+  },
+  "HAM_TIP_DECLARATION_UNAPPLIED": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.stock.declaration_unapplied",
+    "provenance": "Hamilton plugin diagnostic identity",
+    "operations": [
+      "device_prepare"
+    ],
+    "basis": "declared_state",
+    "recovery": [
+      "review_state"
+    ],
+    "fields": {
+      "resource_id": "str",
+      "request_id": "str"
+    }
   }
 }

@@ -1,4 +1,6 @@
 """Prepare one complete offline transfer method from OS-issued resolved identities."""
+from culsma_driver_hamilton.diagnostics.definitions import HamiltonDiagnosticCode
+from culsma_driver_hamilton.diagnostics.reporting import HamiltonDiagnostics
 from culsma_driver_hamilton.instruments.pipetting.tips.selection import TipSelector
 from dataclasses import replace
 from hashlib import sha256
@@ -104,8 +106,8 @@ class HamiltonProgramBundleInteractor:
         tip = positions.get(tips['labware'])
         available = tips['available_positions']
         if tip is not None and tip.model in self.tip_models and isinstance(available, list) and not available:
-            raise MethodPreparationError('HAM_TIPS_EXHAUSTED',
-                'No available tip positions are declared for this run. Replenish or configure tips before starting.')
+            raise HamiltonDiagnostics.preparation_error(HamiltonDiagnosticCode.STOCK_EMPTY,
+                'No available tip positions are declared for this run. Replenish or configure tips before starting.', {'available': 0})
         if (tip is None or tip.model not in self.tip_models or not isinstance(available, list) or not available
                 or any(rack not in positions or positions[rack].model not in self.tip_models
                        or position not in positions[rack].positions for rack, position in tip_addresses)):

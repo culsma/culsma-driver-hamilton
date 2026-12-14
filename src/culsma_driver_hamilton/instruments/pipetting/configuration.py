@@ -1,4 +1,6 @@
 """One configuration boundary for preview and compiled pipetting plans."""
+from culsma_driver_hamilton.diagnostics.definitions import HamiltonDiagnosticCode
+from culsma_driver_hamilton.diagnostics.reporting import HamiltonDiagnostics
 from culsma_driver_hamilton.instruments.pipetting.tips.configuration import TipConfiguration
 from math import isfinite
 from culsma_driver_hamilton.models import MethodPreparationError
@@ -11,7 +13,8 @@ def planning_context(execution, placements, catalogue, bindings):
     inventory = HamiltonTipInventoryInteractor()
     addresses = inventory.addresses({**tips, 'available_positions': inventory.selected(tips, tips['available_positions'])})
     if not addresses:
-        raise MethodPreparationError('HAM_TIPS_EXHAUSTED', 'No configured tips remain')
+        raise HamiltonDiagnostics.preparation_error(HamiltonDiagnosticCode.STOCK_EMPTY,
+            'No configured tips remain', {'available': 0})
     maximum = channel['max_volume_uL']
     if type(maximum) not in (int, float) or not isfinite(maximum) or maximum <= 0:
         raise MethodPreparationError('HAM_BUNDLE_CAPACITY_INVALID', 'Finite positive declared capacity required')

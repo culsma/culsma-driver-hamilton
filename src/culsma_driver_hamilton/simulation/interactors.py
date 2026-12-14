@@ -42,7 +42,8 @@ class HamiltonMethodDecodeInteractor:
         return value
 
     def arguments(self, text):
-        pattern = r'"(?:\\.|[^"\\])*"|-?(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z_][A-Za-z0-9_]*'
+        literal = r'"(?:\\.|[^"\\])*"'
+        pattern = literal + r'(?:\+' + literal + r')*|-?(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z_][A-Za-z0-9_]*'
         values, cursor = [], 0
         while cursor < len(text):
             match = re.compile(pattern).match(text, cursor)
@@ -50,7 +51,7 @@ class HamiltonMethodDecodeInteractor:
                 raise SimulationError('HAM_LOCAL_ARGUMENT_UNSUPPORTED', text[cursor:cursor+40])
             token = match[0]
             if token.startswith('"'):
-                values.append(('string', json.loads(token)))
+                values.append(('string', ''.join(json.loads(part[0]) for part in re.finditer(literal, token))))
             elif re.match(r'-?[.0-9]', token):
                 values.append(('number', self.number(token)))
             else:
@@ -1723,28 +1724,40 @@ class HamiltonTipLoadSimulationInteractor:
                 return {'request_id':request_id,'status':'not_applied','source':'local_model','physical_observation':False}
             return None
 
-    def replace(self, request_id, expected_token, resource, positions):
+    def replace(self, request_id, expected_token, resource, positions, *, position_choices=None):
+        from ..diagnostics.definitions import HamiltonDiagnosticCode
+        from ..diagnostics.reporting import HamiltonDiagnostics
         with self.model.repository.lock():
             _, ledger = self.model.initialize()
             for event in ledger.get('tip_load_events', []):
                 if event['request_id'] == request_id:
                     if (event['resource_id'],event['expected_token'],event['positions']) != (resource,expected_token,positions):
-                        raise SimulationError('HAM_LOCAL_LOAD_REQUEST_CONFLICT')
+                        code = HamiltonDiagnosticCode.LOCAL_LOAD_CONFLICT
+                        error = SimulationError(code.value)
+                        error.diagnostics = HamiltonDiagnostics.load_rejection(code, request_id, resource).get('diagnostics', ())
+                        raise error
                     return deepcopy(event)
             before = self.describe(ledger, resource)
             if before['token'] != expected_token or not before['ready']:
-                return {'request_id':request_id,'status':'rejected','error':'HAM_LOCAL_LOAD_STALE_OR_BUSY'}
+                conditions = dict(stale=before['token'] != expected_token,
+                    blocked=bool(ledger['state']['blocked']), tip_attached=bool(ledger['state'].get('tip_attached')),
+                    running=any(row['outcome'] == 'running' for row in ledger['attempts'].values()))
+                return HamiltonDiagnostics.load_rejection(HamiltonDiagnosticCode.LOCAL_LOAD_STALE,
+                                                          request_id, resource, conditions=conditions)
             if (not isinstance(positions,list) or len(positions)!=len(set(positions))
                     or any(not isinstance(p,str) or not p for p in positions)):
-                return {'request_id':request_id,'status':'rejected','error':'HAM_LOCAL_LOAD_POSITIONS_INVALID'}
+                return HamiltonDiagnostics.load_rejection(HamiltonDiagnosticCode.LOCAL_POSITIONS_INVALID, request_id, resource)
             prefix=resource+'/'
             known=set(before['available'])|set(before['used'])
-            # Only already modelled addresses are eligible; a new device/profile requires commissioning.
+            # Legacy callers know only modelled stock. Operator updates supply the
+            # installed rack's address domain, independently of stock history.
             for event in ledger.get('tip_load_events',[]):
                 if event['resource_id']==resource:
                     known.update(event['positions']);known.update(event['previous']['available']);known.update(event['previous']['used'])
+            if position_choices is not None:
+                known = set(position_choices)
             if not set(positions)<=known:
-                return {'request_id':request_id,'status':'rejected','error':'HAM_LOCAL_LOAD_POSITION_UNMODELLED'}
+                return HamiltonDiagnostics.load_rejection(HamiltonDiagnosticCode.LOCAL_UNMODELLED, request_id, resource)
             event={'request_id':request_id,'load_id':request_id,'status':'applied', 'resource_id':resource,
                 'positions':list(positions),'expected_token':expected_token,'previous':before,
                 'source':'local_model','physical_observation':False}

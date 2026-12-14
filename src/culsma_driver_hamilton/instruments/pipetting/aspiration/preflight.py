@@ -11,9 +11,10 @@ from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransf
 class HamiltonAspirationPreflightInteractor(AspirationProfiles):
     def __init__(self, configuration, profile):
         super().__init__(configuration, profile)
+        self.configuration = configuration
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         tips = self.execution['tips']
-        racks = {rack for rack, _ in HamiltonTipInventoryInteractor().addresses(tips)}
+        racks = set(HamiltonTipInventoryInteractor().position_choices(configuration))
         if tips['labware']:
             racks.add(tips['labware'])
         channel = self.execution['channel']['id']
@@ -31,7 +32,10 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
             raise MethodPreparationError('HAM_ASPIRATION_PROFILE_INVALID', f'Unknown support for {labware}: {support}')
         return self.loaded_methods.get((labware, tip_rack, channel, liquid_class, support))
 
-    def assess_transfer(self, intent, bindings, expectations):
+    def consumable_projection(self, stock):
+        return HamiltonConsumableProjection(self, stock)
+
+    def assess_transfer(self, intent, bindings, expectations, *, configured_plan=None):
         indexed = {b.reference: b for b in bindings}
         volumes = {item.reference: Decimal(str(item.volume_uL))
                    if getattr(item, 'physical_volume_known', True) else None for item in expectations}
@@ -41,8 +45,7 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
         tip = models.get(self.placements.get(tips['labware'], {}).get('model'))
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         tip_addresses = HamiltonTipInventoryInteractor().addresses(tips)
-        configured_plan = None
-        if 'tip_methods' in self.execution:
+        if configured_plan is None and 'tip_methods' in self.execution:
             from culsma_driver_hamilton.instruments.pipetting.interactors import prepare_transfer
             configured_plan = prepare_transfer(intent, self.execution, self.placements, bindings, self.well_positions)
         results = []
@@ -105,3 +108,64 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
                     volumes[intent.target] += amount
                 stroke_index += 1
         return results
+
+
+class HamiltonConsumableProjection:
+    """Freeze a private load, then advance only the planner's tip identities."""
+    def __init__(self, assessor, stock):
+        from copy import copy
+        from ..tips.state import HamiltonTipState
+        from ..tips.inventory import HamiltonTipInventoryInteractor
+        tips = HamiltonTipState(assessor.configuration)
+        loads = {name: row['load'] for name, row in stock.items() if row.get('load')}
+        if loads:
+            tips.restore_supply_loads(loads)
+        used = {name: row['current_load_consumed'] for name, row in stock.items()
+                if row.get('current_load_consumed') is not None}
+        blocked = {name: row['blocked'] for name, row in stock.items() if row.get('blocked')}
+        if blocked:
+            tips.restore_consumable_positions(used, [{'positions': blocked,
+                'consumption': {name: len(values) for name, values in blocked.items()}}])
+        elif used:
+            tips.restore_consumables(used)
+        self.assessor = copy(assessor)
+        self.assessor.execution = tips.preparation_settings()
+        self.addresses = HamiltonTipInventoryInteractor().addresses(self.assessor.execution['tips'])
+        self.previous = None
+        self.context = None
+
+    def break_sequence(self):
+        self.previous = None
+
+    def project_transfer(self, intent, bindings, expectations):
+        from dataclasses import replace
+        from ..interactors import transfer_inputs
+        from ..planning import advance_context
+        from ..tips.lifecycle import TipLifecycle
+        config = self.assessor.execution
+        converted, context = transfer_inputs(intent, config, self.assessor.placements,
+                                             bindings, self.assessor.well_positions)
+        if self.context is not None:
+            context = replace(context, next_tip_index=self.context.next_tip_index,
+                              consumed_tip_indices=self.context.consumed_tip_indices)
+        held = None
+        if self.previous is not None and self.assessor.configuration.get('execution_strategy') == 'batch':
+            prior, tip_index = self.previous
+            order = (prior.step_id, converted.step_id)
+            if converted.step_id in TipLifecycle().find_mix_continuations(
+                    (prior, converted), order, context.max_volume_uL, {},
+                    config['pipetting'].get('mix_with_dispense_tip', False)):
+                held = tip_index
+        if held is not None:
+            context = (replace(context, held_tip_index=held) if context.tip_capabilities else
+                       replace(context, next_tip_index=held))
+        plan = HamiltonTransferTranslator().prepare(converted, context)
+        checks = self.assessor.assess_transfer(intent, bindings, expectations, configured_plan=plan)
+        requirements = {}
+        for stroke in plan.payload.strokes:
+            if stroke.pickup and stroke.tip_index != held:
+                rack, _ = self.addresses[stroke.tip_index]
+                requirements[rack] = requirements.get(rack, 0) + 1
+        self.context = advance_context(context, plan)
+        self.previous = converted, plan.payload.strokes[-1].tip_index
+        return checks, requirements

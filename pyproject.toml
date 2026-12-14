@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "culsma-driver-hamilton"
-version = "0.1.3rc7.dev12"
+version = "0.1.3rc7.dev16"
 description = "Culsma Hamilton VENUS driver for pipetting, transport and peripheral instruments"
 readme = "README.md"
 license = "Apache-2.0 AND MIT"
@@ -34,7 +34,7 @@ hamilton-agent = "culsma_driver_hamilton.integrations.culsma_os.providers:Hamilt
 where = ["src"]
 
 [tool.setuptools.package-data]
-culsma_driver_hamilton = ["labware/Culsma/*.rck", "labware/Culsma/*.ctr", "labware/Culsma/*.json", "fault_catalog.json", "templates/catalog.json", "templates/head96*/*.hsl", "templates/head96*/*.stp", "instruments/pipetting/sdk/*", "instruments/pipetting/travel.json", "templates/hig_transport/*.json", "profiles/*.json", "profiles/*/*.json"]
+culsma_driver_hamilton = ["labware/Culsma/*.rck", "labware/Culsma/*.ctr", "labware/Culsma/*.json", "diagnostics/fault_catalog.json", "templates/catalog.json", "templates/head96*/*.hsl", "templates/head96*/*.stp", "instruments/pipetting/sdk/*", "instruments/pipetting/travel.json", "templates/hig_transport/*.json", "profiles/*.json", "profiles/*/*.json"]
 
 "culsma_driver_hamilton.venus" = ["station-sdk.json"]
 "culsma_driver_hamilton.venus.initialization" = ["*.hsl", "*.stp"]

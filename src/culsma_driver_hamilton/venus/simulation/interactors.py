@@ -10,6 +10,7 @@ from threading import RLock
 
 from ..models import VenusExecutionError, ExecutionResult
 from .models import VenusHttpError
+from ...diagnostics.definitions import HamiltonDiagnosticCode
 
 
 class VenusExecutionInteractor:
@@ -264,8 +265,18 @@ class VenusExecutionInteractor:
                 self.require_not_cancelled(request)
                 if self.state(method) != 0:
                     return ExecutionResult('rejected', 'VENUS_NOT_IDLE')
-                if not self.accepted(self.analyze(method, method_path)):
-                    return ExecutionResult('rejected', 'VENUS_ANALYSIS_REJECTED')
+                try:
+                    analysis = self.analyze(method, method_path)
+                except VenusHttpError as error:
+                    if error.details['endpoint'] != 'analyze' or error.details['status'] != 400:
+                        raise
+                    receipt['http_error'] = error.details
+                    receipt['exception_type'] = type(error).__name__
+                    receipt.update(outcome='rejected', phase='analyze')
+                    return ExecutionResult('rejected', HamiltonDiagnosticCode.ANALYSIS_REJECTED.value)
+                if not self.accepted(analysis):
+                    receipt.update(outcome='rejected', phase='analyze')
+                    return ExecutionResult('rejected', HamiltonDiagnosticCode.ANALYSIS_REJECTED.value)
                 receipt['simulation_requested'] = self.mode == 'simulation'
                 loaded = True  # A lost load reply may already have entered the vendor lifecycle.
                 value = self.api.exchange(method.venus_port, 'PUT', 'load',
@@ -290,7 +301,7 @@ class VenusExecutionInteractor:
             receipt['exception_type'] = type(error).__name__
             if isinstance(error, VenusHttpError):
                 receipt['http_error'] = error.details
-            return ExecutionResult('unknown' if loaded else 'rejected', 'VENUS_EXCHANGE_UNCONFIRMED')
+            return ExecutionResult('unknown' if loaded else 'rejected', HamiltonDiagnosticCode.EXCHANGE_UNCONFIRMED.value)
         finally:
             if receipt['outcome'] != 'completed':
                 self.artifacts.save(request, receipt)

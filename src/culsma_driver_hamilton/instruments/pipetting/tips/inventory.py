@@ -3,6 +3,25 @@ from culsma_driver_hamilton.models import MethodPreparationError
 
 
 class HamiltonTipInventoryInteractor:
+    def position_choices(self, configuration):
+        """Installed rack addresses, independent of the initial or current stock."""
+        stock = self.resources(configuration['execution'])
+        if 'layout' not in configuration:
+            return stock
+        from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
+        layout = HamiltonDeviceLayoutInteractor.project(configuration['layout'])
+        if 'tip_methods' in configuration['execution']:
+            for rack, placement in layout.items():
+                if placement['model'] in configuration['execution']['tip_methods']:
+                    stock.setdefault(rack, [])
+        return {rack: list(HamiltonDeviceLayoutInteractor.positions(layout[rack]['model']))
+                for rack in stock}
+
+    def initial_stock(self, configuration):
+        """Installed sources include configured empty racks, without inventing stock."""
+        stock = self.resources(configuration['execution'])
+        return {rack: stock.get(rack, []) for rack in self.position_choices(configuration)}
+
     def preparation_settings(self, execution, candidates=None):
         """Return an independent, resolved configuration for method preparation.
 
@@ -21,8 +40,8 @@ class HamiltonTipInventoryInteractor:
         tips.pop('selection_positions', None)
         return settings
 
-    def selected(self, tips, remaining):
-        """Filter candidates without changing the installed pool or its history."""
+    def selected(self, tips, remaining, *, updated_racks=()):
+        """Initial filters apply until an operator replaces that rack's stock."""
         if 'selection_positions' not in tips:
             return list(remaining)
         selected = self.addresses({**tips, 'available_positions': tips['selection_positions']})
@@ -30,7 +49,8 @@ class HamiltonTipInventoryInteractor:
             raise MethodPreparationError('HAM_TIP_SELECTION_INVALID', 'Selected positions must belong to the installed tip pool')
         allowed = {f'{rack}/{position}' for rack, position in selected}
         return [value for value in remaining
-                if (value if '/' in value else f"{tips['labware']}/{value}") in allowed]
+                if (value.split('/')[0] if '/' in value else tips['labware']) in updated_racks
+                or (value if '/' in value else f"{tips['labware']}/{value}") in allowed]
 
     def position_history(self, consumption, history):
         """Resolve the current load from newest receipts, keeping count-only history conservative."""
@@ -58,6 +78,9 @@ class HamiltonTipInventoryInteractor:
         """Publish rack-scoped stock for configured selection, retaining legacy pools."""
         tips = execution['tips']
         if 'tip_methods' not in execution:
+            # Removing the last single-rack source leaves no inventory identity.
+            if tips['labware'] is None and not tips['available_positions']:
+                return {}
             return {tips['labware']: list(tips['available_positions'])}
         result = {}
         for rack, position in self.addresses(tips):
@@ -66,11 +89,13 @@ class HamiltonTipInventoryInteractor:
             result.setdefault(tips['labware'], [])
         return result
 
-    def remaining(self, execution, positions, consumption):
+    def remaining(self, execution, positions, consumption, *, installed_resources=()):
         tips = {**execution['tips'], 'available_positions': list(positions)}
         resources = self.resources({**execution, 'tips': tips})
         # A declared empty rack remains an installed resource with zero stock.
         for rack in self.resources(execution):
+            resources.setdefault(rack, [])
+        for rack in installed_resources:
             resources.setdefault(rack, [])
         if set(consumption) - resources.keys() or any(type(n) is not int or not 0 <= n <= len(resources[r])
                                                     for r, n in consumption.items()):

@@ -23,7 +23,12 @@ def hsl_string(value: str) -> str:
         raise MethodPreparationError(
             "HAM_HSL_STRING_INVALID", "HSL strings require printable ASCII"
         )
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    # VENUS's lexer has a bounded literal buffer. Build long values from short
+    # literals without shortening the runtime policy or changing its numbers.
+    # 250 characters is a serialization chunk size, not a limit on the value.
+    chunks = [value[i:i + 250] for i in range(0, len(value), 250)] or ['']
+    return ' + '.join('"' + part.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                      for part in chunks)
 
 
 def hsl_number(value: float) -> str:

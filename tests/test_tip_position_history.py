@@ -107,3 +107,101 @@ def test_preparation_settings_reject_unknown_selection_without_changing_input():
     with pytest.raises(ValueError, match='installed tip pool'):
         HamiltonTipInventoryInteractor().preparation_settings(settings)
     assert settings == before
+
+
+@pytest.mark.parametrize('multi', [False, True])
+def test_manual_stock_can_use_other_installed_holes_and_survives_restart(multi):
+    from test_tip_selection import mixed_inputs
+    _, layout, execution, _ = mixed_inputs(('small', 'large'))
+    execution['tips'] = {'labware': 'large', 'available_positions': ['61', '62', '63', '64', '65']}
+    if not multi:
+        execution.pop('tip_methods')
+    config = {'device_id': 'robot', 'layout': layout, 'execution': execution}
+    inventory = HamiltonTipInventoryInteractor()
+    assert inventory.position_choices(config)['large'] == [str(i) for i in range(1, 97)]
+    assert inventory.resources(execution)['large'] == ['61', '62', '63', '64', '65']
+    load = {'large': {'positions': [str(i) for i in range(9, 33)], 'request_id': 'new-box'}}
+    state = HamiltonTipState(config)
+    state.restore_supply_loads(load)
+    # Host subtracts the old-box baseline; old failure/consumption is not replayed.
+    old = {'consumption': {'large': 1}, 'positions': {'large': ['61']}}
+    state.restore_consumable_positions({'large': 0}, [old])
+    prefix = 'large/' if multi else ''
+    assert state.remaining_tip_positions() == [prefix + str(i) for i in range(9, 33)]
+    restarted = HamiltonTipState(config)
+    restarted.restore_supply_loads(load)
+    restarted.restore_consumable_positions({'large': 1}, [old,
+        {'consumption': {'large': 1}, 'positions': {'large': ['9']}}])
+    assert restarted.remaining_tip_positions() == [prefix + str(i) for i in range(10, 33)]
+    before = deepcopy(vars(restarted))
+    with pytest.raises(ValueError):
+        restarted.restore_supply_loads({'large': {'positions': ['97'], 'request_id': 'invalid'}})
+    assert vars(restarted) == before
+    restarted.restore_supply_loads({'large': {'positions': [], 'request_id': 'empty'}})
+    restarted.restore_consumables({'large': 0})
+    assert restarted.remaining_tip_positions() == []
+    assert config['execution']['tips']['available_positions'] == ['61', '62', '63', '64', '65']
+
+
+def test_updated_rack_replaces_old_selection_but_other_rack_keeps_its_filter():
+    from test_tip_selection import mixed_inputs
+    program, layout, execution, bindings = mixed_inputs()
+    execution['tips']['selection_positions'] = ['small_stock/8', 'large_stock/9']
+    config = {'device_id': 'robot', 'layout': layout, 'execution': execution}
+    state = HamiltonTipState(config)
+    load = {'large_stock': {'positions': ['20', '21'], 'request_id': 'new-load'}}
+    state.restore_supply_loads(load)
+    state.restore_consumable_positions({'small_stock': 0, 'large_stock': 0}, [])
+    assert state.remaining_tip_positions() == ['small_stock/8', 'large_stock/20', 'large_stock/21']
+    # Exercise the actual compiler, rather than only the state accessor.
+    from culsma_driver_hamilton.assembly import build_program_bundle_preparer
+    program['transfers'][0]['aliquots'][0]['volume_uL'] = 150
+    owner = build_program_bundle_preparer()
+    result, _, _ = owner.compile(program, layout, state.preparation_settings(), bindings)
+    assert owner.tip_selection_report(result)['resource_positions'] == {'large_stock': ['20']}
+    restored = HamiltonTipState(config)
+    restored.restore_supply_loads(load)
+    restored.restore_consumable_positions({'small_stock': 0, 'large_stock': 1}, [
+        {'consumption': {'large_stock': 1}, 'positions': {'large_stock': ['20']}}])
+    assert restored.remaining_tip_positions() == ['small_stock/8', 'large_stock/21']
+    assert execution['tips']['selection_positions'] == ['small_stock/8', 'large_stock/9']
+
+
+def test_selection_uses_updated_rack_stock_without_resetting_other_racks():
+    tips = configuration(['small/65', 'large/2'])['execution']['tips']
+    assert HamiltonTipInventoryInteractor().selected(tips, ['small/64', 'small/65', 'large/9'],
+        updated_racks={'large'}) == ['small/65', 'large/9']
+
+
+def test_removed_single_source_has_no_stock_or_editable_positions_but_empty_rack_does():
+    from test_tip_selection import mixed_inputs
+    _, layout, _, _ = mixed_inputs(('small', 'large'))
+    inventory = HamiltonTipInventoryInteractor()
+    execution = {'tips': {'labware': None, 'available_positions': []}}
+    config = {'device_id': 'robot', 'layout': layout, 'execution': execution}
+    assert inventory.resources(execution) == {}
+    assert inventory.initial_stock(config) == {}
+    assert inventory.position_choices(config) == {}
+    execution['tips']['labware'] = 'small'
+    assert inventory.initial_stock(config) == {'small': []}
+    assert inventory.position_choices(config)['small'] == [str(i) for i in range(1, 97)]
+
+
+def test_installed_secondary_empty_rack_can_be_loaded_and_emptied_again():
+    from test_tip_selection import mixed_inputs
+    _, layout, execution, _ = mixed_inputs(('small', 'large'))
+    execution['tips']['available_positions'] = ['small/1']
+    config = {'device_id': 'robot', 'layout': layout, 'execution': execution}
+    inventory = HamiltonTipInventoryInteractor()
+    assert inventory.initial_stock(config) == {'small': ['1'], 'large': []}
+    assert inventory.position_choices(config)['large'] == [str(i) for i in range(1, 97)]
+    state = HamiltonTipState(config)
+    state.restore_supply_loads({})
+    state.restore_consumables({'small': 0, 'large': 0})
+    assert state.remaining_tip_positions() == ['small/1']
+    state.restore_supply_loads({'large': {'request_id': 'filled', 'positions': ['20']}})
+    state.restore_consumables({'small': 0, 'large': 0})
+    assert state.remaining_tip_positions() == ['small/1', 'large/20']
+    state.restore_supply_loads({'large': {'request_id': 'emptied', 'positions': []}})
+    state.restore_consumables({'small': 0, 'large': 0})
+    assert state.remaining_tip_positions() == ['small/1']

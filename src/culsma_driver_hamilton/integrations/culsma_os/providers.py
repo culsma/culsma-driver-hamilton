@@ -78,12 +78,18 @@ class HamiltonLocalSimulationBackendFactory:
         self.independent_runs = independent_runs
         self.magnetic_loadout_path = magnetic_loadout_path
 
-    def build(self, configuration):
+    def build(self, configuration, *, context=None):
         from culsma_driver_hamilton.simulation.interactors import HamiltonLocalSimulationInteractor
         from culsma_driver_hamilton.simulation.repository import FileHamiltonSimulationRepository
         from culsma_driver_hamilton.simulation.interactors import HamiltonLocalSimulationProfileInteractor
+        workspace = self.workspace
+        if context is not None:
+            from culsma_os.workspace_manager.state.storage import StationPathInteractor
+            selection = configuration['execution_selection']
+            workspace = StationPathInteractor().simulation_workspace(
+                context, selection['simulator'], configuration['device_id'], workspace)
         loadout, workspace = HamiltonLocalSimulationProfileInteractor().select(
-            configuration, self.loadout_path, self.workspace, self.magnetic_loadout_path)
+            configuration, self.loadout_path, workspace, self.magnetic_loadout_path)
         if self.independent_runs:
             from culsma_driver_hamilton.simulation.run_interactor import HamiltonRunSimulationInteractor
             return HamiltonRunSimulationInteractor(workspace, loadout)
@@ -140,6 +146,8 @@ class HamiltonOSDeviceFactory:
         return self.backend_factory.build(configuration, workspace)
 
     def build_backend(self, context, configuration):
+        if isinstance(self.backend_factory, HamiltonLocalSimulationBackendFactory):
+            return self.backend_factory.build(configuration, context=context)
         if not isinstance(self.backend_factory, HamiltonVenusBackendFactory):
             return self.backend_factory.build(configuration)
         selection = configuration.get('execution_selection') or {}
@@ -148,7 +156,7 @@ class HamiltonOSDeviceFactory:
                 Path(os.environ['CULSMA_HAMILTON_LOCAL_LOADOUT']),
                 Path(os.environ['CULSMA_HAMILTON_LOCAL_WORKSPACE']),
                 magnetic_loadout_path=os.environ.get('CULSMA_HAMILTON_LOCAL_MAGNETIC_LOADOUT'),
-            ).build(configuration)
+            ).build(configuration, context=context)
         return self.build_venus(context, configuration)
 
     def configuration_profile(self):

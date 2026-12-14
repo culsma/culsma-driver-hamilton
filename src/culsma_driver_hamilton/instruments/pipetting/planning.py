@@ -1,4 +1,6 @@
 """Pure single-channel planning; no HSL emitter, hardware or material updates."""
+from culsma_driver_hamilton.diagnostics.definitions import HamiltonDiagnosticCode
+from culsma_driver_hamilton.diagnostics.reporting import HamiltonDiagnostics
 from culsma_driver_hamilton.instruments.pipetting.tips.lifecycle import TipLifecycle
 from culsma_driver_hamilton.instruments.pipetting.tips.selection import TipSelector
 
@@ -138,8 +140,9 @@ class HamiltonTransferTranslator(
         )
         for index, aliquot in enumerate(intent.aliquots):
             if same_well_mix and aliquot.volume_uL > context.max_volume_uL:
-                raise DriverPlanningError('DRV_HAM_TIP_CAPABILITY_UNAVAILABLE',
-                    'A mixing aspiration must retain its requested volume; configure a suitable tip', intent)
+                raise HamiltonDiagnostics.preparation_error(HamiltonDiagnosticCode.NO_METHOD,
+                    'A mixing aspiration must retain its requested volume; configure a suitable tip',
+                    {'volume_uL': float(aliquot.volume_uL)}, intent)
             quantum = (
                 Decimal(str(context.volume_resolution_uL))
                 if context.volume_resolution_uL is not None

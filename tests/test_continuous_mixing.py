@@ -228,6 +228,11 @@ def test_actual_plate_and_300ul_tip_geometry_with_205ul_and_five_150ul_cycles(kn
         D(205) if known else None, 'home') == decision
     if not known:
         assert all(b.decision.mode=='fixed' for b in decision.bands)
+        from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string
+        encoded = decision.encode()
+        assert len(encoded) > 20000  # Original VENUS lexer-overflow reproducer.
+        decoder = HamiltonMethodDecodeInteractor()
+        assert decoder.arguments(decoder.compact(hsl_string(encoded))) == [('string', encoded)]
     # Non-native paths keep the ordinary selector's decision, including live LLD.
     from culsma_driver_hamilton.instruments.pipetting.monitoring import AspirationMonitoring
     plan = result.plans[0]

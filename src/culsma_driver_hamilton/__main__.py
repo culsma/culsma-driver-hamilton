@@ -15,7 +15,9 @@ def main() -> int:
     try:
         path = build_method_exporter().execute(HamiltonMethodRequest(args.method, args.environment, args.layout), args.output_dir)
     except MethodPreparationError as error:
-        parser.exit(2, f"{error.code}: {error}\n")
+        import json
+        details = json.dumps({'diagnostics': error.diagnostics}) + '\n' if error.diagnostics else ''
+        parser.exit(2, f"{error.code}: {error}\n{details}")
     print(path)
     return 0
 

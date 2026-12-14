@@ -1,9 +1,27 @@
 """Choose a model before allocating stock; no configuration, preview or device IO."""
+from culsma_driver_hamilton.diagnostics.definitions import HamiltonDiagnosticCode, HamiltonWarningCode
+from culsma_driver_hamilton.diagnostics.reporting import HamiltonDiagnostics
+from dataclasses import dataclass
 from .lifecycle import TipLifecycle
+# Re-exported by the legacy operations.pipetting.tip_selection entry point.
 from culsma_driver_hamilton.models import MethodPreparationError
-from culsma_driver_hamilton.operations import DriverPlanningError, DeviceResourceEffect
+from culsma_driver_hamilton.operations import DeviceResourceEffect, DriverPlanningError
 
 
+@dataclass(frozen=True)
+class AvailableTipStock:
+    candidates: tuple
+    consumed: frozenset
+    held_index: int | None
+
+    def check_availability(self, model, volume, intent=None):
+        matching = [tip for tip in self.candidates if tip.model == model
+                    and (tip.index not in self.consumed or tip.index == self.held_index)]
+        if not matching:
+            raise HamiltonDiagnostics.preparation_error(HamiltonDiagnosticCode.MODEL_EMPTY,
+                f'Required tip model {model} has no available stock for one {volume:g} uL aspiration',
+                dict(model=model, requested=1, available=0), intent)
+        return min(matching, key=lambda tip: (tip.index != self.held_index, tip.index))
 
 
 class TipSelector:
@@ -13,17 +31,12 @@ class TipSelector:
         """Match a model first, then locate stock; stock cannot change the chosen model."""
         eligible = [method for method in (methods or capabilities) if method.supports(volume)]
         chosen = min(eligible, key=lambda tip: (tip.capacity_uL, tip.model)) if eligible else None
-        available = [tip for tip in capabilities
-                     if chosen is not None and tip.model == chosen.model
-                     and (tip.index not in consumed or tip.index == held_index)]
-        if not available:
-            code = 'DRV_HAM_TIP_MODEL_UNAVAILABLE' if chosen else 'DRV_HAM_TIP_CAPABILITY_UNAVAILABLE'
-            message = (f'Required tip model {chosen.model} has no available stock for one {volume:g} uL aspiration'
-                       if chosen else f'No configured tip/method can perform one {volume:g} uL aspiration')
-            if intent is not None:
-                raise DriverPlanningError(code, message, intent)
-            raise MethodPreparationError(code, message)
-        return min(available, key=lambda tip: (tip.index != held_index, tip.index))
+        if chosen is None:
+            raise HamiltonDiagnostics.preparation_error(HamiltonDiagnosticCode.NO_METHOD,
+                f'No configured tip/method can perform one {volume:g} uL aspiration',
+                {'volume_uL': float(volume)}, intent)
+        stock = AvailableTipStock(tuple(capabilities), frozenset(consumed), held_index)
+        return stock.check_availability(chosen.model, volume, intent)
 
     def warnings(self, context, strokes):
         """Report below-recommendation requests without changing volume or permission."""
@@ -34,7 +47,7 @@ class TipSelector:
             minimum = tip.minimum_uL if tip is not None else context.min_volume_uL
             if stroke.volume_uL >= minimum:
                 continue
-            result.append(dict(code='HAM_VOLUME_BELOW_RECOMMENDED_MINIMUM', severity='warning',
+            result.append(dict(code=HamiltonWarningCode.BELOW_RECOMMENDED_MINIMUM.value, severity='warning',
                 action_id=stroke.action_id, aliquot_index=stroke.aliquot_index,
                 requested_volume_uL=stroke.volume_uL, recommended_minimum_uL=minimum,
                 tip_model=tip.model if tip is not None else None,

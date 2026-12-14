@@ -53,7 +53,7 @@ class HamiltonConfigurationSnapshotInteractor:
         drivers = {'pipetting': ('transfer',), **processing.instrument_drivers(mode, local_vortex=self.local_vortex)}
         drivers['plate_transport'] = ('labware_move',)
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
-        stock = HamiltonTipInventoryInteractor().resources(configuration['execution'])
+        stock = HamiltonTipInventoryInteractor().initial_stock(configuration)
         resources = {(rack or tip_resource): len(positions) for rack, positions in stock.items()}
         return DeviceConfigurationSnapshot(
             configuration['device_id'], mode,
@@ -67,7 +67,7 @@ class HamiltonConfigurationSnapshotInteractor:
             supports_transfer=True, setup_required=True, simulation_scope=self.simulation_scope,
             motion_capabilities=HamiltonMotionConfigurationInteractor().capabilities(configuration),
             instrument_drivers=drivers,
-            consumable_positions={(rack or tip_resource): list(positions) for rack, positions in stock.items()},
+            consumable_positions=HamiltonTipInventoryInteractor().position_choices(configuration),
             transfer_selection_capabilities=(('pipette_mix',) +
                 (('centrifuge_supernatant',) if capabilities.get('centrifuge') else ()))
 )

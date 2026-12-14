@@ -106,5 +106,7 @@ class DriverPlanningError(ValueError):
     def __init__(self, code: str, message: str, intent: TransferIntent):
         super().__init__(message)
         self.code = code
+        self.diagnostics = ()
+        self.reporting_issues = ()
         self.step_id = intent.step_id
         self.span = intent.span

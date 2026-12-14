@@ -341,8 +341,16 @@ class HamiltonAgentTransferInteractor:
             if (value.get('schema') != f'culsma_venus_{prepared.mode}_receipt_v1'
                     or any(value.get(key) != getattr(request,key) for key in vars(request))
                     or value.get('mode') != prepared.mode
-                    or value.get('physical_execution') is not (prepared.mode == 'physical')
-                    or value.get('simulation_requested') is not (prepared.mode == 'simulation')):
+                    or value.get('physical_execution') is not (prepared.mode == 'physical')):
+                return {}
+            # Analysis precedes simulation/load and does not have a method trace.
+            if (value.get('phase') == 'analyze' and value.get('outcome') == 'rejected'
+                    and value.get('start_requests') == 0 and value.get('simulation_requested') is False):
+                analysis = {'start_requests': 0}
+                if value.get('http_error', {}).get('endpoint') == 'analyze':
+                    analysis['http_status'] = value['http_error']['status']
+                return {'analysis': analysis}
+            if value.get('simulation_requested') is not (prepared.mode == 'simulation'):
                 return {}
             digest = value.get('trace_sha256')
             faults = value.get('native_faults')

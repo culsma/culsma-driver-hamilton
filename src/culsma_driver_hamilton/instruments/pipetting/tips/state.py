@@ -31,9 +31,11 @@ class HamiltonTipState:
             remaining = self.tip_positions[self.next_tip_index:]
         else:
             legacy = {rack: count - self.position_consumption.get(rack, 0) for rack, count in self.tip_consumption.items()}
-            remaining = inventory.remaining(self.configuration['execution'], self.tip_positions, legacy)
+            remaining = inventory.remaining(self.configuration['execution'], self.tip_positions, legacy,
+                                            installed_resources=inventory.position_choices(self.configuration))
         remaining = [p for p in remaining if (p if '/' in p else f'{self.tip_resource}/{p}') not in self.blocked_positions]
-        return inventory.selected(self.configuration['execution']['tips'], remaining)
+        updated = {rack for rack, load_id in self.tip_load_ids.items() if load_id != 'initial'}
+        return inventory.selected(self.configuration['execution']['tips'], remaining, updated_racks=updated)
 
     def tip_stock_fingerprint(self):
         return sha256(json.dumps({'positions': self.remaining_tip_positions(), 'loads': self.tip_load_ids},
@@ -66,14 +68,15 @@ class HamiltonTipState:
         return confirmed
 
     def restore_supply_loads(self, loads):
+        from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+        choices = HamiltonTipInventoryInteractor().position_choices(self.configuration)
         if 'tip_methods' in self.configuration['execution']:
-            from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
-            resources = HamiltonTipInventoryInteractor().resources(self.configuration['execution'])
+            resources = HamiltonTipInventoryInteractor().initial_stock(self.configuration)
             positions, identities = [], {}
             for rack, available in resources.items():
                 load = loads.get(rack)
                 selected = list(load['positions']) if load else available
-                if len(set(selected)) != len(selected) or not set(selected) <= set(available):
+                if len(set(selected)) != len(selected) or not set(selected) <= set(choices[rack]):
                     raise MethodPreparationError('HAM_TIP_LOAD_INVALID', f'Invalid positions for {rack}')
                 positions.extend(f'{rack}/{p}' for p in selected)
                 identities[rack] = load['request_id'] if load else 'initial'
@@ -82,15 +85,18 @@ class HamiltonTipState:
             return
         load=loads.get(self.tip_resource)
         positions=list(load['positions']) if load else list(self.configuration['execution']['tips']['available_positions'])
-        if len(positions) != len(set(positions)) or not set(positions)<=set(self.configuration['execution']['tips']['available_positions']):
+        if len(positions) != len(set(positions)) or not set(positions)<=set(choices[self.tip_resource]):
             raise MethodPreparationError('HAM_TIP_LOAD_INVALID','Tip load positions do not match the installed source')
         self.tip_positions=positions
         self.tip_load_id=load['request_id'] if load else 'initial'
+        self.tip_load_ids = {self.tip_resource: self.tip_load_id}
 
     def restore_consumables(self, consumption):
         if 'tip_methods' in self.configuration['execution']:
             from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
-            HamiltonTipInventoryInteractor().remaining(self.configuration['execution'], self.tip_positions, consumption)
+            inventory = HamiltonTipInventoryInteractor()
+            inventory.remaining(self.configuration['execution'], self.tip_positions, consumption,
+                                installed_resources=inventory.position_choices(self.configuration))
             self.blocked_positions = set()
             self.position_consumption = {}
             self.tip_consumption = dict(consumption)
@@ -107,7 +113,8 @@ class HamiltonTipState:
     def restore_consumable_positions(self, consumption, history):
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         inventory = HamiltonTipInventoryInteractor()
-        inventory.remaining(self.configuration['execution'], self.tip_positions, consumption)
+        inventory.remaining(self.configuration['execution'], self.tip_positions, consumption,
+                            installed_resources=inventory.position_choices(self.configuration))
         legacy, blocked = inventory.position_history(consumption, history)
         self.restore_consumables(legacy)
         self.blocked_positions = blocked
