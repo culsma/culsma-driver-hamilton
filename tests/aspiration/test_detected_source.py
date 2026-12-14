@@ -70,3 +70,17 @@ def test_runtime_table_preserves_configured_policy(override):
     for before in [D(i)/10 for i in range(1, 5190, 11)]:
         expected = AspirationMethodSelector().assess(g, p, before, 13, 'profile').decision
         assert next((b.decision for b in bands if b.contains(before)), None) == expected
+
+
+def test_live_emptying_flags_apply_native_mode_and_following_independently():
+    g, p = geometry(), dict(limits(), emptying_clearance_required='synthetic blocked fixed zero')
+    decision = AspirationMethodSelector().assess_detected_source(g, p, 'profile', 141).decision
+    selected = decision.select_height(D(4))
+    assert selected.mode == 'aspirate_all' and selected.uses_following
+    fields = decision.encode().rstrip(',').split(',')
+    offset = 1 + 4 * int(D(fields[0]))
+    band_index, = [i for i, b in enumerate(decision.bands) if b.contains(D(141))]
+    assert D(fields[offset + 1 + band_index * 9 + 4]) == 3
+    source = (Path(__file__).parents[2] / 'src/culsma_driver_hamilton/instruments/pipetting/sdk/Channel_AdaptiveAspirate.hsl').read_text()
+    assert 'if(choice.GetAt(0)==2 || choice.GetAt(0)==3) { l_arrAspMode.SetAt(channel,2); }' in source
+    assert 'if(choice.GetAt(0)==1 || choice.GetAt(0)==3) { l_arrCLLD.SetAt(channel,1); l_arrLiquidFollowing.SetAt(channel,1); }' in source

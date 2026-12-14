@@ -1,0 +1,2 @@
+# Optional simulation trial. Use the same upstream source for STAR and VANTAGE.
+hamilton-venus-sdk @ git+https://github.com/hamilton-software/venus-python-sdk.git@842145551fbea9bb3dfebf7d71a2380fae155532

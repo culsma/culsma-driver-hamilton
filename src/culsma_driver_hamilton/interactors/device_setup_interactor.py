@@ -45,7 +45,7 @@ class HamiltonDeviceSetupInteractor:
         if selection is not None and (not isinstance(selection, dict) or set(selection) != {'mode', 'simulator'}
                 or selection['mode'] != value['mode']
                 or (value['mode'] == 'physical' and selection['simulator'] is not None)
-                or (value['mode'] == 'simulation' and selection['simulator'] not in ('venus', 'local_model'))):
+                or (value['mode'] == 'simulation' and selection['simulator'] not in ('venus', 'local_model', 'python_sdk'))):
             raise MethodPreparationError('HAM_EXECUTION_SELECTION_INVALID', 'OS selection and device mode must agree')
         if value.get('execution_strategy', 'stepwise') not in ('stepwise', 'batch'):
             raise MethodPreparationError('HAM_EXECUTION_STRATEGY_INVALID', 'Use stepwise or batch')

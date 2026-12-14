@@ -124,3 +124,12 @@ def test_tube_search_start_is_emitted_into_native_container_definition():
     assert fields['BaseMM'] == '1'
     # This confirms serialization only; it is not an observation of the native
     # probe's actual start position or a substitute for the vendor comparison.
+
+
+@pytest.mark.parametrize('library', ['Channel_Aspirate_002', 'Channel_AdaptiveAspirate'])
+def test_final_draw_mode_and_following_have_distinct_native_bindings(library):
+    root = Path(__file__).parents[2] / 'src/culsma_driver_hamilton/instruments/pipetting/sdk'
+    tokens = sdk_record_tokens((root / (library + '.stp')).read_bytes(), '8a73d258_6ca0_436b_a63351b9d91b913a')
+    for field, argument in [('1-534183933', 'l_arrAspMode'), ('1-534183919', 'l_arrCLLD'),
+                            ('1LiquidFollowing', 'l_arrLiquidFollowing'), ('1-534183926', 'l_arrSubmergeDepth')]:
+        assert Counter(tokens[i+1] for i, t in enumerate(tokens[:-1]) if t == field) == {argument + '[*1]': 16}

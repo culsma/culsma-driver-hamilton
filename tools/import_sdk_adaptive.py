@@ -58,9 +58,9 @@ for(channel=0;channel<8;channel++) {
         surface=LiveAspirationSurface(StepReturn::GetLastLiquidLevel(channel+1,levelResult.GetAt(2)),bottom,GetSimulationMode());
         choice=LiveAspirationChoice(livePolicy,surface);
         l_arrAspMode.SetAt(channel,0);
-        if(choice.GetAt(0)==2) { l_arrAspMode.SetAt(channel,2); }
+        if(choice.GetAt(0)==2 || choice.GetAt(0)==3) { l_arrAspMode.SetAt(channel,2); }
         l_arrCLLD.SetAt(channel,0); l_arrLiquidFollowing.SetAt(channel,0);
-        if(choice.GetAt(0)==1) { l_arrCLLD.SetAt(channel,1); l_arrLiquidFollowing.SetAt(channel,1); }
+        if(choice.GetAt(0)==1 || choice.GetAt(0)==3) { l_arrCLLD.SetAt(channel,1); l_arrLiquidFollowing.SetAt(channel,1); }
         l_arrFixedHeight.SetAt(channel,choice.GetAt(1)); l_arrSubmergeDepth.SetAt(channel,choice.GetAt(2));
         // SDK mode parameters require integer variants, unlike parsed geometry values.
         l_arrTouchOff.SetAt(channel,0);

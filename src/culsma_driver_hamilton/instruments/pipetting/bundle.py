@@ -96,7 +96,7 @@ class HamiltonProgramBundleInteractor:
         tips = self.fields(execution['tips'], {'labware','available_positions'}, 'HAM_BUNDLE_TIPS_INVALID')
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         tip_addresses = HamiltonTipInventoryInteractor().addresses(tips)
-        pipetting = self.fields(execution['pipetting'], {'aspiration_height_mm','dispense_height_mm','channel_use','dispense_mode'} | ({'monitoring','mix_with_dispense_tip'} & execution['pipetting'].keys()), 'HAM_BUNDLE_PIPETTING_INVALID')
+        pipetting = self.fields(execution['pipetting'], {'aspiration_height_mm','dispense_height_mm','channel_use','dispense_mode'} | ({'monitoring','mix_with_dispense_tip','emptying_methods'} & execution['pipetting'].keys()), 'HAM_BUNDLE_PIPETTING_INVALID')
         monitoring = PipettingMonitoring.parse(pipetting.get('monitoring'))
         required_positions = {(b['labware'], b['position']) for b in bindings if 'position' in b}
         required_positions.update(tip_addresses)
@@ -127,7 +127,7 @@ class HamiltonProgramBundleInteractor:
             self.layout.waste_position(candidate, execution['waste']),
             pipetting['aspiration_height_mm'], pipetting['dispense_height_mm'], pipetting['channel_use'],
             pipetting['dispense_mode'], (), contract, monitoring, pipetting.get('mix_with_dispense_tip', False))
-        profile=replace(profile,available_channels=capability['available'])
+        profile = replace(profile, available_channels=capability['available'])
         if program.get('channel_batches'):
             from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
             capability = HamiltonMultichannel().channels({'execution': execution})
@@ -166,6 +166,17 @@ class HamiltonProgramBundleInteractor:
 
     def prepare(self, program, configuration, execution, bindings, *, aspiration=None, mounted_steps=()):
         result, candidate, binding_report = self.compile(program, configuration, execution, bindings, aspiration=aspiration, mounted_steps=mounted_steps)
+        output, constraints, summary = self.transfer_artifacts(result, candidate)
+        return {'artifacts': tuple({'name': a.name, 'content': a.content, 'sha256': a.sha256} for a in output.values()),
+            'report': {'status': 'prepared', 'entrypoint': result.entrypoint, 'layout_sha256': result.profile.layout.sha256,
+                'constraint_resolutions': constraints, 'channel_execution': summary,
+                **result.report_values(),
+                'bindings': binding_report, 'planned_tip_consumption': result.final_planning_context.next_tip_index,
+                **self.tip_selection_report(result),
+                'physical_execution_supported': False, 'vendor_validation': 'not_performed', 'execution': 'not_submitted',
+                'settings_scope': 'Declared installed settings; waste origin, capacity, liquid class and calibration need onsite validation'}}
+
+    def transfer_artifacts(self, result, candidate):
         manifest = build_compilation_manifest(result)
         output = {a.name: a for a in result.artifacts}
         output.update({a.name: a for a in candidate.artifacts if a.name != result.profile.layout.name})
@@ -173,14 +184,7 @@ class HamiltonProgramBundleInteractor:
         output['hamilton-method-manifest.json'] = MethodArtifact('hamilton-method-manifest.json', 'application/json', content, sha256(content).hexdigest())
         from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
         summary=HamiltonMultichannel().execution_summary(output[result.entrypoint].content.decode(), result.artifacts)
-        return {'artifacts': tuple({'name': a.name, 'content': a.content, 'sha256': a.sha256} for a in output.values()),
-            'report': {'status': 'prepared', 'entrypoint': result.entrypoint, 'layout_sha256': result.profile.layout.sha256,
-                'constraint_resolutions': manifest['constraint_resolutions'], 'channel_execution': summary,
-                **result.report_values(),
-                'bindings': binding_report, 'planned_tip_consumption': result.final_planning_context.next_tip_index,
-                **self.tip_selection_report(result),
-                'physical_execution_supported': False, 'vendor_validation': 'not_performed', 'execution': 'not_submitted',
-                'settings_scope': 'Declared installed settings; waste origin, capacity, liquid class and calibration need onsite validation'}}
+        return output, manifest['constraint_resolutions'], summary
 
     def tip_selection_report(self, result):
         from dataclasses import asdict

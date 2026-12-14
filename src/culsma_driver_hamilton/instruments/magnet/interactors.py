@@ -116,7 +116,8 @@ class HamiltonMagneticInteractor:
             if device.configuration.get('simulation_clock') is not None:
                 raise MethodPreparationError('HAM_SIMULATION_CLOCK_INVALID', 'Accelerated native clock requires a VENUS simulation backend')
             return HamiltonLocalMagneticBatchInteractor(device).prepare(step_id,operations)
-        if device.configuration.get('simulation_clock') is not None:
+        if (device.configuration.get('simulation_clock') is not None
+                or getattr(device.backend, 'batch_renderer', None) is not None):
             return device.execution_batches.prepare(step_id, operations)
         if not any(getattr(op.intent,'capability',None)=='magnetic_separation'
                    or getattr(op.intent,'producer_step_id',None) is not None for op in operations):

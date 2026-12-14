@@ -123,9 +123,16 @@
     "sha256": "98a133f36ef263e13b6494da00832f48a62c4af14e8d1829c3d6e123bd60c2d9"
   },
   "abgene_2200_bottom": {
-    "path": "aspiration/abgene_2200_bottom-v1.json",
-    "revision": 1,
-    "sha256": "ff2fefec76d1a9912b57be1f2ff0530371d41e441dc6d814cde7a5d596460a17"
+    "path": "aspiration/abgene_2200_bottom-v2.json",
+    "revision": 2,
+    "sha256": "00083edea5d05c4fd0a2bc5693d27249aecc30ffef642d993838d3dda921c911",
+    "previous": [
+      {
+        "path": "aspiration/abgene_2200_bottom-v1.json",
+        "revision": 1,
+        "sha256": "ff2fefec76d1a9912b57be1f2ff0530371d41e441dc6d814cde7a5d596460a17"
+      }
+    ]
   },
   "independent_channel_aspiration": {
     "path": "aspiration/independent_channel_aspiration-v3.json",

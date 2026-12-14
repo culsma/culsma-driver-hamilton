@@ -151,6 +151,9 @@ class HamiltonOSDeviceFactory:
         if not isinstance(self.backend_factory, HamiltonVenusBackendFactory):
             return self.backend_factory.build(configuration)
         selection = configuration.get('execution_selection') or {}
+        if selection.get('simulator') == 'python_sdk':
+            from ...venus.python_sdk.plan import unsupported
+            unsupported('Select the Python SDK trial provider with a bound simulator session')
         if selection.get('simulator') == 'local_model':
             return HamiltonLocalSimulationBackendFactory(
                 Path(os.environ['CULSMA_HAMILTON_LOCAL_LOADOUT']),
@@ -258,11 +261,15 @@ class HamiltonOSDeviceFactory:
         capacities.update({(address.labware,address.well):configuration['execution']['capacities_uL'][address.labware]
                            for address in positions.values()})
         geometries = port.carrier_geometries()
-        from .interactors.configuration_snapshot import HamiltonConfigurationSnapshotInteractor
-        snapshot = HamiltonConfigurationSnapshotInteractor(port.simulation_scope,
-            local_vortex=getattr(backend, 'supports_local_hhs_vortex', False)).describe(configuration, layout_profile)
+        snapshot = self.execution_snapshot(port, backend).describe(configuration, layout_profile)
         from culsma_driver_hamilton.interactors.fault_interactor import HamiltonFaultMappingInteractor
         return port,snapshot,positions,capacities,NormalizedReceiptInteractor(HamiltonFaultMappingInteractor(configuration['mode']), fault_schema=2)
+
+
+    def execution_snapshot(self, port, backend):
+        from .interactors.configuration_snapshot import HamiltonConfigurationSnapshotInteractor
+        return HamiltonConfigurationSnapshotInteractor(port.simulation_scope,
+            local_vortex=getattr(backend, 'supports_local_hhs_vortex', False))
 
 
 class HamiltonLanguageProgramExecutorFactory:

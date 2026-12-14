@@ -198,6 +198,14 @@
       "volume_uL": "number"
     }
   },
+  "DRV_HAM_SDK_PLAN_UNSUPPORTED": {
+    "code": "DEVICE_ERROR",
+    "reason": "culsma.method.sdk_plan_unsupported",
+    "provenance": "Hamilton Python SDK binding coverage",
+    "operations": ["device_prepare"],
+    "basis": "declared_state",
+    "recovery": ["correct_input", "reprepare"]
+  },
   "VENUS_ANALYSIS_REJECTED": {
     "code": "DEVICE_ERROR",
     "reason": "culsma.method.analysis_rejected",

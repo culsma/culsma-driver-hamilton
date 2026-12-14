@@ -5,6 +5,7 @@ from enum import IntEnum
 from math import isfinite, ulp
 
 from culsma_driver_hamilton.instruments.pipetting.aspiration.geometry import Geometry, grid_height, number
+from .emptying import EmptyingMethods
 
 
 # OS material snapshots allow eight binary floating-point steps at depletion.
@@ -25,9 +26,29 @@ class Decision:
     touch: bool
     above_touch_mm: Decimal
     evidence: str
+    geometric_residual_uL: Decimal | None = None
+    emptying_basis: str | None = None
+    follow_to_bottom: bool = False
+
+    @property
+    def uses_following(self):
+        return self.mode == 'capacitive' or self.follow_to_bottom
+
+    def emptying_report(self):
+        if self.mode == 'aspirate_all' and self.uses_following:
+            return {'emptying': {'positioning': 'liquid_following', 'basis': self.emptying_basis,
+                                 'volume_measured': False}}
+        if self.geometric_residual_uL is None:
+            return {}
+        return {'emptying': {
+            'positioning': 'touch_off' if self.touch else 'fixed',
+            'lift_mm': float(self.above_touch_mm) if self.touch else None,
+            'geometric_residual_uL': float(self.geometric_residual_uL),
+            'basis': self.emptying_basis, 'volume_measured': False,
+        }}
 
     def arguments(self):
-        lld = int(self.mode == 'capacitive')
+        lld = int(self.uses_following)
         native_mode = NativeAspirateMode.ASPIRATE_ALL if self.mode == 'aspirate_all' else NativeAspirateMode.NORMAL
         values = {'aspirateMode': int(native_mode), 'capacitiveLLD': lld, 'pressureLLD': 0, 'liquidFollowing': lld,
                   'submergeDepth': float(self.immersion_mm), 'liquidHeight': float(self.height_mm),
@@ -140,7 +161,7 @@ class AspirationMethodSelector:
             return None
         return z
 
-    def assess_automatic(self, geometry, limits, before_min, before_max, remaining, evidence):
+    def assess_automatic(self, geometry, limits, before_min, before_max, remaining, evidence, *, emptying=False):
         if not limits.get('capacitive'):
             return None, 'automatic detection unavailable for these profiles'
         policy, low, high = self.bounds(geometry, limits, 'capacitive')
@@ -154,13 +175,21 @@ class AspirationMethodSelector:
             return None, 'tip does not fit the container at an automatic grid position'
         required = z + geometry.inlet + depth
         max_surface = min(geometry.wall[-1][0], high + geometry.inlet + depth)
+        # Normal draws need immersion through the last microlitre. The SDK's
+        # Aspirate All follows a receding surface and only needs initial immersion.
+        available = before_min if emptying else remaining
         if (required > geometry.wall[-1][0] or max_surface < 0
-                or remaining < geometry.volume_at(required)
+                or available < geometry.volume_at(required)
                 or before_max > geometry.volume_at(max_surface)):
-            return None, f'automatic following requires terminal surface >= {required} mm'
+            surface = 'starting' if emptying else 'terminal'
+            return None, f'automatic following requires {surface} surface >= {required} mm'
         if (before_min < number(policy.get('min_detect_ul', 0))
                 or before_max > number(policy.get('max_detect_ul', geometry.volume_at(geometry.wall[-1][0])))):
             return None, 'starting volume outside configured detection range'
+        if emptying:
+            return Decision('aspirate_all', Decimal(0), geometry.inlet + depth, False, Decimal(0), evidence,
+                            emptying_basis='Hamilton Aspirate All with capacitive liquid following',
+                            follow_to_bottom=True), 'feasible'
         return Decision('capacitive', Decimal(0), geometry.inlet + depth, False, Decimal(0), evidence), 'feasible'
 
     def assess_detected_source(self, geometry, limits, evidence, amount=None):
@@ -185,6 +214,8 @@ class AspirationMethodSelector:
         if 'fixed' not in limits:
             return None, 'fixed-height method unavailable'
         policy, low, high = self.bounds(geometry, limits, 'fixed')
+        method = limits.get('emptying') if empty_from is not None else None
+        policy = EmptyingMethods.fixed_policy(policy, method)
         error, gap, grid = (number(policy[k]) for k in ('z_error_mm', 'side_gap_mm', 'grid_mm'))
         immersion = number(policy['min_immersion_mm'])
         contact = policy.get('contact_height_mm')
@@ -214,8 +245,15 @@ class AspirationMethodSelector:
             surface = 'terminal' if empty_from is None else 'starting'
             return None, f'fixed-height opening is not below the {surface} liquid surface'
         lift = z - contact if contact is not None else Decimal(0)
-        mode = 'aspirate_all' if empty_from is not None else 'fixed'
-        return Decision(mode, z, Decimal(0), contact is not None, lift, evidence), 'feasible'
+        if empty_from is None:
+            return Decision('fixed', z, Decimal(0), contact is not None, lift, evidence), 'feasible'
+        residual = geometry.volume_at(z + geometry.inlet)
+        reason = EmptyingMethods.check_position(limits, z, contact, grid, residual)
+        if reason:
+            return None, reason
+        basis = method['basis'] if method else 'profile geometry only'
+        return Decision('aspirate_all', z, Decimal(0), contact is not None, lift, evidence,
+                        residual, basis), 'feasible'
 
     def assess(self, geometry: Geometry, limits, before, amount, evidence):
         before, amount = number(before), number(amount)
@@ -234,17 +272,32 @@ class AspirationMethodSelector:
         emptying = nominal_remaining == 0
         if before_min < 0 or (remaining < 0 and not emptying) or before_max > geometry.volume_at(geometry.wall[-1][0]):
             return MethodAssessment(None, 'volume outside container inventory', 'volume outside container inventory')
-        if emptying:
-            decision, reason = self.assess_fixed(geometry, limits, remaining, evidence, empty_from=before_min)
-            return MethodAssessment(decision, 'planned source depletion', reason)
-        automatic, auto_reason = self.assess_automatic(geometry, limits, before_min, before_max, remaining, evidence)
-        if automatic is not None:
-            return MethodAssessment(automatic, auto_reason, 'not needed')
-        fixed, fixed_reason = self.assess_fixed(geometry, limits, remaining, evidence)
-        return MethodAssessment(fixed, auto_reason, fixed_reason)
+        # Never replace a calibrated endpoint, contact method or a required
+        # positive geometric floor with a controller-managed descent.
+        if emptying and not self.allows_native_emptying(geometry, limits):
+            automatic_reason = 'preserve configured emptying geometry'
+        else:
+            native, automatic_reason = self.assess_automatic(
+                geometry, limits, before_min, before_max, remaining, evidence, emptying=emptying)
+            if native is not None:
+                return MethodAssessment(native, automatic_reason, 'not needed')
+        fixed, fixed_reason = self.assess_fixed(
+            geometry, limits, remaining, evidence, empty_from=before_min if emptying else None)
+        return MethodAssessment(fixed, automatic_reason, fixed_reason)
+
+    def allows_native_emptying(self, geometry, limits):
+        # Only replace an unqualified fixed-zero endpoint. Unaffected profiles
+        # and calibrated methods retain their original depletion behavior.
+        if not limits.get('emptying_clearance_required') or limits.get('emptying'):
+            return False
+        if not limits.get('capacitive') or 'fixed' not in limits:
+            return False
+        policy, low, _ = self.bounds(geometry, limits, 'fixed')
+        return (low == 0 and 'height_mm' not in policy and 'contact_height_mm' not in policy
+                and geometry.fits(Decimal(0), number(policy['side_gap_mm'])))
 
     def select(self, geometry: Geometry, limits, before, amount, evidence):
-        """Prefer detection, then calculate a fixed height using its own profile policy."""
+        """Resolve the method once from the source inventory and installed profiles."""
         return self.assess(geometry, limits, before, amount, evidence).decision
 
 

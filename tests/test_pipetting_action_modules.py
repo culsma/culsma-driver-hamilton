@@ -94,10 +94,13 @@ def test_mixing_report_and_native_volume_are_supplied_by_the_module():
     assert replace(action, main_volume_uL=None).native_volume_uL == 40
     fields = dict(action.report_fields)
     assert fields['mix_cycles'] == 7 and fields['verification_status'] == 'completed'
-    report, = result.reports
-    assert report.name == 'continuous_mixing'
-    assert result.report_values()[report.name]['groups'][0]['cycles'] == 7
-    assert result.report_artifacts() == (report.artifact,)
+    reports = {r.name: r for r in result.reports}
+    assert set(reports) == {'continuous_mixing', 'pipetting_strategies'}
+    assert result.report_values()['continuous_mixing']['groups'][0]['cycles'] == 7
+    steps = result.report_values()['pipetting_strategies']['steps']
+    assert steps[0]['aspiration'][0]['member_step_ids'] == [p.step_id for p in result.plans]
+    assert not any(s['aspiration'] for s in steps[1:])
+    assert result.report_artifacts() == tuple(r.artifact for r in reports.values())
     # No modules means shared stages preserve input and contribute no reports.
     empty = PipettingActionModules(())
     assert empty.lower(result.fragments, result.profile) == (result.fragments, result.profile)

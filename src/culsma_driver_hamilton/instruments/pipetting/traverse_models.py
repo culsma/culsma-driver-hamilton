@@ -11,6 +11,12 @@ class PipetteTraverse:
     begin_min_tip_z_mm: float
     end_min_tip_z_mm: float
 
+    @classmethod
+    def shared_arm(cls, phases):
+        heights = [f.pipette_traverse for phase in phases for f, _ in phase.members if f.pipette_traverse]
+        return cls(max(h.begin_min_tip_z_mm for h in heights),
+                   max(h.end_min_tip_z_mm for h in heights)) if heights else None
+
     def validate_vantage_channel(self, channel):
         PipetteTraverse.from_json(vars(self))
         if type(channel) is not int or not 1 <= channel <= 8:
@@ -24,20 +30,28 @@ class PipetteTraverse:
         return dict.fromkeys(('tip_pickup', 'aspirate', 'dispense', 'tip_eject'),
                              max(vars(self).values()))[action]
 
+    @staticmethod
+    def needs_approach(action):
+        return action != 'tip_pickup'
+
+    @staticmethod
+    def needs_retraction(action):
+        return action != 'tip_eject'
+
     def approach(self, action, stroke_index, channel=1):
         symbol = {'aspirate': 'source', 'dispense': 'target', 'tip_eject': 'waste', 'tip_pickup': 'tip'}[action]
         mask = ''.join('1' if c == channel else '0' for c in range(1, 9))
         return self.approach_sequence(action, f'{symbol}{stroke_index}', mask)
 
     def approach_sequence(self, action, sequence, mask):
-        if action == 'tip_pickup':
+        if not self.needs_approach(action):
             return []
         return [f'CulsmaPipetting::MountedTraverse(ML_STAR, {sequence}, "{mask}", {self.action_height(action)});']
 
     def depart(self, action, mask):
         # Native liquid calls may end at their default height. Raise locally in Z
         # before another channel's next phase can move the shared arm in X/Y.
-        if action == 'tip_eject':
+        if not self.needs_retraction(action):
             return []
         return [f'CulsmaPipetting::MountedRetract(ML_STAR, "{mask}", {max(vars(self).values())});']
 

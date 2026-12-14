@@ -141,9 +141,9 @@ for(channel=0;channel<8;channel++) {
         surface=LiveAspirationSurface(StepReturn::GetLastLiquidLevel(channel+1,levelResult.GetAt(2)),bottom,GetSimulationMode());
         choice=LiveAspirationChoice(livePolicy,surface);
         l_arrAspMode.SetAt(channel,0);
-        if(choice.GetAt(0)==2) { l_arrAspMode.SetAt(channel,2); }
+        if(choice.GetAt(0)==2 || choice.GetAt(0)==3) { l_arrAspMode.SetAt(channel,2); }
         l_arrCLLD.SetAt(channel,0); l_arrLiquidFollowing.SetAt(channel,0);
-        if(choice.GetAt(0)==1) { l_arrCLLD.SetAt(channel,1); l_arrLiquidFollowing.SetAt(channel,1); }
+        if(choice.GetAt(0)==1 || choice.GetAt(0)==3) { l_arrCLLD.SetAt(channel,1); l_arrLiquidFollowing.SetAt(channel,1); }
         l_arrFixedHeight.SetAt(channel,choice.GetAt(1)); l_arrSubmergeDepth.SetAt(channel,choice.GetAt(2));
         // SDK mode parameters require integer variants, unlike parsed geometry values.
         l_arrTouchOff.SetAt(channel,0);
@@ -159,4 +159,4 @@ l_seqPositions=aspirateSequence;
 result = ML_STAR._541143F5_7FA2_11D3_AD85_0004ACB1DCB2("8a73d258_6ca0_436b_a63351b9d91b913a");
 return(result);
 }
-// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=53251c3d$$length=085$$
+// $$author=Culsma$$valid=0$$time=2026-10-10 00:00$$checksum=7fa120df$$length=085$$

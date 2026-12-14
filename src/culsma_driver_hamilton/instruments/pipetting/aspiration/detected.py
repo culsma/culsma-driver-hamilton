@@ -97,8 +97,11 @@ class DetectedSourceDecision:
         values.append(len(self.bands))
         for band in self.bands:
             d = band.decision
+            # Internal flags only. VENUS receives its own mode (0 or 2) and
+            # independent LLD/follow flags, exactly as with a known source.
+            flags = (2 if d.mode == 'aspirate_all' else 0) | int(d.uses_following)
             values.extend((band.lower, band.upper, int(band.include_lower), int(band.include_upper),
-                           {'fixed': 0, 'capacitive': 1, 'aspirate_all': 2}[d.mode],
+                           flags,
                            d.height_mm, d.immersion_mm, int(d.touch), d.above_touch_mm))
         return ','.join(format(v, 'f') for v in values) + ','
 

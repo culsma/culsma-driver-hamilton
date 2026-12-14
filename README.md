@@ -31,6 +31,64 @@ The CULS examples specify the operations. Assign their devices, containers, tips
 The SDK source revision, native resources and notices are listed in THIRD_PARTY_NOTICES.md. Local compiler and simulation checks establish generated commands and modeled behavior. Separate Windows VENUS results and equipment commissioning establish compatibility with a particular installation.
 
 
+### Optional Python SDK simulation trial
+
+This development branch has an opt-in [OS provider](src/culsma_driver_hamilton/integrations/culsma_os/python_sdk.py).
+The installed VENUS provider and ordinary CLI selection are unchanged. To test offline,
+install the driver, OS and pytest in a development environment, then run
+
+```sh
+python -m pip install -r requirements-python-sdk.txt
+python -m pytest -q tests/test_python_sdk.py
+```
+
+The trial uses the upstream STAR and VANTAGE clients with a replaced network transport
+and labware lookup in tests. It checks SDK serialization, OS preflight and receipt handling.
+It provides no evidence of VENUS execution, mechanical travel or recovered volume.
+
+The host injects `HamiltonPythonSdkTrialFactory(session)` through the existing
+`OSApplicationFactory(session_factories=...)` interface and selects
+`{"mode":"simulation","simulator":"python_sdk"}`. The host owns the lifetime of a single
+dedicated, initialized simulator session and must supply a deck matching the plan.
+The trial does not open a client, change VENUS mode, import the deck or run initialization.
+The SDK may change simulator settings and clean up an existing method on startup.
+Do not start a client on a shared production station for this trial.
+
+The [station bindings](src/culsma_driver_hamilton/venus/python_sdk/station.py) are supplied via
+`HamiltonPythonSdkTrialFactory(session, station=...)`. Map a rack to a dedicated SDK tip pool,
+a heater shaker module to its registered SDK device ID, and a plate to its commissioned
+transport method and grip height. These are session identities and handling settings.
+Tip inventory stays with OS. Execution reads the SDK's available positions in order
+and verifies registered device IDs before issuing any actions. Preflight sends no commands.
+
+| Offline exercise | Scope |
+| --- | --- |
+| Channels | Independent and simultaneous phases, waste positions, continuous mixing, detection-based aspiration |
+| MPH96 | Full pickup and contiguous edge strips from a pool whose available positions match the plan. Tests cover full and two-column pickup |
+| Heater shaker | Temperature control, orbital shaking and concurrent sibling holds with a shared simulator clock |
+| Passive magnet | Batch transport to a configured dock, simulated wait, optional intervening transfer and return home. The driver queries the simulated plate location after each move |
+| Mixed batch | Each module projects its own consecutive operations. All phases share one client and preserve their statement identities and order |
+
+The VANTAGE trial can interleave standard SDK calls with a registered Culsma
+travel controller in one simulator session. The driver stages no scripts at
+runtime. Run `python -m tools.export_sdk_mounted_controller` from the source
+checkout to generate the offline set in `build/sdk-mounted-simulator`.
+The fragment describes one extra entry in the SDK Custom registry. Keep existing
+registrations. The controller and the original MountedTraverse HSL and STP
+files belong together in the simulator controller directory. The exporter
+does not modify VENUS. Loading this extension in Windows remains unverified.
+
+A planned raised route requires an affirmative simulator controller check
+before the first action. Ordinary routes have no custom command dependency.
+The HSL simulator skips physical movement. Receipts establish dispatch only.
+A failure after dispatch leaves the session uncertain. For heater shakers the
+driver attempts outstanding stops on the affected devices and records the
+cleanup separately, without retrying a failed command or unlocking plates.
+
+Direct SDK support remains incomplete for free-coordinate plate destinations,
+sparse whole-head descent, MAD monitoring, HiG, Cytomat and tube vortex fixtures.
+The trial never starts a second method or silently switches execution backends.
+
 ### Station labware
 
 Geometry lives in the existing profile catalogue, under `profiles/labware/`.
@@ -49,6 +107,20 @@ The runner preserves the reviewed input layout, generates its execution copy, an
 records the actual geometry hashes in `execution-labware.json`. Geometry conversion
 is not a new physical calibration; the Windows simulator and installed instruments
 still require acceptance for the release.
+
+### Aspiration and travel decisions
+
+The driver selects positioning from the installed profiles and current inventory.
+The same selector serves preview, compilation, the live detection table and
+local verification. Normal draws use Hamilton capacitive detection and liquid
+following when the final surface allows it. A low remaining volume can require
+a calculated fixed position. Explicit station settings and continuous mixing
+retain their own scope. The final-draw rule is described below.
+
+Standard travel stays with VENUS. A required raised route uses the existing
+Culsma travel functions. Inspect the per-step `pipetting_strategies` report
+to see which positioning and travel the plan uses. A live decision remains
+pending until detection. A failed operation never triggers another draw.
 
 ### Mounted plate transit on VANTAGE
 
@@ -223,3 +295,39 @@ channels rather than silently using the default water class.
 Regression: `tests/test_liquid_methods.py`, `tests/aspiration`, and the OS material-source
 and local-model checks. Driver updates can use the OS component-update channel on Apps
 that include its startup loader; the native App need not be rebuilt for each driver release.
+
+### Final draws with projected zero volume
+
+The inventory-based channel planner reads the optional station list
+`execution.pipetting.emptying_methods` only for planned depletion. Each entry
+matches `container_model`, `tip_model`, `liquid_class` and `support` exactly.
+Use `home` for the deck or the magnet installation ID (module ID if no
+installation ID is configured). Record the calibration source in `basis`.
+
+| `positioning` | Required distances in millimetres |
+| --- | --- |
+| `fixed` | Positive `height_mm` |
+| `touch_off` | `contact_height_mm` and a separate positive `lift_mm` |
+
+Use only measurements for the installed combination. The driver preserves the
+requested volume. For known volumes, inspect `emptying` in preflight and in
+`pipetting-monitoring.json`. Its `geometric_residual_uL` is the volume below
+the opening. Actual recovery requires measurement. Optional `max_residual_uL`
+limits this geometric estimate. Explicit fixed-height overrides bypass the
+inventory-based planner.
+
+Without a matching entry, existing endpoint geometry still applies. When the
+vessel profile flags the uncalibrated fixed-zero endpoint for the tip and
+liquid class, the planner checks eligibility for Hamilton Aspirate All with
+capacitive detection and liquid following. This requires a compatible starting
+surface and a tip that fits the endpoint. A positive floor, explicit setting
+or calibration takes precedence. An ineligible flagged zero is still excluded,
+including in the live decision table. No operation is retried after dispatch.
+
+The monitoring report uses `liquid_height_mm: null` for liquid following.
+The native fixed-height argument is inactive in that case. The driver reports
+no geometric residual for controller-managed motion. See the [pinned SDK
+guide](https://github.com/hamilton-software/venus-python-sdk/blob/842145551fbea9bb3dfebf7d71a2380fae155532/docs/guides/hamilton-liquid-handling-optimization-guide.md#L189)
+for the distinction between aspiration mode and positioning. Device simulation
+and recovery measurements remain separate acceptance steps.
+Values in `tests/test_emptying.py` are synthetic.

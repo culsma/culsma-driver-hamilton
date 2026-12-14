@@ -16,10 +16,7 @@ class HamiltonMultichannelEmission:
         planner, monitoring = HamiltonMultichannel(), HamiltonPipettingMonitoringEmitter()
         declarations, body, mapping = [], [], []
         from culsma_driver_hamilton.instruments.pipetting.traverse_models import PipetteTraverse
-        heights = [f.pipette_traverse for phase in phases for f, _ in phase.members if f.pipette_traverse]
-        # All phases share the arm and obstacles, including scalar access phases.
-        travel = (PipetteTraverse(max(h.begin_min_tip_z_mm for h in heights),
-                                 max(h.end_min_tip_z_mm for h in heights)) if heights else None)
+        travel = PipetteTraverse.shared_arm(phases)
         for index, phase in enumerate(phases,first_phase):
             if not (phase.head96 and phase.members[0][1].native_action == 'tip_eject'):
                 declarations.append(f'sequence channelPositions{index};')

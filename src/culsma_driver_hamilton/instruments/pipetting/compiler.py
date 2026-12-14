@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 from collections.abc import Mapping
 from culsma_driver_hamilton.instruments.pipetting.traverse_models import PipetteTraverse
 from culsma_driver_hamilton.operations import TransferIntent, TransferOperationTranslator
-from culsma_driver_hamilton.instruments.pipetting.compilation_contracts import HamiltonHslEmission, PipettingCatalog
+from culsma_driver_hamilton.instruments.pipetting.compilation_contracts import HamiltonActionEmission, HamiltonHslEmission, PipettingCatalog
 from culsma_driver_hamilton.instruments.pipetting.compilation_models import HamiltonCompilationResult, HamiltonHslProfile
 from culsma_driver_hamilton.models import MethodArtifact, MethodPreparationError
 from culsma_driver_hamilton.instruments.pipetting.models import (
@@ -148,7 +148,7 @@ class HamiltonTransferCompiler:
         translator: TransferOperationTranslator[
             HamiltonDeviceContext, HamiltonTransferPayload
         ],
-        emitter: HamiltonHslEmission,
+        emitter: HamiltonActionEmission,
         catalog: PipettingCatalog,
     ):
         self.translator, self.emitter, self.catalog = translator, emitter, catalog

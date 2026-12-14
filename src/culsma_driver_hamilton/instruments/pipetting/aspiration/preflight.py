@@ -1,5 +1,9 @@
 """Preview per-stroke aspiration method selection with projected inventory."""
 from decimal import Decimal
+from ..strategy_report import StrategyReport
+from ..action_modules import AspirationPreviewProfile, PipettingActionModules, StrokeAspirationContext
+from ..models import HamiltonLiquidPosition
+from ..monitoring import PipettingMonitoring
 from culsma_driver_hamilton.instruments.pipetting.aspiration.profiles import AspirationProfiles
 from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import remaining_after_aspiration
 from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
@@ -45,9 +49,14 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
         tip = models.get(self.placements.get(tips['labware'], {}).get('model'))
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         tip_addresses = HamiltonTipInventoryInteractor().addresses(tips)
-        if configured_plan is None and 'tip_methods' in self.execution:
+        selection = getattr(intent, 'selection_kind', None) or getattr(intent, 'self_transfer_policy', None)
+        if configured_plan is None and ('tip_methods' in self.execution or selection):
             from culsma_driver_hamilton.instruments.pipetting.interactors import prepare_transfer
             configured_plan = prepare_transfer(intent, self.execution, self.placements, bindings, self.well_positions)
+        if configured_plan:
+            modules = PipettingActionModules.standard()
+            preview = AspirationPreviewProfile(tuple(HamiltonLiquidPosition(*a) for a in tip_addresses),
+                PipettingMonitoring.parse(self.execution['pipetting'].get('monitoring')))
         results = []
         stroke_index = 0
         for aliquot_index, aliquot in enumerate(intent.aliquots):
@@ -88,20 +97,30 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
                         tip_rack = tip_addresses[configured_plan.payload.strokes[stroke_index].tip_index][0]
                     liquid_class, basis = self.liquid_methods.select(getattr(aliquot, 'material_types', ()), tip_rack)
                     results[-1].update(liquid_class=liquid_class, liquid_method_basis=basis)
-                    selected = self.select(binding.labware, native, tip_rack, channel['id'],
-                        liquid_class, self.support_for(binding.labware,
-                            getattr(intent, 'producer_step_id', None) is not None
-                            and getattr(intent, 'selection_kind', None) is None),
-                        before, amount)
+                    support = self.support_for(binding.labware,
+                        getattr(intent, 'producer_step_id', None) is not None
+                        and getattr(intent, 'selection_kind', None) is None)
+                    selected = None
+                    if configured_plan:
+                        stroke = configured_plan.payload.strokes[stroke_index]
+                        selected = modules.select_aspiration(StrokeAspirationContext(
+                            configured_plan, stroke, preview, self, before, support))
+                    if selected is None:
+                        selected = self.select(binding.labware, native, tip_rack, channel['id'],
+                                               liquid_class, support, before, amount)
                 except MethodPreparationError as error:
                     results[-1].pop('reason')
                     results[-1].update(status='incompatible', message=f'{error.code}: {error}')
                     return results
                 if selected:
                     results[-1].pop('reason', None)
+                    fixed = selected.mode != 'detected' and not selected.uses_following
                     results[-1].update(status='method_selected', stroke_index=stroke_index,
-                        aspiration_mode=selected.mode, fixed_height_mm=float(selected.height_mm) if selected.mode in ('fixed', 'aspirate_all') else None,
+                        aspiration_strategy=StrategyReport.aspiration(selected),
+                        aspiration_mode=selected.mode, fixed_height_mm=float(selected.height_mm) if fixed else None,
                         evidence=selected.evidence)
+                    if selected.mode == 'aspirate_all':
+                        results[-1].update(selected.emptying_report())
                 if after is not None:
                     volumes[aliquot.source] = after
                 if volumes.get(intent.target) is not None:

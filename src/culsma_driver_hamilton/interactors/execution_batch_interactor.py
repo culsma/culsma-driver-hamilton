@@ -104,7 +104,8 @@ class HamiltonExecutionBatchInteractor:
             from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
             magnetic_method = HamiltonPassiveMagnetMethodInteractor(d)
             magnetic_kinds, routed = magnetic_method.validate_operations(step_id, operations, allow_processing=True)
-            modules['magnet'] = {**deepcopy(d.magnetic.settings), 'routed': {op.intent.step_id: route for op, route in zip(operations, routed)}}
+            modules['magnet'] = {**deepcopy(d.magnetic.settings), 'endpoint': magnetic_method.endpoint,
+                                 'routed': {op.intent.step_id: route for op, route in zip(operations, routed)}}
         for op in operations:
             intent = op.intent
             if hasattr(intent, 'aliquots'):
@@ -189,17 +190,17 @@ class HamiltonExecutionBatchInteractor:
                 placement['carrier'], placement['site'], placement.get('definition_reference'))
         from .simulation_clock_interactor import HamiltonSimulationClockInteractor
         simulation_clock = HamiltonSimulationClockInteractor(d.configuration)
-        artifacts = self.emit(operations, kinds, modules, layout, compilation, simulation_clock)
+        renderer = getattr(d.backend, 'batch_renderer', self)
+        artifacts, entrypoint, channel_summary = renderer.render_batch(
+            operations, kinds, modules, layout, compilation, simulation_clock)
         tip_count = compilation.final_planning_context.next_tip_index if compilation else 0
         constraints = [{'step_id':p.step_id, 'preferences':[asdict(r) for r in p.payload.constraint_resolutions]}
                        for p in compilation.plans if p.payload.constraint_resolutions] if compilation else []
         hhs_pool = isinstance(d.configuration.get('processing', {}).get('hhs'), list)
+        separate_sessions = hhs_pool and not getattr(renderer, 'shared_session', False)
         parallel_waves = HamiltonHHSParallelInteractor().waves(operations, kinds, modules) if hhs_pool else ()
         processing_settings = [*modules.values(), *modules.get('hhs', {}).get('step_settings', {}).values()]
-        from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
-        channel_summary=HamiltonMultichannel().execution_summary(next(a.content.decode() for a in artifacts
-            if a.name=='execution_batch_generated.hsl'), artifacts)
-        report = {'action_reports': action_reports, 'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': 'execution_batch_generated.hsl', 'operation_kind': 'execution_batch',
+        report = {'action_reports': action_reports, 'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': entrypoint, 'operation_kind': 'execution_batch',
                   'member_step_ids': list(ids), 'operation_kinds': kinds, 'planned_tip_consumption': tip_count,
                   'physical_execution_supported': d.configuration['mode'] == 'physical', 'vendor_validation': 'not_performed',
                   'module_assignments': {},
@@ -208,9 +209,9 @@ class HamiltonExecutionBatchInteractor:
                   'simulation_fidelity': 'vendor_control_flow_only' if d.configuration['mode'] == 'simulation' else None, 'physical_transport': d.configuration['mode'] == 'physical' and (any(k in ('labware_move', 'magnetic_separation') for k in kinds) or any(m.get('loading') == 'robot_transport_simulation' for m in processing_settings)),
                   'sample_temperature_measured': False, 'position_measured': False,
                   'execution': 'not_submitted', 'feedback_scope': 'batch',
-                  'hhs_per_step_sessions': hhs_pool and any(k == 'hhs' and i not in {j for w in parallel_waves for j in w.indices} for i,k in enumerate(kinds)),
+                  'hhs_per_step_sessions': separate_sessions and any(k == 'hhs' and i not in {j for w in parallel_waves for j in w.indices} for i,k in enumerate(kinds)),
                   'hhs_parallel_waves': [[operations[i].intent.step_id for i in wave.indices] for wave in parallel_waves],
-                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (hhs_pool and k == 'hhs' and not parallel_waves)}
+                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (separate_sessions and k == 'hhs' and not parallel_waves)}
                                             | ({'hig'} if 'labware_move' in kinds else set()))}
         from ..native_actions import NativeActionContext
         native_actions = self.native_actions
@@ -335,6 +336,13 @@ class HamiltonExecutionBatchInteractor:
         footer = prefix + f'{zlib.crc32(content+prefix):08x}'.encode() + b'$$length=000$$'
         raw = content + footer.replace(b'length=000', f'length={len(footer)+2:03d}'.encode())
         return MethodArtifact('execution_batch_generated.stp', 'application/octet-stream', raw, sha256(raw).hexdigest())
+
+    def render_batch(self, operations, kinds, modules, layout, compilation, clock):
+        from ..instruments.pipetting.multichannel import HamiltonMultichannel
+        artifacts = self.emit(operations, kinds, modules, layout, compilation, clock)
+        entrypoint = 'execution_batch_generated.hsl'
+        source = next(a.content.decode() for a in artifacts if a.name == entrypoint)
+        return artifacts, entrypoint, HamiltonMultichannel().execution_summary(source, artifacts)
 
     def emit(self, operations, kinds, modules, layout, compilation, simulation_clock):
         simulated = self.device.configuration['mode'] == 'simulation'
@@ -544,7 +552,7 @@ class HamiltonExecutionBatchInteractor:
             if kind == 'transfer':
                 body += fragments[intent.step_id]
             elif kind in ('magnetic_separation', 'magnetic_release'):
-                home, dock = self.device.magnetic.operation_plate(intent, op.bindings), magnet_method.endpoint
+                home, dock = self.device.magnetic.operation_plate(intent, op.bindings), modules['magnet']['endpoint']
                 body += magnet_method.route(home if kind == 'magnetic_separation' else dock,
                                             dock if kind == 'magnetic_separation' else home, magnet_records)
                 if kind == 'magnetic_separation':

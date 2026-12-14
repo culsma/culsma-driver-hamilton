@@ -1,4 +1,4 @@
-"""Ports for dependency loading, pure HSL emission and artifact export."""
+"""Ports for dependency loading, pure action emission and artifact export."""
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -18,7 +18,7 @@ class PipettingCatalog(Protocol):
     def load(self) -> tuple[MethodArtifact, ...]: ...
 
 
-class HamiltonHslEmission(Protocol):
+class HamiltonActionEmission(Protocol):
     @property
     def action_modules(self) -> "PipettingActionModules": ...
 
@@ -30,6 +30,9 @@ class HamiltonHslEmission(Protocol):
         final_context: HamiltonDeviceContext,
         traverses: Mapping[str, PipetteTraverse] | None = None,
     ) -> HamiltonCompilationResult: ...
+
+
+HamiltonHslEmission = HamiltonActionEmission
 
 
 class HamiltonCompilationOutput(Protocol):

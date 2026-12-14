@@ -1,5 +1,6 @@
 """Resolve independent device, tip and vessel profiles against installed VENUS geometry."""
 from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import AspirationMethodSelector
+from .emptying import EmptyingMethods
 from copy import deepcopy
 from hashlib import sha256
 
@@ -17,6 +18,7 @@ class AspirationProfiles:
     def __init__(self, configuration, profile, selector=None):
         self.selector = selector if selector is not None else AspirationMethodSelector()
         self.execution = configuration['execution']
+        self.emptying = EmptyingMethods(self.execution['pipetting'])
         magnetic = (configuration.get('processing') or {}).get('magnet') or {}
         if magnetic:
             magnetic = HamiltonProcessingLabwareInteractor().resolve(
@@ -102,6 +104,12 @@ class AspirationProfiles:
             geometry = Geometry.from_records(vessel, nozzle)
             limits = dict(channel_profile['limits'], fixed={**channel_profile.get('fixed', {}), **container.get('fixed', {})},
                           max_height_mm=str(geometry.wall[-1][0]))
+            method = self.emptying.resolve(model, tip_model, liquid_class, support)
+            if method is not None:
+                limits['emptying'] = method.copy()
+            for rule in container.get('emptying_clearance_required', ()):
+                if (rule['tip_model'], rule['liquid_class']) == (tip_model, liquid_class):
+                    limits['emptying_clearance_required'] = rule['basis']
             if ((tip_model, channel, liquid_class) in self.capacitive_classes
                     or self.liquid_methods.allows_capacitive(tip_rack, liquid_class)):
                 limits['capacitive'] = {**channel_profile.get('capacitive', {}), 'follow_depth_mm': monitoring.get(
@@ -120,8 +128,9 @@ class AspirationProfiles:
         if position not in record['container']['positions']:
             raise MethodPreparationError('HAM_ASPIRATION_INPUT_UNKNOWN', f'{labware}/{position}: missing position')
         geometry = Geometry.from_records(record['container'], record['tip'])
-        assessment = (self.selector.assess_detected_source(geometry, record['limits'], record['evidence'], amount) if before is None
-                      else self.selector.assess(geometry, record['limits'], before, amount, record['evidence']))
+        limits = record['limits']
+        assessment = (self.selector.assess_detected_source(geometry, limits, record['evidence'], amount) if before is None
+                      else self.selector.assess(geometry, limits, before, amount, record['evidence']))
         if assessment.decision is None:
             raise MethodPreparationError('HAM_ASPIRATION_OUTSIDE_RANGE',
                                         f'{labware}/{position}: {before} uL before, {amount} uL requested; '

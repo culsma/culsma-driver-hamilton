@@ -130,8 +130,10 @@ class HamiltonPipettingMonitoringEmitter:
                     arguments = {argument.name: argument.value for argument in action.arguments}
                     if arguments['aspirateMode'] == NativeAspirateMode.ASPIRATE_ALL:
                         actions[-1]['aspiration_mode'] = 'aspirate_all'
+                        if action.stroke.aspiration is not None:
+                            actions[-1].update(action.stroke.aspiration.emptying_report())
                     actions[-1].update(liquid_level='capacitive' if arguments['capacitiveLLD'] else 'fixed_height',
-                                       liquid_height_mm=arguments['liquidHeight'])
+                                       liquid_height_mm=None if arguments['liquidFollowing'] else arguments['liquidHeight'])
                     if 'livePolicy' in arguments:
                         actions[-1].update(liquid_level='detected_then_selected', liquid_height_mm=None)
         if len({a['token'] for a in actions}) != len(actions):

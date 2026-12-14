@@ -219,3 +219,22 @@ def test_route_checks_held_inactive_channel_clearance(retraction_height):
             validate_mounted_routes(actions)
     else:
         validate_mounted_routes(actions)
+
+
+def test_sdk_controller_exports_registered_simulation_only_functions(tmp_path):
+    import json
+    from tools.export_sdk_mounted_controller import export_controller
+    from culsma_driver_hamilton.instruments.pipetting.catalog import SdkPipettingCatalog
+    from culsma_driver_hamilton.venus.python_sdk.mounted import MountedTravelCommand
+    export_controller(tmp_path)
+    entry = json.loads((tmp_path / 'Custom.fragment.json').read_bytes())[MountedTravelCommand.action]
+    code = (tmp_path / entry['controller']).read_text()
+    assert entry['enabled'] and entry['requireDevice']
+    assert f"namespace {entry['nameSpace']}" in code
+    assert 'function ' + MountedTravelCommand.action.replace('.', '_') + '(device &' in code
+    assert 'SDK::CurrentParamsOriginal' in code and 'API_Helper::Command_Finish(' in code
+    assert code.index('GetSimulationMode() == 0') < code.index('CulsmaPipetting::MountedTraverse(')
+    assert 'CulsmaPipetting::MountedRetract(' in code
+    originals = {a.name.split('/')[-1]: a.content for a in SdkPipettingCatalog().load()}
+    for name in ('MountedTraverse.hsl', 'MountedTraverse.stp'):
+        assert (tmp_path / name).read_bytes() == originals[name]

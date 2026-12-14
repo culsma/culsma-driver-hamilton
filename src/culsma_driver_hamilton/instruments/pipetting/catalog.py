@@ -10,7 +10,7 @@ from culsma_driver_hamilton.models import MethodArtifact, MethodPreparationError
 
 class SdkPipettingCatalog:
     """Self-contained STAR 1 mL records taken from the pinned MIT SDK."""
-    manifest_digest = "979dac4b5062b1696342c81705695e396862b098e2ca4e80578819e303c80403"
+    manifest_digest = "b58a40dbe570c93c862730551f2a599dfec3825bb94cf90f08ce33ceeafb7b9d"
 
     def load(self) -> tuple[MethodArtifact, ...]:
         root = files(__package__).joinpath("sdk")

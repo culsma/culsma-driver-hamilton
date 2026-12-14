@@ -4,7 +4,8 @@ from decimal import Decimal
 from typing import Protocol
 
 from culsma_driver_hamilton.operations import TransferPlan
-from .models import HamiltonTransferPayload, HamiltonTransferStroke
+from .models import HamiltonTransferPayload, HamiltonTransferStroke, HamiltonLiquidPosition
+from .monitoring import PipettingMonitoring
 from .compilation_models import HamiltonCompilationResult, HamiltonHslProfile, HamiltonTransferFragment
 
 
@@ -13,10 +14,17 @@ class AspirationProfileSource(Protocol):
 
 
 @dataclass(frozen=True)
+class AspirationPreviewProfile:
+    tip_positions: tuple[HamiltonLiquidPosition, ...]
+    monitoring: PipettingMonitoring
+    channel_batches: tuple = ()
+
+
+@dataclass(frozen=True)
 class StrokeAspirationContext:
     plan: TransferPlan[HamiltonTransferPayload]
     stroke: HamiltonTransferStroke
-    profile: HamiltonHslProfile
+    profile: HamiltonHslProfile | AspirationPreviewProfile
     profiles: AspirationProfileSource
     before: Decimal | None
     support: str
@@ -35,7 +43,8 @@ class PipettingActionModules:
     @classmethod
     def standard(cls):
         from .mixing import HamiltonContinuousMixing
-        return cls((HamiltonContinuousMixing(),))
+        from .strategy_report import StrategyReport
+        return cls((HamiltonContinuousMixing(), StrategyReport()))
 
     def select_aspiration(self, context):
         for module in self.modules:
