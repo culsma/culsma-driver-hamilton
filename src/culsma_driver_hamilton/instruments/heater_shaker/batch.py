@@ -1,5 +1,7 @@
 """HeaterShakerBatchAction: native processing commands owned by the instrument."""
-from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string, hsl_number
+from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string
+from .sequence import HeaterShakerLoad, HeaterShakerSequence
+from .method import HeaterShakerHsl
 
 
 class HeaterShakerBatchAction:
@@ -19,36 +21,15 @@ class HeaterShakerBatchAction:
         plate = context.settings['step_labware'][intent.step_id]
         body += [f'Trace("[CULSMA_LOAD] hhs plate=",{hsl_string(plate)});']
         s = hhs_steps.get(intent.step_id, context.settings)
-        plate = context.settings['step_labware'][intent.step_id]
-        exchange = s['loading'] == 'robot_transport_simulation'
         if hhs_pool:
             body += [f'Trace("[CULSMA_HHS] module=",{hsl_string(s["module_id"])});']
             body += HamiltonHHSPoolInteractor().prelude(s, execution)
             if waves:
                 body += ['hhsActiveIds.SetSize(0);', 'hhsActiveIds.AddAsLast(hhsSelected);']
-        if exchange:
-            body += deck_transport.route(plate, s['transport_endpoint'])
-        thermal = getattr(intent, 'capability', '') == 'thermal_hold'
-        body += ['Check("STOP_SHAKER",HamiltonHeaterShaker3G::StopShaker(hhsSelected));',
-                 'Check("STOP_HEAT",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));',
-                 'Check("LOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsSelected,hslTrue));']
-        heating = thermal or device.convert_shaking_intent(intent).temperature_celsius is not None
-        temperature = intent.temperature_celsius if thermal else device.convert_shaking_intent(intent).temperature_celsius
-        if heating:
-            body += [f'Check("HEAT",HamiltonHeaterShaker3G::StartTempCtrl(hhsSelected,{hsl_number(temperature)},hslFalse));',
-                     'Check("WAIT_TEMPERATURE",HamiltonHeaterShaker3G::WaitForTempCtrl(hhsSelected));']
-        if not thermal:
-            body += [f'Check("SHAKE",HamiltonHeaterShaker3G::StartShaker(hhsSelected,{intent.rate_rpm}));']
-        for segment in device.heater_shaker.emitter.timer_segments(intent.duration_seconds):
-            body += [f'Check("TIMER",batchTimer.SetTimer({simulation_clock.seconds(segment, intent.step_id)}));',
-                     'Check("WAIT_TIMER",batchTimer.WaitTimer(hslFalse));']
-        if not thermal:
-            body += ['Check("STOP",HamiltonHeaterShaker3G::StopShaker(hhsSelected));']
-        if heating:
-            body += ['Check("STOP",HamiltonHeaterShaker3G::StopTempCtrl(hhsSelected));']
-        body += ['Check("UNLOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsSelected,hslFalse));']
-        if exchange:
-            body += deck_transport.route(s['transport_endpoint'], plate)
+        load = HeaterShakerLoad.from_intent(intent, context.settings, getattr(device, 'convert_shaking_intent', None))
+        intervals = device.heater_shaker.emitter.timer_segments(intent.duration_seconds)
+        actions = HeaterShakerSequence.plan((load,), intervals)
+        body += HeaterShakerHsl.render(actions, simulation_clock, deck_transport)
         if hhs_pool:
             body += ['HamiltonHeaterShaker3G::Terminate(); hhsOpen=hslFalse;']
             if waves:

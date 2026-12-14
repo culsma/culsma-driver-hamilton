@@ -1,7 +1,8 @@
 """Instrument-owned projection of processing operations into SDK commands."""
 from time import sleep
 
-from ...interactors.processing_labware_interactor import HamiltonProcessingLabwareInteractor
+from ...instruments.magnet.sequence import MagnetMove, MagnetWait
+from ...instruments.heater_shaker.sequence import HeaterShakerPhase as Phase, HeaterShakerSequence
 from ...instruments.heater_shaker.parallel import HamiltonHHSParallelInteractor
 from .plan import unsupported
 
@@ -71,29 +72,34 @@ class PassiveMagnet(ProcessingCommand):
     kinds = ('magnet_wait',)
     evidence_key = 'magnet'
 
+    @classmethod
+    def project_block(cls, block, context):
+        sequences = context.modules['magnet']['sequences']
+        return [cls.render(action, op.intent.step_id, context)
+                for op, _ in block for action in sequences[op.intent.step_id]]
+
     @staticmethod
-    def project_block(block, context):
-        settings = context.modules['magnet']
-        phases = []
-        for op, kind in block:
-            intent = op.intent
-            plate = HamiltonProcessingLabwareInteractor().select(intent.targets, op.bindings,
-                settings['labware'], 'HAM_MAGNETIC_TARGET_UNSUPPORTED')
-            dock = kind == 'magnetic_separation'
-            endpoint = settings['endpoint'] if dock else plate
-            phases.append(PlateTransport.move(context, intent.step_id, plate, endpoint))
-            if dock:
-                phases.append([dict(kind='magnet_wait', step_id=intent.step_id, labware=plate,
-                    module_id=settings['module_id'],
-                    seconds=float(context.clock.seconds(intent.duration_seconds, intent.step_id)))])
-        return phases
+    def render(action, step, context):
+        if isinstance(action, MagnetMove):
+            return PlateTransport.move(context, step, action.plate, action.destination)
+        if isinstance(action, MagnetWait):
+            return [dict(kind='magnet_wait', step_id=step, labware=action.plate,
+                         module_id=action.module_id,
+                         seconds=float(context.clock.seconds(action.seconds, step)))]
+        raise TypeError(type(action).__name__)
 
 
 class HeaterShaker(ProcessingCommand):
     operation_kinds = ('hhs',)
     instrument_drivers = {'shaker': ('thermal_hold', 'orbital_shake')}
-    kinds = ('hhs_stop_shaker', 'hhs_stop_temp_control', 'hhs_set_plate_lock',
-             'hhs_start_temp_control', 'hhs_wait_for_temp_control', 'hhs_start_shaker', 'hhs_wait')
+    methods = {
+        Phase.STOP_SHAKER_BEFORE: 'hhs_stop_shaker', Phase.STOP_SHAKER: 'hhs_stop_shaker',
+        Phase.STOP_HEAT_BEFORE: 'hhs_stop_temp_control', Phase.STOP_HEAT: 'hhs_stop_temp_control',
+        Phase.LOCK: 'hhs_set_plate_lock', Phase.UNLOCK: 'hhs_set_plate_lock',
+        Phase.START_HEAT: 'hhs_start_temp_control', Phase.WAIT_TEMPERATURE: 'hhs_wait_for_temp_control',
+        Phase.START_SHAKER: 'hhs_start_shaker',
+    }
+    kinds = (*dict.fromkeys(methods.values()), 'hhs_wait')
     evidence_key = 'shaker'
 
     def __init__(self, phase):
@@ -137,53 +143,37 @@ class HeaterShaker(ProcessingCommand):
 
     @classmethod
     def project_block(cls, block, context):
-        ops, kinds = zip(*block)
-        waves = HamiltonHHSParallelInteractor().waves(ops, kinds, context.modules)
-        groups = {w.indices[0]: w.indices for w in waves}
         phases = []
-        i = 0
-        while i < len(ops):
-            indices = groups.get(i, (i,))
-            phases.extend(cls.wave([ops[j].intent for j in indices], context))
-            i += len(indices)
+        for loads, duration in HamiltonHHSParallelInteractor().groups(block, context.modules):
+            actions = HeaterShakerSequence.plan(loads, (duration,))
+            phases.extend(cls.render(actions, loads, context))
         return phases
 
-    @staticmethod
-    def wave(intents, context):
-        settings = context.modules['hhs']
-        groups = [[] for _ in range(7)]
-        load, heat, ready, start, wait, stop, unload = groups
-        for intent in intents:
-            step = intent.step_id
-            s = settings['step_settings'][step]
-            plate = settings['step_labware'][step]
-            device = context.station.hhs_devices.get(s['module_id'])
-            if device is None:
-                unsupported(f"No registered SDK heater shaker for {s['module_id']}")
-
-            def command(method, **arguments):
-                return [dict(kind='hhs_' + method, step_id=step, module_id=s['module_id'],
-                             labware=plate, arguments=dict(device_id=device, **arguments))]
-
-            if s['loading'] == 'robot_transport_simulation':
-                load.append(PlateTransport.move(context, step, plate, s['transport_endpoint']))
-                unload.append(PlateTransport.move(context, step, plate, plate))
-            load.extend([command('stop_shaker'), command('stop_temp_control'),
-                         command('set_plate_lock', lock=True)])
-            conditions = getattr(intent, 'environment_conditions', ())
-            temperature = conditions[0].value if conditions else getattr(intent, 'temperature_celsius', None)
-            if temperature is not None:
-                heat.append(command('start_temp_control', temperature=float(temperature)))
-                ready.append(command('wait_for_temp_control'))
-            if intent.capability == 'orbital_shake':
-                start.append(command('start_shaker', speed=intent.rate_rpm))
-                stop.append(command('stop_shaker'))
-            if temperature is not None:
-                stop.append(command('stop_temp_control'))
-            stop.append(command('set_plate_lock', lock=False))
-        # The existing wave planner groups only siblings with equal durations.
-        first = intents[0]
-        wait.append([dict(kind='hhs_wait', step_id=first.step_id,
-                          members=[dict(step_id=i.step_id) for i in intents],
-                          seconds=float(context.clock.seconds(first.duration_seconds, first.step_id)))])
-        return [phase for group in groups for phase in group]
+    @classmethod
+    def render(cls, actions, loads, context):
+        # The simulator has one wall clock for the group, no per-device timer handles.
+        for action in actions:
+            load, phase = action.load, action.phase
+            if phase in (Phase.LOAD, Phase.UNLOAD):
+                if action.route is not None:
+                    yield PlateTransport.move(context, load.step_id, load.plate, action.route[1])
+            elif phase == Phase.START_HOLD:
+                continue
+            elif phase == Phase.WAIT_HOLD:
+                if load.step_id == loads[0].step_id:
+                    yield [dict(kind='hhs_wait', step_id=load.step_id,
+                                members=[dict(step_id=item.step_id) for item in loads],
+                                seconds=float(context.clock.seconds(action.seconds, load.step_id)))]
+            else:
+                device = context.station.hhs_devices.get(load.module_id)
+                if device is None:
+                    unsupported(f"No registered SDK heater shaker for {load.module_id}")
+                arguments = dict(device_id=device)
+                if phase in (Phase.LOCK, Phase.UNLOCK):
+                    arguments['lock'] = phase == Phase.LOCK
+                elif phase == Phase.START_HEAT:
+                    arguments['temperature'] = float(load.temperature)
+                elif phase == Phase.START_SHAKER:
+                    arguments['speed'] = load.speed
+                yield [dict(kind=cls.methods[phase], step_id=load.step_id, module_id=load.module_id,
+                            labware=load.plate, arguments=arguments)]

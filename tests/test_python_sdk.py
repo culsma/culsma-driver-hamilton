@@ -626,6 +626,11 @@ def test_sdk_parallel_heated_wave(trial, tmp_path):
     assert [row['deviceId'] for k,row in calls if k=='startShaker'] == [17,19]
     assert [k for k,_ in calls if k in ('startShaker','waitForTempControl')] == [
         'waitForTempControl', 'waitForTempControl','startShaker','startShaker']
+    # Match the HSL group barrier. Both devices must stop before either unlocks.
+    assert [(kind, args['deviceId']) for kind, args in calls[-6:]] == [
+        ('stopShaker', 17), ('stopTempControl', 17), ('stopShaker', 19), ('stopTempControl', 19),
+        ('setPlateLock', 17), ('setPlateLock', 19)]
+    assert all(not args['lock'] for _, args in calls[-2:])
 
 
 def test_sdk_staging_counts_new_tips_once_and_rejects_unverified_descent(trial):

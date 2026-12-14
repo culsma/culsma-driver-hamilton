@@ -5,8 +5,10 @@ hold phase, so waiting for another plate/temperature cannot consume hold time.
 """
 from dataclasses import dataclass
 
+# The published hhs_parallel_interactor compatibility module re-exports both helpers.
 from culsma_driver_hamilton.instruments.pipetting.actions import hsl_number, hsl_string
-from culsma_driver_hamilton.instruments.heater_shaker.method import HamiltonHHSMethodInteractor
+from culsma_driver_hamilton.instruments.heater_shaker.method import HamiltonHHSMethodInteractor, HeaterShakerHsl
+from .sequence import HeaterShakerLoad, HeaterShakerSequence
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,19 @@ class HamiltonHHSParallelInteractor:
         if len(active) > 1:
             result.append(HHSWave(tuple(active)))
         return tuple(result)
+
+    def groups(self, block, modules):
+        """Keep single steps in place between the explicitly parallel groups."""
+        operations, kinds = zip(*block)
+        waves = self.waves(operations, kinds, modules)
+        by_start = {wave.indices[0]: wave.indices for wave in waves}
+        settings = modules['hhs']
+        i = 0
+        while i < len(operations):
+            indices = by_start.get(i, (i,))
+            intents = [operations[j].intent for j in indices]
+            yield tuple(HeaterShakerLoad.from_intent(intent, settings) for intent in intents), intents[0].duration_seconds
+            i += len(indices)
 
     def declarations(self, waves):
         return [line for wave in waves for i in wave.indices
@@ -97,48 +112,12 @@ class HamiltonHHSParallelInteractor:
                 lines += [f'Trace("[CULSMA_HHS_MEMBER] {i}",{hsl_string(s["module_id"])},{hsl_string(loads[intent.step_id])});',
                           f'hhsDevice{i}=hhsDevices.GetAt({s["device_index"]-1});',
                           f'hhsActiveIds.AddAsLast(hhsDevice{i});']
-        for i in wave.indices:
-            intent = operations[i].intent
-            s = settings[intent.step_id]
-            lines += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_BEGIN " + intent.step_id)});']
-            if s['loading'] == 'robot_transport_simulation':
-                lines += transport.route(loads[intent.step_id], s['transport_endpoint'])
-            lines += [f'Check("STOP_SHAKER",HamiltonHeaterShaker3G::StopShaker(hhsDevice{i}));',
-                      f'Check("STOP_HEAT",HamiltonHeaterShaker3G::StopTempCtrl(hhsDevice{i}));',
-                      f'Check("LOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsDevice{i},hslTrue));']
-        temperatures = {i:self.temperature(operations[i].intent, convert_shaking) for i in wave.indices}
-        for i, temperature in temperatures.items():
-            if temperature is not None:
-                lines += [f'Check("HEAT",HamiltonHeaterShaker3G::StartTempCtrl(hhsDevice{i},{hsl_number(temperature)},hslFalse));']
-        for i, temperature in temperatures.items():
-            if temperature is not None:
-                lines += [f'Check("WAIT_TEMPERATURE",HamiltonHeaterShaker3G::WaitForTempCtrl(hhsDevice{i}));']
-        segments = HamiltonHHSMethodInteractor().timer_segments(operations[wave.indices[0]].intent.duration_seconds)
-        for segment_index, segment in enumerate(segments):
-            # Start every device timer before waiting for any. Individual timers
-            # are absolute countdowns, not N consecutive sleeps.
-            for i in wave.indices:
-                intent = operations[i].intent
-                if segment_index == 0 and intent.capability == 'orbital_shake':
-                    lines += [f'Check("SHAKE",HamiltonHeaterShaker3G::StartShaker(hhsDevice{i},{intent.rate_rpm}));']
-                lines += [f'Check("TIMER",hhsTimer{i}.SetTimer({clock.seconds(segment, intent.step_id)}));']
-            for i in wave.indices:
-                intent = operations[i].intent
-                lines += [f'Check("WAIT_TIMER",hhsTimer{i}.WaitTimer(hslFalse));']
-                if segment_index == len(segments)-1:
-                    if intent.capability == 'orbital_shake':
-                        lines += [f'Check("STOP",HamiltonHeaterShaker3G::StopShaker(hhsDevice{i}));']
-                    if temperatures[i] is not None:
-                        lines += [f'Check("STOP",HamiltonHeaterShaker3G::StopTempCtrl(hhsDevice{i}));']
-        # Stop all treatment before the first unload; robot time must not extend
-        # the treatment of the remaining plates.
-        for i in wave.indices:
-            intent = operations[i].intent
-            s = settings[intent.step_id]
-            lines += [f'Check("UNLOCK",HamiltonHeaterShaker3G::SetPlateLock(hhsDevice{i},hslFalse));']
-            if s['loading'] == 'robot_transport_simulation':
-                lines += transport.route(s['transport_endpoint'], loads[intent.step_id])
-            lines += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_RETURNED " + intent.step_id)});']
+        indices = {operations[i].intent.step_id: i for i in wave.indices}
+        members = [HeaterShakerLoad.from_intent(operations[i].intent, module, convert_shaking)
+                   for i in wave.indices]
+        intervals = HamiltonHHSMethodInteractor().timer_segments(operations[wave.indices[0]].intent.duration_seconds)
+        actions = HeaterShakerSequence.plan(members, intervals)
+        lines += HeaterShakerHsl.render(actions, clock, transport, indices)
         lines += ['HamiltonHeaterShaker3G::Terminate(); hhsOpen=hslFalse;',
                   'hhsActiveIds.SetSize(0);', f'Trace("[CULSMA_HHS_WAVE] END {tag}");']
         for i in wave.indices:

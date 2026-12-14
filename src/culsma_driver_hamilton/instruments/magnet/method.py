@@ -14,6 +14,7 @@ from culsma_driver_hamilton.execution_batch_models import HamiltonExecutionBatch
 from culsma_driver_hamilton.operations.sdk_notice import sdk_notice
 from culsma_driver_hamilton.instruments.pipetting.emission import make_hsl_artifact
 from culsma_driver_hamilton.models import MethodPreparationError
+from .sequence import MagnetMove, MagnetWait, MagnetSequence
 from culsma_driver_hamilton.instruments.pipetting.actions import hsl_number, hsl_string
 from culsma_driver_hamilton.instruments.plate_transport.method import HamiltonTransportMethodInteractor
 from culsma_driver_hamilton.instruments.magnet.layout import HamiltonPassiveMagnetLayoutInteractor
@@ -97,6 +98,11 @@ class HamiltonPassiveMagnetMethodInteractor:
         return report
 
     def validate_operations(self, step_id, operations, *, allow_processing=False):
+        kinds, routed, _ = self.plan_operations(step_id, operations, allow_processing=allow_processing)
+        return kinds, routed
+
+    def plan_operations(self, step_id, operations, *, allow_processing=False):
+        sequences = {}
         d = self.device
         ids = [op.intent.step_id for op in operations]
         if (not ids or len(set(ids)) != len(ids)
@@ -135,6 +141,7 @@ class HamiltonPassiveMagnetMethodInteractor:
                         continue
                     raise MethodPreparationError('HAM_MAGNETIC_BATCH_OPERATION_UNSUPPORTED', 'Processing must occur outside magnetic retention')
                 commands = d.magnetic.commands(d.magnetic.convert(intent), op.bindings)
+                sequences[intent.step_id] = MagnetSequence.plan(commands, self.endpoint)
                 release = commands[0]['kind'] == 'magnetic_remove'
                 if release:
                     if (not active or commands[0]['producer'] != producer
@@ -150,12 +157,12 @@ class HamiltonPassiveMagnetMethodInteractor:
                 kinds.append('magnetic_release' if release else 'magnetic_separation')
         if active or 'magnetic_separation' not in kinds:
             raise MethodPreparationError('HAM_MAGNETIC_RELEASE_REQUIRED', 'Candidate must return the plate before completion')
-        return kinds, routed
+        return kinds, routed, sequences
 
     def prepare(self, step_id, operations, carrier_id, site_id, definition_reference=None):
         d = self.device
         operations = d.execution_batches.freeze_bindings(operations)
-        kinds, routed = self.validate_operations(step_id, operations)
+        kinds, routed, sequences = self.plan_operations(step_id, operations)
         d.execution_batches.require_station_methods(operations)
         plates = self.operation_plates(operations, kinds)
         plate = next(plates[op.intent.step_id] for op, kind in zip(operations, kinds) if kind == 'magnetic_separation')
@@ -187,7 +194,7 @@ class HamiltonPassiveMagnetMethodInteractor:
                 layout = candidate
         elif self.mounted:
             layout = d.preparer.layout.execute(d.execution_layout(), d.configuration['execution']['waste'])
-        artifacts = self.emit(operations, kinds, routed, layout, compilation, plate)
+        artifacts = self.emit(operations, kinds, routed, layout, compilation, sequences)
         ids = tuple(op.intent.step_id for op in operations)
         count = compilation.final_planning_context.next_tip_index if compilation else 0
         from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
@@ -240,7 +247,23 @@ class HamiltonPassiveMagnetMethodInteractor:
                 active = None
         return result
 
-    def emit(self, operations, kinds, routed, layout, compilation, plate):
+    def render(self, actions, records, step_id, *, clock=None, abort=None):
+        lines = []
+        for action in actions:
+            if isinstance(action, MagnetMove):
+                lines += self.route(action.source, action.destination, records)
+            elif isinstance(action, MagnetWait):
+                if clock is None:
+                    lines += [f'if(magneticTimer.SetTimer({hsl_number(action.seconds)})!=hslTrue) {{ {abort} }}',
+                              f'if(magneticTimer.WaitTimer(hslFalse)!=hslTrue) {{ {abort} }}']
+                else:
+                    lines += [f'Check("MAGNET_TIMER",batchTimer.SetTimer({clock.seconds(action.seconds, step_id)}));',
+                              'Check("MAGNET_WAIT",batchTimer.WaitTimer(hslFalse));']
+            else:
+                raise TypeError(type(action).__name__)
+        return lines
+
+    def emit(self, operations, kinds, routed, layout, compilation, sequences):
         records = self.records()
         artifacts = [a for a in layout.artifacts if a.name.endswith(('.lay', '.res', '.json'))]
         header = ['// Passive magnet candidate; software simulation only.' if self.device.configuration['mode'] == 'simulation' else '// Passive magnet hardware method.', '#define INCLUDED_FROM_METHOD 1',
@@ -317,14 +340,8 @@ class HamiltonPassiveMagnetMethodInteractor:
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_BEGIN " + trace_step_id)});']
             if kind == 'transfer':
                 body += fragments[intent.step_id]
-            elif kind == 'magnetic_separation':
-                plate = self.device.magnetic.operation_plate(intent, op.bindings)
-                body += self.route(plate, self.endpoint, records)
-                body += [f'if(magneticTimer.SetTimer({hsl_number(intent.duration_seconds)})!=hslTrue) {{ {abort} }}',
-                    f'if(magneticTimer.WaitTimer(hslFalse)!=hslTrue) {{ {abort} }}']
             else:
-                plate = self.device.magnetic.operation_plate(intent, op.bindings)
-                body += self.route(self.endpoint, plate, records)
+                body += self.render(sequences[intent.step_id], records, intent.step_id, abort=abort)
             body += [f'Trace({hsl_string("[CULSMA_BATCH] STEP_RETURNED " + trace_step_id)});']
             # Match the general batch emitter: a magnetic workflow can expand
             # into thousands of statements even with few protocol operations.

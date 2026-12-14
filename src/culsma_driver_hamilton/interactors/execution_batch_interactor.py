@@ -103,10 +103,10 @@ class HamiltonExecutionBatchInteractor:
         if magnetic:
             from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
             magnetic_method = HamiltonPassiveMagnetMethodInteractor(d)
-            magnetic_kinds, routed = magnetic_method.validate_operations(step_id, operations, allow_processing=True)
-            modules['magnet'] = {**deepcopy(d.magnetic.settings), 'endpoint': magnetic_method.endpoint,
+            magnetic_kinds, routed, sequences = magnetic_method.plan_operations(step_id, operations, allow_processing=True)
+            modules['magnet'] = {**deepcopy(d.magnetic.settings), 'sequences': sequences,
                                  'routed': {op.intent.step_id: route for op, route in zip(operations, routed)}}
-        for op in operations:
+        for index, op in enumerate(operations):
             intent = op.intent
             if hasattr(intent, 'aliquots'):
                 for b in op.bindings:
@@ -120,8 +120,8 @@ class HamiltonExecutionBatchInteractor:
                                    'location': converted.destination}
                 kinds.append('labware_move')
             else:
-                if magnetic and (getattr(intent, 'capability', None) == 'magnetic_separation' or hasattr(intent, 'producer_step_id')):
-                    kinds.append('magnetic_release' if hasattr(intent, 'producer_step_id') else 'magnetic_separation')
+                if magnetic and intent.step_id in sequences:
+                    kinds.append(magnetic_kinds[index])
                     continue
                 targets = tuple(ResolvedContainerRef(t.container_id) for t in intent.targets)
                 capability = getattr(intent, 'capability', None)
@@ -154,6 +154,7 @@ class HamiltonExecutionBatchInteractor:
                     selected.setdefault('cycles', {})[intent.step_id] = prepared.report['rotor_loading']
                 if kind == 'hhs':
                     selected.setdefault('step_settings', {})[intent.step_id] = deepcopy(module.settings)
+                    selected.setdefault('step_intents', {})[intent.step_id] = converted
                 if kind == 'cytomat':
                     selected.setdefault('step_environments', {})[intent.step_id] = module.environment(converted)
                 if kind in ('cytomat', 'hhs'):
@@ -552,12 +553,8 @@ class HamiltonExecutionBatchInteractor:
             if kind == 'transfer':
                 body += fragments[intent.step_id]
             elif kind in ('magnetic_separation', 'magnetic_release'):
-                home, dock = self.device.magnetic.operation_plate(intent, op.bindings), modules['magnet']['endpoint']
-                body += magnet_method.route(home if kind == 'magnetic_separation' else dock,
-                                            dock if kind == 'magnetic_separation' else home, magnet_records)
-                if kind == 'magnetic_separation':
-                    body += [f'Check("MAGNET_TIMER",batchTimer.SetTimer({simulation_clock.seconds(intent.duration_seconds, intent.step_id)}));',
-                             'Check("MAGNET_WAIT",batchTimer.WaitTimer(hslFalse));']
+                actions = modules['magnet']['sequences'][intent.step_id]
+                body += magnet_method.render(actions, magnet_records, intent.step_id, clock=simulation_clock)
             elif kind == 'labware_move':
                 body += self.motion_fragment(intent, records)
             elif kind in native_contexts:
