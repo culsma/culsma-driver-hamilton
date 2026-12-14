@@ -22,3 +22,11 @@ include examples/magnetic-comparisons/beads-paired.culs
 include tests/test_station_labware.py
 include tests/test_labware_profiles.py
 include tests/test_mounted_traverse.py
+include tools/import_sdk_adaptive.py
+include tools/adaptive_aspiration.hsl.in
+include tools/import_sdk_mph96.py
+include examples/automatic-tip-selection/README.md
+include examples/automatic-tip-selection/execution-volume-profiles.json
+include examples/low-volume-aspiration/README.md
+include examples/low-volume-aspiration/filtered-50ul.culs
+include examples/low-volume-aspiration/protocol.culs
