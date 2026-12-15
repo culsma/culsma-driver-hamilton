@@ -33,7 +33,7 @@ The SDK source revision, native resources and notices are listed in THIRD_PARTY_
 
 ### Optional Python SDK simulation trial
 
-This development branch has an opt-in [OS provider](src/culsma_driver_hamilton/integrations/culsma_os/python_sdk.py).
+The driver includes an opt-in [OS provider](src/culsma_driver_hamilton/integrations/culsma_os/python_sdk.py) for simulation.
 The installed VENUS provider and ordinary CLI selection are unchanged. To test offline,
 install the driver, OS and pytest in a development environment, then run
 

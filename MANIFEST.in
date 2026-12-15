@@ -1,4 +1,5 @@
 include tools/import_sdk_pipetting.py
+include requirements-python-sdk.txt
 include tools/vantage_traverse.hsl.in
 include tools/export_sdk_mounted_controller.py
 include tools/sdk_mounted_controller.hsl.in
@@ -6,14 +7,9 @@ include tools/import_sdk_station.py
 include tools/build_deck_transport_records.py
 include tools/__init__.py
 include tools/import_sdk_head96.py
-prune tests
+recursive-include tests *.py *.json
 include tools/build_driver_bundle.py
 include tools/generate_corning24_labware.py
-include tests/test_station_sdk_records.py
-include tests/test_driver_bundle.py
-include tests/test_head96_sdk_records.py
-include tests/test_venus_dependencies.py
-include tests/aspiration/test_selection.py
 include examples/os-balanced-centrifuge/balanced-e3-e4.culs
 include examples/os-peripheral-validation/01-cytomat-empty-plate.culs
 include examples/os-peripheral-validation/02-hhs-empty-plate.culs
@@ -21,9 +17,6 @@ include examples/os-peripheral-validation/02b-hhs-heat-empty-plate.culs
 include examples/os-peripheral-validation/03-magnet-water.culs
 include examples/magnetic-comparisons/pbs-volume.culs
 include examples/magnetic-comparisons/beads-paired.culs
-include tests/test_station_labware.py
-include tests/test_labware_profiles.py
-include tests/test_mounted_traverse.py
 include tools/import_sdk_adaptive.py
 include tools/adaptive_aspiration.hsl.in
 include tools/import_sdk_mph96.py
