@@ -4,7 +4,7 @@
 class HamiltonRunProgressInteractor:
     @staticmethod
     def proposed_restart(receipt, report):
-        """Map one stopped method to a candidate, never to a completion receipt."""
+        """Report the stopped block even when there is no completed prefix to skip."""
         steps = receipt.get('stopped_steps')
         if (not isinstance(steps, dict) or receipt.get('stop_observed') is not True
                 or receipt.get('final_run_state') != 0 or receipt.get('start_requests') != 1
@@ -12,7 +12,7 @@ class HamiltonRunProgressInteractor:
                                                      'VENUS_PIPETTING_UNVERIFIED', 'VENUS_CENTRIFUGE_UNVERIFIED')):
             return None
         closed, active = steps.get('returned'), steps.get('interrupted')
-        if not (isinstance(closed, list) and closed and isinstance(active, list) and active):
+        if not (isinstance(closed, list) and isinstance(active, list) and active):
             return None
         requests = report.get('requests', [])
         names = [str(r['intent']['producer_step_id']) + '/condition-release'

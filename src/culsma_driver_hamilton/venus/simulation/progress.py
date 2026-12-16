@@ -23,7 +23,9 @@ class VenusRunProgress:
                 if len(returned) == len(opened):
                     closed.extend(opened)
                     opened, returned = [], set()
-        if closed and opened:
+        # A first block stopped before any return still bounds possible stock use.
+        # A partially returned first group has no unambiguous single-step boundary.
+        if opened and (closed or not returned):
             return {'returned': closed, 'interrupted': opened}
         return None
 

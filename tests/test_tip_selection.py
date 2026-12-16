@@ -132,6 +132,8 @@ def test_complete_native_method_switches_models_and_keeps_five_150ul_mixes(names
     assert [s.eject for s in strokes] == [True,False,False,False,False,True,True]
     report = owner.tip_selection_report(result)
     assert report['tip_resource_requirements'] == {names[0]:2, names[1]:1}
+    assert report['resource_step_ids'] == {
+        names[0]: [template['step_id'], 'small_again'], names[1]: ['mix-0']}
     assert [row['rack'] for row in report['tip_selections']] == [names[0], *[names[1]]*5, names[0]]
     if range_source == 'manufacturer':
         import json
@@ -446,7 +448,10 @@ def test_multiple_aliquots_choose_independently_and_large_transfer_keeps_legacy_
     strokes = result.plans[0].payload.strokes
     assert [s.volume_uL for s in strokes] == [5,150,300,300]
     assert [s.aliquot_index for s in strokes] == [0,1,2,2]
-    assert owner.tip_selection_report(result)['tip_resource_requirements'] == {'small_stock':1,'large_stock':3}
+    report = owner.tip_selection_report(result)
+    assert report['tip_resource_requirements'] == {'small_stock':1,'large_stock':3}
+    assert report['resource_step_ids'] == {
+        'small_stock': [transfer['step_id']], 'large_stock': [transfer['step_id']] * 3}
 
 
 def test_legacy_single_model_mix_preserves_volume_or_reports_missing_capacity():

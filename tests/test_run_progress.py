@@ -104,6 +104,19 @@ def test_move_detail_and_malformed_trace_do_not_claim_success():
     assert result['current_steps'][0]['detail'] == 'Test A: E4 → E3'
 
 
+def test_stopped_first_step_reports_no_completed_steps_for_inventory():
+    blocks = VenusRunProgress.stopped_steps([trace('[CULSMA_BATCH] STEP_BEGIN a')])
+    receipt = {'stopped_steps': blocks, 'stop_observed': True, 'start_requests': 1,
+               'diagnostic': 'VENUS_METHOD_ABORTED', 'final_run_state': 0, 'trace_sha256': 'c'*64}
+    report = {'requests': [{'step_id': step, 'kind': 'transfer'} for step in 'abc'],
+              'member_step_ids': list('abc')}
+    boundary = HamiltonRunProgressInteractor.proposed_restart(receipt, report)
+    assert boundary['returned_step_ids'] == []
+    assert boundary['interrupted_step_ids'] == ['a']
+    assert HamiltonRunProgressInteractor.proposed_restart(
+        {**receipt, 'stopped_steps': {'returned': [], 'interrupted': ['b']}}, report) is None
+
+
 def test_stopped_block_proposes_only_closed_groups_for_review():
     lines = [trace('[CULSMA_BATCH] STEP_' + step) for step in
              ('BEGIN a', 'BEGIN b', 'RETURNED b', 'RETURNED a', 'BEGIN c')]

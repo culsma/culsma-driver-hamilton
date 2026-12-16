@@ -191,13 +191,17 @@ class HamiltonProgramBundleInteractor:
         context = result.final_planning_context
         warnings = [warning for plan in result.plans
                     for warning in TipSelector().warnings(plan.payload.planning_context, plan.payload.strokes)]
-        if not context.tip_capabilities:
-            return {'warnings': warnings}
-        selections, resources = [], {}
+        # One owner per fresh pickup, in the same order as resource_positions.
+        # A reused tip remains attributed to the step that picked it up.
+        owners, selections, resources = {}, [], {}
         for plan in result.plans:
             for stroke in plan.payload.strokes:
-                tip = context.tip_capabilities[stroke.tip_index]
                 position = result.profile.tip_positions[stroke.tip_index]
+                if stroke.pickup:
+                    owners.setdefault(position.labware_id, []).append(plan.step_id)
+                if not context.tip_capabilities:
+                    continue
+                tip = context.tip_capabilities[stroke.tip_index]
                 selections.append(dict(step_id=plan.step_id, action_id=stroke.action_id,
                     aliquot_index=stroke.aliquot_index, volume_uL=stroke.volume_uL, model=tip.model,
                     rack=position.labware_id, position=position.position, liquid_class=stroke.liquid_class,
@@ -208,6 +212,8 @@ class HamiltonProgramBundleInteractor:
                                       evidence=[asdict(item) for item in tip.range_evidence])))
                 if stroke.pickup:
                     resources[tip.resource_id] = resources.get(tip.resource_id, 0) + 1
+        if not context.tip_capabilities:
+            return {'warnings': warnings, 'resource_step_ids': owners}
         from .tips.inventory import HamiltonTipInventoryInteractor
-        return {'tip_selections': selections, 'tip_resource_requirements': resources,
+        return {'tip_selections': selections, 'tip_resource_requirements': resources, 'resource_step_ids': owners,
                 'resource_positions': HamiltonTipInventoryInteractor().pickup_positions(selections), 'warnings': warnings}
