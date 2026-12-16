@@ -84,7 +84,7 @@ class HamiltonLocalSimulationBackendFactory:
         from culsma_driver_hamilton.simulation.interactors import HamiltonLocalSimulationProfileInteractor
         workspace = self.workspace
         if context is not None:
-            from culsma_os.workspace_manager.state.storage import StationPathInteractor
+            from culsma_os.system.state.storage import StationPathInteractor
             selection = configuration['execution_selection']
             workspace = StationPathInteractor().simulation_workspace(
                 context, selection['simulator'], configuration['device_id'], workspace)
@@ -139,7 +139,7 @@ class HamiltonOSDeviceFactory:
         self.preparer_factory = preparer_factory
 
     def build_venus(self, context, configuration):
-        from culsma_os.workspace_manager.state.storage import StationPathInteractor
+        from culsma_os.system.state.storage import StationPathInteractor
         workspace = os.environ.get('CULSMA_HAMILTON_VENUS_WORKSPACE')
         if workspace is None:
             workspace = StationPathInteractor().device_state_directory(context) / 'venus'
@@ -151,9 +151,6 @@ class HamiltonOSDeviceFactory:
         if not isinstance(self.backend_factory, HamiltonVenusBackendFactory):
             return self.backend_factory.build(configuration)
         selection = configuration.get('execution_selection') or {}
-        if selection.get('simulator') == 'python_sdk':
-            from ...venus.python_sdk.plan import unsupported
-            unsupported('Select the Python SDK trial provider with a bound simulator session')
         if selection.get('simulator') == 'local_model':
             return HamiltonLocalSimulationBackendFactory(
                 Path(os.environ['CULSMA_HAMILTON_LOCAL_LOADOUT']),
@@ -241,29 +238,25 @@ class HamiltonOSDeviceFactory:
 
     def build_selected(self, context, selection):
         # Optional integration imports only: normal Hamilton preparation does not require the OS.
-        from culsma_os.workspace_manager.models import WorkspaceAddress
         from culsma_os.driver_framework.interactors import NormalizedReceiptInteractor
         layout_profile = build_configuration_profile()
         configuration = self.selected_configuration(context, selection)
         backend = self.build_backend(context, configuration)
-        from culsma_os.workspace_manager.state.storage import StationPathInteractor
+        from culsma_os.system.state.storage import StationPathInteractor
         motion_state = FileHamiltonMotionStateRepository(StationPathInteractor().device_state_directory(context)/('hamilton-motion.json' if configuration['mode'] == 'physical' else 'hamilton-motion-simulation.json'))
         from .interactors.profile_execution import HamiltonProfiledDeviceExecutionInteractor
         preparer = (self.preparer_factory() if self.preparer_factory else
                     build_program_bundle_preparer(configuration.get('pipetting_backend', 'venus_sdk')))
         port = HamiltonProfiledDeviceExecutionInteractor(preparer,configuration,backend,motion_state,layout_profile=layout_profile)
-        positions = {key:WorkspaceAddress(**value) for key,value in configuration['bindings'].items()}
         catalogue = port.describe_workspace()
         from culsma_driver_hamilton.simulation.interactors import HamiltonLocalSimulationInteractor
         if isinstance(backend, HamiltonLocalSimulationInteractor) and port.simulation_scope == 'station':
             backend.set_station_aspiration_methods(catalogue.get('aspiration_methods', ()))
         capacities = {(p['labware'],p['well']):p['capacity_uL'] for p in catalogue['locations']}
-        capacities.update({(address.labware,address.well):configuration['execution']['capacities_uL'][address.labware]
-                           for address in positions.values()})
-        geometries = port.carrier_geometries()
+        # Only the OS loading plan assigns program declarations to Hamilton addresses.
         snapshot = self.execution_snapshot(port, backend).describe(configuration, layout_profile)
         from culsma_driver_hamilton.interactors.fault_interactor import HamiltonFaultMappingInteractor
-        return port,snapshot,positions,capacities,NormalizedReceiptInteractor(HamiltonFaultMappingInteractor(configuration['mode']), fault_schema=2)
+        return port,snapshot,{},capacities,NormalizedReceiptInteractor(HamiltonFaultMappingInteractor(configuration['mode']), fault_schema=2)
 
 
     def execution_snapshot(self, port, backend):

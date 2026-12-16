@@ -9,7 +9,6 @@ class HamiltonWarningCode(StrEnum):
 
 
 class HamiltonDiagnosticCode(StrEnum):
-    SDK_PLAN = 'DRV_HAM_SDK_PLAN_UNSUPPORTED'
     STOCK_EMPTY = 'HAM_TIPS_EXHAUSTED'
     MODEL_EMPTY = 'DRV_HAM_TIP_MODEL_UNAVAILABLE'
     NO_METHOD = 'DRV_HAM_TIP_CAPABILITY_UNAVAILABLE'

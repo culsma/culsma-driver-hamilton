@@ -21,14 +21,13 @@ class HamiltonTubeVortexConfigurationInteractor:
         if isinstance(settings, dict):
             settings = HamiltonProcessingLabwareInteractor().resolve(
                 configuration, settings, 'HAM_HHS_VORTEX_POSITIONS_INVALID', tubes=True)
-        if (configuration.get('execution_strategy', 'stepwise') != 'stepwise'
-                or not isinstance(settings, dict)
+        if (not isinstance(settings, dict)
                 or set(settings) != {'module_id', 'labware', 'positions', 'default_rate_rpm'}
                 or not isinstance(settings['module_id'], str)
                 or not re.fullmatch(r'[A-Za-z0-9_-]+', settings['module_id'])
                 or type(settings['default_rate_rpm']) is not int
                 or not HHS_VORTEX_RATE_RANGE_RPM[0] <= settings['default_rate_rpm'] <= HHS_VORTEX_RATE_RANGE_RPM[1]):
-            raise MethodPreparationError('HAM_HHS_VORTEX_FIXTURE_INVALID', 'Local stepwise HHS tube fixture with an explicit default rate required')
+            raise MethodPreparationError('HAM_HHS_VORTEX_FIXTURE_INVALID', 'Local HHS tube fixture with an explicit default rate required')
         owner = HamiltonProcessingLabwareInteractor()
         from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
         for model_id in owner.compatible_models(configuration, configuration['processing']['hhs_vortex'],

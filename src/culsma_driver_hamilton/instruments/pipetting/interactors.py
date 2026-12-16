@@ -10,7 +10,7 @@ def prepare_transfer(intent, execution, placements, bindings, well_positions=Non
 
 
 def transfer_inputs(intent, execution, placements, bindings, well_positions=None):
-    from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
+    from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonAddressing, HamiltonDeviceLayoutInteractor
     from culsma_driver_hamilton.operations import ResolvedContainerRef, TransferAliquot, TransferIntent
     from culsma_driver_hamilton.instruments.pipetting.models import HamiltonDeviceContext, HamiltonContainerBinding, HamiltonLiquidPosition
     catalogue = HamiltonDeviceLayoutInteractor.models
@@ -21,7 +21,7 @@ def transfer_inputs(intent, execution, placements, bindings, well_positions=None
         'pipette_mix' if (getattr(intent, 'selection_kind', None) == 'pipette_mix'
                          or getattr(intent, 'self_transfer_policy', None) == 'pipette_mix') else None)
     physical = tuple(HamiltonContainerBinding(ResolvedContainerRef(b.reference.container_id),
-        HamiltonLiquidPosition(b.labware, (well_positions or {}).get(b.labware, {}).get(b.well, b.well)))
+        HamiltonLiquidPosition(b.labware, HamiltonAddressing.resolve(well_positions, b, placements)))
         for b in bindings)
     context = planning_context(execution, placements, catalogue, physical)
     return converted, context

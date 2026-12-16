@@ -318,3 +318,15 @@ def test_sdk_generated_cancel_recovery_is_accepted_and_mutations_rejected():
     files['pipetting_sdk/Prep_Initialize_002.stp'] += b'changed'
     with pytest.raises(SimulationError, match='HAM_LOCAL_OEM_CHANGED'):
         decoder.libraries(files)
+
+
+def test_method_compilation_follows_instrument_contracts_and_ignores_legacy_choice():
+    from culsma_driver_hamilton.interactors.processing_interactor import HamiltonProcessingConfigurationInteractor
+    owner = HamiltonProcessingConfigurationInteractor()
+    local_magnet = {'execution':'local_model_only'}
+    for legacy in ('stepwise', 'batch', None):
+        config = {'execution_strategy': legacy}
+        assert owner.can_compose_method(config)
+        assert owner.can_compose_method({**config, 'processing': {'magnet':local_magnet}})
+        for processing in ({'magnet':local_magnet, 'hhs':{}}, {'cytomat_tubes':{}}, {'hhs_vortex':{}}):
+            assert not owner.can_compose_method({**config,'processing':processing})

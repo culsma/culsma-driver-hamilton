@@ -6,7 +6,7 @@ from ..models import HamiltonLiquidPosition
 from ..monitoring import PipettingMonitoring
 from culsma_driver_hamilton.instruments.pipetting.aspiration.profiles import AspirationProfiles
 from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import remaining_after_aspiration
-from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
+from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonAddressing, HamiltonDeviceLayoutInteractor
 from culsma_driver_hamilton.models import MethodPreparationError
 from culsma_driver_hamilton.operations import DriverPlanningError
 from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransferTranslator
@@ -15,7 +15,9 @@ from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransf
 class HamiltonAspirationPreflightInteractor(AspirationProfiles):
     def __init__(self, configuration, profile):
         super().__init__(configuration, profile)
+        from culsma_driver_hamilton.interactors.processing_interactor import HamiltonProcessingConfigurationInteractor
         self.configuration = configuration
+        self.shared_method = HamiltonProcessingConfigurationInteractor.can_compose_method(configuration)
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         tips = self.execution['tips']
         racks = set(HamiltonTipInventoryInteractor().position_choices(configuration))
@@ -61,7 +63,7 @@ class HamiltonAspirationPreflightInteractor(AspirationProfiles):
         stroke_index = 0
         for aliquot_index, aliquot in enumerate(intent.aliquots):
             binding = indexed[aliquot.source]
-            native = self.well_positions.get(binding.labware, {}).get(binding.well, binding.well)
+            native = HamiltonAddressing.resolve(self.well_positions, binding, self.placements)
             location = f'{binding.labware}/{binding.well}'
             row = {'step_id': intent.step_id, 'location': location, 'check': 'aspiration_method'}
 
@@ -168,7 +170,7 @@ class HamiltonConsumableProjection:
             context = replace(context, next_tip_index=self.context.next_tip_index,
                               consumed_tip_indices=self.context.consumed_tip_indices)
         held = None
-        if self.previous is not None and self.assessor.configuration.get('execution_strategy') == 'batch':
+        if self.previous is not None and self.assessor.shared_method:
             prior, tip_index = self.previous
             order = (prior.step_id, converted.step_id)
             if converted.step_id in TipLifecycle().find_mix_continuations(

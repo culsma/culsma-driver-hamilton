@@ -357,7 +357,10 @@ class HamiltonAgentTransferInteractor:
             if (not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest)
                     or not isinstance(faults,list) or len(faults)>64):
                 return {}
+            from culsma_driver_hamilton.interactors.run_progress_interactor import HamiltonRunProgressInteractor
+            restart = HamiltonRunProgressInteractor.proposed_restart(value, prepared.report)
             return {'native_faults':faults,'trace_sha256':digest,
+                    **({'restart_candidate': restart} if restart else {}),
                     'stop_observed': value.get('stop_observed') is True and value.get('final_run_state') == 0,
                     'pipetting': value.get('pipetting', {}),
                     'centrifuge': value.get('centrifuge', {}),

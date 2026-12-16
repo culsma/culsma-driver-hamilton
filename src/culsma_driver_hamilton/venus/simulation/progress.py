@@ -4,6 +4,30 @@ import re
 
 class VenusRunProgress:
     @staticmethod
+    def stopped_steps(lines):
+        """Keep closed blocks and the interrupted block separate for operator review."""
+        opened, returned, closed = [], set(), []
+        for line in lines:
+            marker = re.search(r'USER\s*:\s*Trace - complete;\s*\[CULSMA_BATCH\] STEP_(BEGIN|RETURNED) (\S+)\s*$', line)
+            if not marker:
+                continue
+            action, step = marker.groups()
+            if action == 'BEGIN':
+                if returned or step in opened or step in closed:
+                    return None
+                opened.append(step)
+            else:
+                if step not in opened or step in returned:
+                    return None
+                returned.add(step)
+                if len(returned) == len(opened):
+                    closed.extend(opened)
+                    opened, returned = [], set()
+        if closed and opened:
+            return {'returned': closed, 'interrupted': opened}
+        return None
+
+    @staticmethod
     def observe(lines):
         active, completed = [], []
         last, action, action_state, reported_at = None, None, None, None

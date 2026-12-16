@@ -1,7 +1,6 @@
 """Offline workspace description shared by execution and experiment preview."""
-from copy import deepcopy
 from ..layout_models import HamiltonLayoutCatalogue
-from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+from .device_layout_interactor import HamiltonDeviceLayoutInteractor, HamiltonAddressing
 from culsma_driver_hamilton.instruments.plate_transport.interactors import HamiltonMotionConfigurationInteractor
 from .processing_interactor import HamiltonProcessingConfigurationInteractor
 
@@ -28,18 +27,14 @@ class HamiltonWorkspaceInteractor:
             if name not in self.configuration['execution']['capacities_uL'] or (mounted and name == mounted.endpoint):
                 continue
             model = models[item['model']]
-            mapped = {native: logical for logical, native in self.configuration.get('well_positions', {}).get(name, {}).items()}
-            # Reagent-vessel aspiration points share one liquid inventory.
-            positions = self.device_layout.positions(model.model_id)
-            for native in positions:
-                logical = mapped.get(native, native)
+            mapping = self.configuration.get('well_positions', {}).get(name, {})
+            for logical, kind in HamiltonAddressing.liquid_positions(model, mapping):
                 locations.append({'labware': name, 'well': logical,
-                    'kinds': ['well'] if native in mapped else ['tube'],
+                    'kinds': [kind], 'labware_kind': model.labware_kind,
                     'geometry': list(model.geometry) if model.geometry else None,
                     'capacity_uL': self.configuration['execution']['capacities_uL'][name],
                     'model': model.model_id, 'display': self.presentation(model.model_id),
-                    **({'occupancy_group': 'reservoir'} if model.model_id in
-                       {'RGT_200ml_A00', 'RGT_CONT_60ML_BC_A00'} else {}),
+                    **({'occupancy_group': 'reservoir'} if model.labware_kind == 'reservoir' else {}),
                     'placement': {'carrier': item['carrier'], 'track': item['track'], 'site': item['site'],
                                   'orientation': 'Use the commissioned native labware orientation',
                                   **{key:item[key] for key in ('native_origin_mm','native_angle_deg') if key in item},
@@ -82,20 +77,14 @@ class HamiltonWorkspaceInteractor:
                 'device_id': self.configuration['device_id'],
                 'configuration_revision': HamiltonDeviceSetupInteractor.configuration_revision(self.configuration),
                 'processing_capabilities': HamiltonProcessingConfigurationInteractor().capabilities(self.configuration),
-                'preferred_bindings': deepcopy(self.configuration.get('bindings', {})),
                 'layout': self.layout_profile.loading_layout(layout),
                 'supplies': supplies, **({'installed_fixtures': [resolver.fixture(mounted)]} if mounted else {}),
                 'source': 'declared_configuration', 'physical_observation': False}
 
     def presentation(self, model_id):
         model = next((m for m in HamiltonLayoutCatalogue.models if m.model_id == model_id), None)
-        if model is not None and model.tip_capacity_uL is not None:
-            return {'label': model.label, 'kind': 'tips'}
-        kinds = { 'RGT_200ml_A00':'reservoir',
-                 'RGT_CONT_60ML_BC_A00':'reservoir', 'ABg_96_VB_DWP_2200ul':'plate',
-                 'Ham_DW_Rgt_96_L':'plate'}
-        default = 'plate' if model is not None and model.geometry is not None else 'tube' if model is not None and model.position_ids else 'container'
-        return {'label': model.label if model else 'Container', 'kind': kinds.get(model_id, default)}
+        return {'label': model.label if model else 'Container',
+                'kind': model.labware_kind if model and model.labware_kind else 'container'}
 
 
 class HamiltonWorkspaceReadInteractor:

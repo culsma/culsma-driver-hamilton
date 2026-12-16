@@ -221,10 +221,10 @@ def transfer_intent(step, amount, *, mix=False):
                            selection_kind='pipette_mix' if mix else None)
 
 
-@pytest.mark.parametrize('strategy,extra', [('batch', {}), ('stepwise', {'large_stock': 1})])
-def test_projection_tracks_rack_and_reuse_without_mutating_the_session(tmp_path, strategy, extra):
+@pytest.mark.parametrize('extra', [{}, {'large_stock': 1}])
+def test_projection_tracks_rack_and_reuse_without_mutating_the_session(tmp_path, extra):
     device, _, bindings = mixed_device(tmp_path)
-    device.transfer_assessor.configuration['execution_strategy'] = strategy
+    assert device.transfer_assessor.shared_method
     original = device.remaining_tip_positions()
     stock = {'small_stock': {'current_load_consumed': 8, 'blocked': [str(i) for i in range(1, 9)]}}
     before = deepcopy(stock)
@@ -233,6 +233,8 @@ def test_projection_tracks_rack_and_reuse_without_mutating_the_session(tmp_path,
         return preview.project_transfer(transfer_intent(step, amount, mix=mix), bindings, ())[1]
     assert demand('first', 5) == {'small_stock': 1}
     assert demand('change', 150, True) == {'large_stock': 1}
+    if extra:
+        preview.break_sequence()
     assert demand('repeat', 150, True) == extra
     preview.break_sequence()
     assert demand('restart', 150, True) == {'large_stock': 1}
@@ -482,9 +484,11 @@ def test_simulation_loading_publishes_all_rack_methods(tmp_path):
     assert 'StandardVolume_Water_DispenseJet_Empty' in profile['tip_methods']['large_stock']['liquid_classes']
     from culsma_driver_hamilton.interactors.simulation_loading_interactor import HamiltonSimulationLoadingInteractor
     from culsma_driver_hamilton.simulation.interactors import HamiltonTransferSimulationInteractor
+    device.configuration['well_positions'] = {'target': {'A1':'1'}}
     catalogue = device.describe_workspace()
     loads = [dict(labware=name, model=device.configuration['layout']['labware'][name]['model'],
-                  containers=[dict(well='1', volume_uL=volume)]) for name,volume in [('source',1000),('target',200)]]
+                  containers=[dict(well=well, volume_uL=volume)])
+             for name,well,volume in [('source','1',1000),('target','A1',200)]]
     loaded = HamiltonSimulationLoadingInteractor().build_loadout(raw, device.configuration, catalogue,
                                                                  loads, catalogue['supplies'])
     compatibility, state = HamiltonTransferSimulationInteractor().loadout(loaded)

@@ -79,11 +79,10 @@ def test_route_follows_clearance_without_a_provider_setting():
             assert b'260.2' in source
 
 
-def test_mix_preview_uses_same_action_decision_as_both_renderers():
+def test_mix_preview_matches_compiled_hsl_decision():
     from copy import deepcopy
     from dataclasses import replace
     from test_tip_selection import transfer_intent
-    from culsma_driver_hamilton.venus.python_sdk import build_sdk_bundle
     from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import StrokeSelection
 
     program, layout, execution, bindings, profiles = inputs(300)
@@ -98,10 +97,9 @@ def test_mix_preview_uses_same_action_decision_as_both_renderers():
     check, = profiles.assess_transfer(intent, [SimpleNamespace(reference=ref, labware='source', well='E2')],
                                      [SimpleNamespace(reference=ref, volume_uL=300)])
     assert check['aspiration_strategy'] == dict(selection='culsma', mode='fixed')
-    for build in (build_program_bundle_preparer, build_sdk_bundle):
-        selector = StrokeSelection(profiles, {t['step_id']: snapshot for t in program['transfers']})
-        result, _, _ = build().compile(program, layout, execution, bindings, aspiration=selector)
-        steps = result.report_values()['pipetting_strategies']['steps']
-        draw, = [a for s in steps for a in s['aspiration']]
-        assert {k: draw[k] for k in ('selection','mode')} == check['aspiration_strategy']
-        assert draw['member_step_ids'] == [t['step_id'] for t in program['transfers']]
+    selector = StrokeSelection(profiles, {t['step_id']: snapshot for t in program['transfers']})
+    result, _, _ = build_program_bundle_preparer().compile(program, layout, execution, bindings, aspiration=selector)
+    steps = result.report_values()['pipetting_strategies']['steps']
+    draw, = [a for s in steps for a in s['aspiration']]
+    assert {k: draw[k] for k in ('selection','mode')} == check['aspiration_strategy']
+    assert draw['member_step_ids'] == [t['step_id'] for t in program['transfers']]

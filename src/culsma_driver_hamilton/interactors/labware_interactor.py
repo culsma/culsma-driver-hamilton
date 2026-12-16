@@ -28,10 +28,6 @@ class HamiltonDeviceConfigurationProfileInteractor:
             return {'valid': False, 'diagnostics': [diagnostic], 'scope': 'Offline configuration'}
         return {'valid': True, 'diagnostics': [], 'scope': 'Offline configuration'}
 
-    def program_bindings(self, configuration):
-        return deepcopy(configuration['bindings'])
-
-
 class HamiltonLabwareInteractor:
     """Implements the OS LabwareEditorPort without importing OS implementation."""
     models = {m.model_id: m for m in HamiltonLayoutCatalogue.models}
@@ -54,7 +50,7 @@ class HamiltonLabwareInteractor:
     def references(self, configuration, identity):
         """Keep execution addresses, stock, tips and motion references authoritative."""
         return any(self.contains_reference(configuration.get(key, {}), identity) for key in
-                   ('bindings', 'execution', 'well_positions', 'processing', 'motion', 'hardware_profiles'))
+                   ('execution', 'well_positions', 'processing', 'motion', 'hardware_profiles'))
 
     def contains_reference(self, value, identity):
         if isinstance(value, dict):
@@ -191,9 +187,6 @@ class HamiltonLabwareInteractor:
 
     def detach_references(self, configuration, identities):
         impact=[]
-        bindings=configuration['bindings'];removed=[key for key,value in bindings.items() if value['labware'] in identities]
-        for key in removed:del bindings[key]
-        if removed:impact.append(f'Remove {len(removed)} program binding(s) to changed labware; remap them before execution.')
         for key,label in [('capacities_uL','liquid capacity'),('well_positions','well mapping')]:
             values=configuration['execution'].get(key,{}) if key=='capacities_uL' else configuration.get(key,{})
             changed=[name for name in identities if name in values]

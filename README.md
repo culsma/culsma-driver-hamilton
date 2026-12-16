@@ -31,63 +31,9 @@ The CULS examples specify the operations. Assign their devices, containers, tips
 The SDK source revision, native resources and notices are listed in THIRD_PARTY_NOTICES.md. Local compiler and simulation checks establish generated commands and modeled behavior. Separate Windows VENUS results and equipment commissioning establish compatibility with a particular installation.
 
 
-### Optional Python SDK simulation trial
-
-The driver includes an opt-in [OS provider](src/culsma_driver_hamilton/integrations/culsma_os/python_sdk.py) for simulation.
-The installed VENUS provider and ordinary CLI selection are unchanged. To test offline,
-install the driver, OS and pytest in a development environment, then run
-
-```sh
-python -m pip install -r requirements-python-sdk.txt
-python -m pytest -q tests/test_python_sdk.py
-```
-
-The trial uses the upstream STAR and VANTAGE clients with a replaced network transport
-and labware lookup in tests. It checks SDK serialization, OS preflight and receipt handling.
-It provides no evidence of VENUS execution, mechanical travel or recovered volume.
-
-The host injects `HamiltonPythonSdkTrialFactory(session)` through the existing
-`OSApplicationFactory(session_factories=...)` interface and selects
-`{"mode":"simulation","simulator":"python_sdk"}`. The host owns the lifetime of a single
-dedicated, initialized simulator session and must supply a deck matching the plan.
-The trial does not open a client, change VENUS mode, import the deck or run initialization.
-The SDK may change simulator settings and clean up an existing method on startup.
-Do not start a client on a shared production station for this trial.
-
-The [station bindings](src/culsma_driver_hamilton/venus/python_sdk/station.py) are supplied via
-`HamiltonPythonSdkTrialFactory(session, station=...)`. Map a rack to a dedicated SDK tip pool,
-a heater shaker module to its registered SDK device ID, and a plate to its commissioned
-transport method and grip height. These are session identities and handling settings.
-Tip inventory stays with OS. Execution reads the SDK's available positions in order
-and verifies registered device IDs before issuing any actions. Preflight sends no commands.
-
-| Offline exercise | Scope |
-| --- | --- |
-| Channels | Independent and simultaneous phases, waste positions, continuous mixing, detection-based aspiration |
-| MPH96 | Full pickup and contiguous edge strips from a pool whose available positions match the plan. Tests cover full and two-column pickup |
-| Heater shaker | Temperature control, orbital shaking and concurrent sibling holds with a shared simulator clock |
-| Passive magnet | Batch transport to a configured dock, simulated wait, optional intervening transfer and return home. The driver queries the simulated plate location after each move |
-| Mixed batch | Each module projects its own consecutive operations. All phases share one client and preserve their statement identities and order |
-
-The VANTAGE trial can interleave standard SDK calls with a registered Culsma
-travel controller in one simulator session. The driver stages no scripts at
-runtime. Run `python -m tools.export_sdk_mounted_controller` from the source
-checkout to generate the offline set in `build/sdk-mounted-simulator`.
-The fragment describes one extra entry in the SDK Custom registry. Keep existing
-registrations. The controller and the original MountedTraverse HSL and STP
-files belong together in the simulator controller directory. The exporter
-does not modify VENUS. Loading this extension in Windows remains unverified.
-
-A planned raised route requires an affirmative simulator controller check
-before the first action. Ordinary routes have no custom command dependency.
-The HSL simulator skips physical movement. Receipts establish dispatch only.
-A failure after dispatch leaves the session uncertain. For heater shakers the
-driver attempts outstanding stops on the affected devices and records the
-cleanup separately, without retrying a failed command or unlocking plates.
-
-Direct SDK support remains incomplete for free-coordinate plate destinations,
-sparse whole-head descent, MAD monitoring, HiG, Cytomat and tube vortex fixtures.
-The trial never starts a second method or silently switches execution backends.
+The driver generates HSL methods and submits them to the installed VENUS WebAPI.
+The native action records come from the pinned Hamilton SDK. The driver uses
+these bundled resources without installing the Hamilton Python client.
 
 ### Station labware
 
@@ -222,8 +168,8 @@ The normal channel planner now compares direct independent-channel execution,
 ready 96-head supports, and independent-channel tip placement into a declared
 empty support followed by a 96-head cycle. Source and target nozzle geometry and
 equal-volume settings still determine which candidates are executable. Each
-staging pickup and rack return is emitted through the SDK; it is not an implicit
-inventory change. Empty supports must be placed in the normal layout with the
+staging pickup and rack return appears explicitly in the generated HSL.
+Empty supports must be placed in the normal layout with the
 same compatible tip model and listed under that model's existing `head96`
 settings:
 

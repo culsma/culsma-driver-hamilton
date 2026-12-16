@@ -54,12 +54,12 @@ def test_production_uses_owners_and_tip_decisions_do_not_import_host_or_preparat
                     assert not any(word in target for word in ('interactors', 'planning', 'configuration'))
 
 
-def test_device_components_import_without_an_os_installation():
+def test_device_components_import_without_os_or_hamilton_python_client():
     code = '''
 import importlib, importlib.abc, sys
 class NoHost(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname == 'culsma_os' or fullname.startswith(('culsma_os.', 'culsma_driver_hamilton.integrations.')):
+        if fullname.split('.')[0] in ('culsma_os', 'hamilton_venus') or fullname.startswith('culsma_driver_hamilton.integrations.'):
             raise AssertionError('Instrument imported its consumer: ' + fullname)
 sys.meta_path.insert(0, NoHost())
 from culsma_driver_hamilton.assembly import build_transfer_compiler, build_program_bundle_preparer
@@ -71,6 +71,22 @@ from culsma_driver_hamilton.instruments.magnet.interactors import HamiltonMagnet
 '''
     result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
+
+
+def test_simulator_selection_keeps_native_and_local_without_trial_fallback():
+    from culsma_driver_hamilton.interactors.device_setup_interactor import HamiltonDeviceSetupInteractor
+    from test_tip_selection import mixed_inputs
+
+    _, layout, execution, _ = mixed_inputs()
+    setup = HamiltonDeviceSetupInteractor(None)
+    config = dict(schema='culsma_hamilton_device_v1', device_id='test', mode='simulation',
+                  layout=layout, execution=execution, bindings={}, well_positions={})
+    for simulator in ('venus', 'local_model'):
+        selected = dict(mode='simulation', simulator=simulator)
+        assert setup.validate(dict(config, execution_selection=selected))['execution_selection'] == selected
+    with pytest.raises(MethodPreparationError) as error:
+        setup.validate(dict(config, execution_selection=dict(mode='simulation', simulator='python_sdk')))
+    assert error.value.code == 'HAM_EXECUTION_SELECTION_INVALID'
 
 
 def configured_execution():

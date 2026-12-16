@@ -35,7 +35,7 @@ class HamiltonCentrifugeConfigurationInteractor:
             from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor
             rows = HamiltonDeviceLayoutInteractor.project(configuration['layout'])
             if (value['transport_profile'] != 'native_instance_exchange_v1'
-                    or value['loading'] != 'robot_transport_simulation' or configuration.get('execution_strategy') != 'batch'
+                    or value['loading'] != 'robot_transport_simulation'
                     or configuration.get('motion') is not None
                     or configuration['layout']['schema'] != 'hamilton_layout_instances_v1'
                     or rows.get('DWP96_CE', {}).get('model') != 'ABg_96_VB_DWP_2200ul'

@@ -101,6 +101,22 @@ class HamiltonPassiveMagnetMethodInteractor:
         kinds, routed, _ = self.plan_operations(step_id, operations, allow_processing=allow_processing)
         return kinds, routed
 
+    def initial_condition(self, operations):
+        """A reloaded method may inherit a reviewed plate with a matching release."""
+        condition = operations[0].description.get('initial_condition')
+        if condition is None:
+            return None
+        release = next((op for op in operations if hasattr(op.intent, 'targets')
+                        and getattr(op.intent, 'producer_step_id', None)), None)
+        if (not isinstance(condition, dict) or release is None
+                or condition.get('kind') != 'magnetic_field'
+                or condition.get('release_kind') != 'driver_managed_removal'
+                or condition.get('module_id') != self.device.magnetic.settings['module_id']
+                or condition.get('producer_step_id') != release.intent.producer_step_id
+                or condition.get('targets') != [t.container_id for t in release.intent.targets]):
+            raise MethodPreparationError('HAM_MAGNETIC_PRODUCER_REQUIRED', 'Retained plate and release must match')
+        return release
+
     def plan_operations(self, step_id, operations, *, allow_processing=False):
         sequences = {}
         d = self.device
@@ -112,6 +128,10 @@ class HamiltonPassiveMagnetMethodInteractor:
         bindings = d.execution_batches.transfer_inputs(operations[0].bindings)
         producer, active, routed, kinds = None, False, [], []
         retained_targets = set()
+        initial = self.initial_condition(operations)
+        if initial:
+            producer, active = initial.intent.producer_step_id, True
+            retained_targets = {t.container_id for t in initial.intent.targets}
         for op in operations:
             intent = op.intent
             if d.execution_batches.transfer_inputs(op.bindings) != bindings:
@@ -155,7 +175,7 @@ class HamiltonPassiveMagnetMethodInteractor:
                     retained_targets = {t.container_id for t in intent.targets}
                 routed.append(False)
                 kinds.append('magnetic_release' if release else 'magnetic_separation')
-        if active or 'magnetic_separation' not in kinds:
+        if active or (initial is None and 'magnetic_separation' not in kinds):
             raise MethodPreparationError('HAM_MAGNETIC_RELEASE_REQUIRED', 'Candidate must return the plate before completion')
         return kinds, routed, sequences
 
@@ -165,7 +185,7 @@ class HamiltonPassiveMagnetMethodInteractor:
         kinds, routed, sequences = self.plan_operations(step_id, operations)
         d.execution_batches.require_station_methods(operations)
         plates = self.operation_plates(operations, kinds)
-        plate = next(plates[op.intent.step_id] for op, kind in zip(operations, kinds) if kind == 'magnetic_separation')
+        plate = next(plates[op.intent.step_id] for op, kind in zip(operations, kinds) if kind in ('magnetic_separation', 'magnetic_release'))
         layout = None
         if not self.mounted:
             layout = self.geometry.execute(d.configuration['layout'], d.configuration['execution']['waste'],
@@ -238,7 +258,8 @@ class HamiltonPassiveMagnetMethodInteractor:
 
     def operation_plates(self, operations, kinds):
         result = {}
-        active = None
+        initial = self.initial_condition(operations)
+        active = self.device.magnetic.operation_plate(initial.intent, initial.bindings) if initial else None
         for op, kind in zip(operations, kinds, strict=True):
             if kind in ('magnetic_separation', 'magnetic_release'):
                 active = self.device.magnetic.operation_plate(op.intent, op.bindings)

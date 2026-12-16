@@ -60,9 +60,7 @@ class HamiltonDeviceExecutionInteractor:
         from culsma_driver_hamilton.instruments.pipetting.aspiration.preflight import HamiltonAspirationPreflightInteractor
         self.transfer_assessor = HamiltonAspirationPreflightInteractor(self.configuration, self.layout_profile)
         self.device_layout = HamiltonDeviceLayoutInteractor(self.layout_profile)
-        self.execution_mode = configuration.get('execution_strategy', 'stepwise')
-        if self.execution_mode not in ('stepwise', 'batch'):
-            raise MethodPreparationError('HAM_EXECUTION_STRATEGY_INVALID', 'Use stepwise or batch')
+        self.method_compiler = self if HamiltonProcessingConfigurationInteractor.can_compose_method(configuration) else None
         from culsma_driver_hamilton.instruments.pipetting.tips.state import HamiltonTipState
         self.tip_state = HamiltonTipState(configuration)
         self.transfer_preparations = {}
@@ -144,12 +142,8 @@ class HamiltonDeviceExecutionInteractor:
         return self.device_layout.geometries(self.configuration['layout'])
 
     def native_position(self, binding):
-        mapping = self.configuration.get('well_positions', {}).get(binding.labware, {})
-        if binding.carrier_position is not None or not binding.well.isdigit():
-            if binding.well not in mapping:
-                raise MethodPreparationError('HAM_DEVICE_WELL_MAP_REQUIRED', binding.well)
-            return mapping[binding.well]
-        return binding.well
+        from .device_layout_interactor import HamiltonAddressing
+        return HamiltonAddressing.resolve(self.configuration.get('well_positions'), binding, self.transfer_assessor.placements)
 
     def convert_intent(self, intent):
         selection = getattr(intent, 'selection_kind', None)

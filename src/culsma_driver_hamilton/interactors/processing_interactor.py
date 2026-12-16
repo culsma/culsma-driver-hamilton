@@ -18,6 +18,19 @@ class HamiltonProcessingConfigurationInteractor:
         ('hhs_vortex', 'vortexer', ('vortex',), HamiltonTubeVortexConfigurationInteractor),
     )
 
+    @staticmethod
+    def can_compose_method(configuration):
+        """Tube fixtures need individual calls. Local magnet methods only contain transfers and magnet commands."""
+        processing = configuration.get('processing', {})
+        if not isinstance(processing, dict):
+            raise MethodPreparationError('HAM_PROCESSING_CONFIGURATION_INVALID', 'Expected processing modules')
+        if processing.keys() & {'cytomat_tubes', 'hhs_vortex'}:
+            return False
+        magnet = processing.get('magnet') or {}
+        if isinstance(magnet, dict) and magnet.get('execution') == 'local_model_only':
+            return not (processing.keys() - {'magnet'} or configuration.get('motion'))
+        return True
+
     def instrument_drivers(self, mode, *, local_vortex=False):
         if mode not in ('simulation', 'physical'):
             raise MethodPreparationError('HAM_MODE_INVALID', 'Explicit execution mode required')
@@ -45,6 +58,11 @@ class HamiltonProcessingConfigurationInteractor:
         for _, _, _, validator in self.modules:
             for capability, modules in validator().capabilities(configuration).items():
                 result.setdefault(capability, {}).update(modules)
+        if self.can_compose_method(configuration):
+            for modules in result.values():
+                for module in modules.values():
+                    if 'plates_per_round' in module:
+                        module.setdefault('round_exchange', 'native_method')
         return result
 
     def normalize(self, configuration):

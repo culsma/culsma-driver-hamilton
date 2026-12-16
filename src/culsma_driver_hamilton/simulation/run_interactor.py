@@ -13,7 +13,6 @@ class HamiltonRunSimulationInteractor(HamiltonLocalSimulationInteractor):
     simulation_scope = 'run'
     supports_tip_loads = False
     supports_local_hhs_vortex = True
-    processing_requires_native_batch = True
 
     def __init__(self, workspace, loadout_path):
         self.workspace = Path(workspace)

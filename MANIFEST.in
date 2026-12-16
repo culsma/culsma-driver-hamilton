@@ -1,8 +1,5 @@
 include tools/import_sdk_pipetting.py
-include requirements-python-sdk.txt
 include tools/vantage_traverse.hsl.in
-include tools/export_sdk_mounted_controller.py
-include tools/sdk_mounted_controller.hsl.in
 include tools/import_sdk_station.py
 include tools/build_deck_transport_records.py
 include tools/__init__.py

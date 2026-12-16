@@ -18,7 +18,7 @@ class HamiltonSimulationLoadingInteractor:
         raw['profile']['available_channels'] = list(HamiltonMultichannel().channels(configuration)['available'])
         tip_models = configuration['execution']['channel'].get('head96', {}).get('tip_models', {})
         from culsma_driver_hamilton.instruments.pipetting.liquid_methods import HamiltonLiquidMethods
-        from .device_layout_interactor import HamiltonDeviceLayoutInteractor
+        from .device_layout_interactor import HamiltonAddressing, HamiltonDeviceLayoutInteractor
         methods = HamiltonLiquidMethods(configuration['execution'], {name: p['model'] for name, p in HamiltonDeviceLayoutInteractor.project(configuration['layout']).items()})
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         racks = {rack for rack, _ in HamiltonTipInventoryInteractor().addresses(configuration['execution']['tips'])}
@@ -32,7 +32,7 @@ class HamiltonSimulationLoadingInteractor:
         locations = {(p['labware'], p['well']): p for p in catalogue['locations']}
         for address, location in locations.items():
             labware, well = address
-            native = configuration.get('well_positions', {}).get(labware, {}).get(well, well)
+            native = HamiltonAddressing.native_position(configuration.get('well_positions'), labware, well, model=location['model'])
             # A reservoir's aspiration points refer to the same physical vessel.
             group = (labware, 'reservoir') if location['display']['kind'] == 'reservoir' else address
             if group not in groups:
@@ -60,7 +60,7 @@ class HamiltonSimulationLoadingInteractor:
                 location = locations.get(address)
                 if location is None or item['model'] != location['model']:
                     raise SimulationError('HAM_SIMULATION_LOADING_LOCATION_INVALID', '/'.join(address))
-                native = configuration.get('well_positions', {}).get(address[0], {}).get(address[1], address[1])
+                native = HamiltonAddressing.native_position(configuration.get('well_positions'), *address, model=location['model'])
                 key = aliases[address[0] + '/' + native]
                 if key in assigned:
                     raise SimulationError('HAM_SIMULATION_LOADING_CONFLICT', '/'.join(address))

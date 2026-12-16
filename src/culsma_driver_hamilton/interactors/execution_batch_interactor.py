@@ -99,7 +99,9 @@ class HamiltonExecutionBatchInteractor:
             projected.require_known()
         kinds, transfers, modules = [], [], {}
         action_reports = {}
-        magnetic = d.magnetic.settings is not None and d.magnetic.settings['execution'] == 'venus_simulation' and any(getattr(op.intent, 'capability', None) == 'magnetic_separation' for op in operations)
+        magnetic = d.magnetic.settings is not None and d.magnetic.settings['execution'] == 'venus_simulation' and (
+            'initial_condition' in operations[0].description or
+            any(getattr(op.intent, 'capability', None) == 'magnetic_separation' for op in operations))
         if magnetic:
             from culsma_driver_hamilton.instruments.magnet.method import HamiltonPassiveMagnetMethodInteractor
             magnetic_method = HamiltonPassiveMagnetMethodInteractor(d)
@@ -178,7 +180,7 @@ class HamiltonExecutionBatchInteractor:
                 clearances = magnetic_method.clearance_profiles(operations, routed, tip_profiles)
             from culsma_driver_hamilton.instruments.pipetting.aspiration.selection import batch_selection
             aspiration = batch_selection(d.transfer_assessor, operations, routed if magnetic else (False,) * len(operations))
-            compilation, layout, _ = d.preparer.compile(program, d.execution_layout(clearances), settings, physical,
+            compilation, layout, binding_report = d.preparer.compile(program, d.execution_layout(clearances), settings, physical,
                 clearances=clearances, aspiration=aspiration,
                 mounted_steps={op.intent.step_id for op, occupied in zip(operations, routed, strict=True) if occupied} if magnetic else set())
         else:
@@ -187,18 +189,16 @@ class HamiltonExecutionBatchInteractor:
             placement = d.magnetic.settings['placement']
             layout = magnetic_method.geometry.execute(d.configuration['layout'], d.configuration['execution']['waste'],
                 next(magnetic_method.operation_plates(operations, magnetic_kinds)[op.intent.step_id]
-                     for op, kind in zip(operations, magnetic_kinds) if kind == 'magnetic_separation'),
+                     for op, kind in zip(operations, magnetic_kinds) if kind in ('magnetic_separation', 'magnetic_release')),
                 placement['carrier'], placement['site'], placement.get('definition_reference'))
         from .simulation_clock_interactor import HamiltonSimulationClockInteractor
         simulation_clock = HamiltonSimulationClockInteractor(d.configuration)
-        renderer = getattr(d.backend, 'batch_renderer', self)
-        artifacts, entrypoint, channel_summary = renderer.render_batch(
+        artifacts, entrypoint, channel_summary = self.render_batch(
             operations, kinds, modules, layout, compilation, simulation_clock)
         tip_count = compilation.final_planning_context.next_tip_index if compilation else 0
         constraints = [{'step_id':p.step_id, 'preferences':[asdict(r) for r in p.payload.constraint_resolutions]}
                        for p in compilation.plans if p.payload.constraint_resolutions] if compilation else []
         hhs_pool = isinstance(d.configuration.get('processing', {}).get('hhs'), list)
-        separate_sessions = hhs_pool and not getattr(renderer, 'shared_session', False)
         parallel_waves = HamiltonHHSParallelInteractor().waves(operations, kinds, modules) if hhs_pool else ()
         processing_settings = [*modules.values(), *modules.get('hhs', {}).get('step_settings', {}).values()]
         report = {'action_reports': action_reports, 'channel_execution':channel_summary, 'constraint_resolutions':constraints, 'tip_load_id':d.tip_load_id, 'entrypoint': entrypoint, 'operation_kind': 'execution_batch',
@@ -210,9 +210,9 @@ class HamiltonExecutionBatchInteractor:
                   'simulation_fidelity': 'vendor_control_flow_only' if d.configuration['mode'] == 'simulation' else None, 'physical_transport': d.configuration['mode'] == 'physical' and (any(k in ('labware_move', 'magnetic_separation') for k in kinds) or any(m.get('loading') == 'robot_transport_simulation' for m in processing_settings)),
                   'sample_temperature_measured': False, 'position_measured': False,
                   'execution': 'not_submitted', 'feedback_scope': 'batch',
-                  'hhs_per_step_sessions': separate_sessions and any(k == 'hhs' and i not in {j for w in parallel_waves for j in w.indices} for i,k in enumerate(kinds)),
+                  'hhs_per_step_sessions': hhs_pool and any(k == 'hhs' and i not in {j for w in parallel_waves for j in w.indices} for i,k in enumerate(kinds)),
                   'hhs_parallel_waves': [[operations[i].intent.step_id for i in wave.indices] for wave in parallel_waves],
-                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (separate_sessions and k == 'hhs' and not parallel_waves)}
+                  'shared_sessions': sorted({'hig' if k == 'centrifuge' else k for k in modules if not (hhs_pool and k == 'hhs' and not parallel_waves)}
                                             | ({'hig'} if 'labware_move' in kinds else set()))}
         from ..native_actions import NativeActionContext
         native_actions = self.native_actions
@@ -221,6 +221,7 @@ class HamiltonExecutionBatchInteractor:
         report.update(native_actions.reports(contexts))
         report['simulation_clock'] = simulation_clock.report()
         if compilation:
+            report['bindings'] = binding_report
             report.update(compilation.report_values())
             report.update(d.preparer.tip_selection_report(compilation))
             if 'tip_methods' in d.configuration['execution']:
@@ -274,6 +275,8 @@ class HamiltonExecutionBatchInteractor:
                             'consumable_positions':deepcopy(d.tip_state.last_pickup_positions),
                             'operation_kind': 'execution_batch', 'member_step_ids': list(prepared.intent.member_step_ids),
                             'backend': deepcopy(result.evidence),
+                            **({'restart_candidate': {**result.evidence['restart_candidate'], 'attempt_id': attempt_id}}
+                               if outcome == 'unknown' and result.evidence.get('restart_candidate') else {}),
                             'feedback_scope': 'batch',
                             'requests': deepcopy(prepared.report['requests']),
                             **({'mounted_placement': deepcopy(prepared.report['mounted_placement'])}

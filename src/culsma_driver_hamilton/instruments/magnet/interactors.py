@@ -54,8 +54,7 @@ class HamiltonMagneticConfigurationInteractor:
                 raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_INVALID', 'Use a configured installation reference')
             HamiltonHardwareResolutionInteractor().resolve(configuration)
             return
-        if (configuration.get('execution_strategy')!='batch'
-                or configuration.get('motion') is not None
+        if (configuration.get('motion') is not None
                 or not isinstance(placement,dict)
                 or not {'carrier','site'}<=set(placement)
                 or set(placement)-{'carrier','site','definition_reference'}
@@ -116,8 +115,7 @@ class HamiltonMagneticInteractor:
             if device.configuration.get('simulation_clock') is not None:
                 raise MethodPreparationError('HAM_SIMULATION_CLOCK_INVALID', 'Accelerated native clock requires a VENUS simulation backend')
             return HamiltonLocalMagneticBatchInteractor(device).prepare(step_id,operations)
-        if (device.configuration.get('simulation_clock') is not None
-                or getattr(device.backend, 'batch_renderer', None) is not None):
+        if device.configuration.get('simulation_clock') is not None:
             return device.execution_batches.prepare(step_id, operations)
         if not any(getattr(op.intent,'capability',None)=='magnetic_separation'
                    or getattr(op.intent,'producer_step_id',None) is not None for op in operations):

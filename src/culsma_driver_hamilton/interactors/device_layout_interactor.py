@@ -8,7 +8,7 @@ from ..layout_models import HamiltonLayoutCatalogue
 
 class HamiltonDeviceLayoutInteractor:
     models = {model.model_id: model for model in HamiltonLayoutCatalogue.models}
-    shared_vessels = {'RGT_200ml_A00', 'RGT_CONT_60ML_BC_A00'}
+    shared_vessels = frozenset(m.model_id for m in HamiltonLayoutCatalogue.models if m.labware_kind == 'reservoir')
 
     def __init__(self, profile):
         self.profile = profile
@@ -77,6 +77,44 @@ class HamiltonDeviceLayoutInteractor:
         rows, columns = model.geometry
         names = (f'{chr(65 + row)}{column}' for column in range(1, columns + 1) for row in range(rows))
         return dict(zip(names, cls.positions(model.model_id), strict=True))
+
+
+class HamiltonAddressing:
+    """Resolve canonical OS positions and legacy native numeric addresses."""
+
+    @staticmethod
+    def native_position(well_positions, labware, well, *, plate_well=False, model=None):
+        from ..models import MethodPreparationError
+        mapping = (well_positions or {}).get(labware, {})
+        if well in mapping:
+            return mapping[well]
+        # A standalone native bundle can supply a model position directly.
+        if not mapping and not plate_well and model is not None:
+            if well in HamiltonDeviceLayoutInteractor.positions(model):
+                return well
+            raise MethodPreparationError('HAM_DEVICE_WELL_MAP_REQUIRED', well)
+        if plate_well or not well.isdigit() or mapping:
+            raise MethodPreparationError('HAM_DEVICE_WELL_MAP_REQUIRED', well)
+        return well
+
+    @classmethod
+    def resolve(cls, well_positions, binding, placements=None):
+        return cls.native_position(well_positions, binding.labware, binding.well,
+                                   model=(placements or {}).get(binding.labware, {}).get('model'),
+                                   plate_well=getattr(binding, 'carrier_position', None) is not None)
+
+    @staticmethod
+    def liquid_positions(model, mapping):
+        """Expose mapped plate wells and native vessel positions, independent of programs."""
+        positions = HamiltonDeviceLayoutInteractor.positions(model.model_id)
+        if model.labware_kind == 'plate':
+            aliases = {native: logical for logical, native in mapping.items()}
+            for native in positions:
+                if native in aliases:
+                    yield aliases[native], 'well'
+        elif model.labware_kind in ('tube', 'reservoir'):
+            for native in positions:
+                yield native, 'tube'
 
 
 class HamiltonConfiguredLayoutInteractor:

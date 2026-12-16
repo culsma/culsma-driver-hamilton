@@ -112,6 +112,8 @@ class VenusExecutionInteractor:
                             'volume_measured':False, 'actions':[], 'faults':[]}
                     receipt['final_run_state'] = state
                     receipt['stop_observed'] = state == 0
+                    if state == 0:
+                        receipt['stopped_steps'] = VenusRunProgress.stopped_steps(scoped_lines)
                     receipt['trace_sha256'] = sha256(content).hexdigest()
                     self.artifacts.save(request, receipt, content)
                     if state != 0:

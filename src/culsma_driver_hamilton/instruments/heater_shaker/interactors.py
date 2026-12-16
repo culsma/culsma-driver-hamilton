@@ -47,7 +47,7 @@ class HamiltonHeaterShakerConfigurationInteractor:
             value['labware'] = plates
             for plate in plates:
                 transport.validate(rows[plate], target)
-            if (configuration.get('execution_strategy') != 'batch' or configuration['layout']['schema'] != 'hamilton_layout_instances_v1'
+            if (configuration['layout']['schema'] != 'hamilton_layout_instances_v1'
                     or target.get('model') != 'ABg_96_VB_DWP_2200ul' or value['transport_endpoint'] in configuration['execution']['capacities_uL']
                     or target.get('native_angle_deg') != 0):
                 raise MethodPreparationError('HAM_HHS_TRANSPORT_ENDPOINT_REQUIRED', 'An unloaded native ABgene HHS endpoint is required')

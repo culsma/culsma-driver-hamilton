@@ -1515,6 +1515,9 @@ class HamiltonCytomatSimulationInteractor:
 
 
 class HamiltonLocalSimulationInteractor:
+    # Both persistent stations and isolated runs use HamiltonMethodDecodeInteractor.
+    # It decodes native processing in a method envelope, even for one operation.
+    processing_requires_native_batch = True
     supports_local_magnetic = True
     supports_local_cytomat_tubes = True
     supports_tip_loads = True

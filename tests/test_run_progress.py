@@ -102,3 +102,30 @@ def test_move_detail_and_malformed_trace_do_not_claim_success():
             'labware': 'Test A', 'source': 'E4', 'destination': 'E3'}}]})
     assert result['completed_count'] == 0
     assert result['current_steps'][0]['detail'] == 'Test A: E4 → E3'
+
+
+def test_stopped_block_proposes_only_closed_groups_for_review():
+    lines = [trace('[CULSMA_BATCH] STEP_' + step) for step in
+             ('BEGIN a', 'BEGIN b', 'RETURNED b', 'RETURNED a', 'BEGIN c')]
+    blocks = VenusRunProgress.stopped_steps(lines)
+    assert blocks == {'returned': ['a', 'b'], 'interrupted': ['c']}
+    receipt = {'stopped_steps': blocks, 'stop_observed': True, 'start_requests': 1,
+               'diagnostic': 'VENUS_METHOD_ABORTED', 'final_run_state': 0, 'trace_sha256': 'a'*64}
+    report = {'requests': [{'step_id': step, 'kind': 'transfer'} for step in 'abc'],
+              'member_step_ids': list('abc')}
+    review = HamiltonRunProgressInteractor.proposed_restart(receipt, report)
+    assert review['returned_step_ids'] == ['a', 'b'] and review['interrupted_step_ids'] == ['c']
+    for change in ({'stop_observed':False}, {'start_requests':2}, {'final_run_state':1},
+                   {'diagnostic':'VENUS_COMPLETION_UNCONFIRMED'},
+                   {'stopped_steps':{'returned':['b'], 'interrupted':['c']}}):
+        assert HamiltonRunProgressInteractor.proposed_restart({**receipt, **change}, report) is None
+
+
+@pytest.mark.parametrize('steps', [
+    ('BEGIN a', 'BEGIN b', 'RETURNED b'),
+    ('BEGIN a', 'RETURNED a', 'BEGIN a'),
+    ('BEGIN a', 'RETURNED b', 'BEGIN c'),
+    ('BEGIN a', 'RETURNED a', 'BEGIN b', 'RETURNED b'),
+])
+def test_unresolved_or_malformed_trace_cannot_choose_a_step(steps):
+    assert VenusRunProgress.stopped_steps([trace('[CULSMA_BATCH] STEP_' + s) for s in steps]) is None

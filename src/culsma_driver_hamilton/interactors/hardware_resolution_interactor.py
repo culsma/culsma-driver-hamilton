@@ -64,13 +64,11 @@ class HamiltonHardwareResolutionInteractor:
         lift = geometry.offset_mm[2] if geometry else installation['plate_lift_mm']
         if (layout.get('schema') != 'hamilton_layout_instances_v1'
                 or 'diagram' not in layout['layout']
-                or configuration.get('execution_strategy') != 'batch'
                 or configuration.get('motion') is not None
                 or home == endpoint or type(lift) not in (int, float) or not isfinite(lift) or lift <= 0
                 or magnet.get('execution') != 'venus_simulation'
                 or endpoint in configuration.get('well_positions', {})
-                or endpoint in configuration['execution'].get('capacities_uL', {})
-                or any(b.get('labware') == endpoint for b in configuration['bindings'].values())):
+                or endpoint in configuration['execution'].get('capacities_uL', {})):
             raise MethodPreparationError('HAM_HARDWARE_INSTALLATION_INVALID', installation_id)
         rows = {row['id']: row for row in layout['layout']['objects']}
         from .processing_labware_interactor import HamiltonProcessingLabwareInteractor

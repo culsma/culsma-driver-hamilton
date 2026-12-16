@@ -20,8 +20,7 @@ class HamiltonCytomatTubeConfigurationInteractor:
         if isinstance(settings, dict):
             settings = HamiltonProcessingLabwareInteractor().resolve(
                 configuration, settings, 'HAM_CYTOMAT_TUBE_HOLDER_INVALID', tubes=True)
-        if (configuration.get("execution_strategy", "stepwise") != "stepwise"
-                or not isinstance(settings, dict)
+        if (not isinstance(settings, dict)
                 or set(settings) != {"module_id", "labware", "holder_positions"}
                 or not isinstance(settings["module_id"], str) or not settings["module_id"]
                 or not isinstance(settings["holder_positions"], list)
@@ -29,7 +28,7 @@ class HamiltonCytomatTubeConfigurationInteractor:
                 or any(not isinstance(group, list) or not group or
                        any(not isinstance(well, str) for well in group)
                        for group in settings["holder_positions"])):
-            raise MethodPreparationError("HAM_CYTOMAT_TUBE_CONFIGURATION_INVALID", "Local stepwise tube-holder fixture required")
+            raise MethodPreparationError("HAM_CYTOMAT_TUBE_CONFIGURATION_INVALID", "Local tube-holder fixture required")
         positions = [well for group in settings["holder_positions"] for well in group]
         owner = HamiltonProcessingLabwareInteractor()
         from culsma_driver_hamilton.interactors.device_layout_interactor import HamiltonDeviceLayoutInteractor

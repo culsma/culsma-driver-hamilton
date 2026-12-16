@@ -7,11 +7,12 @@ from culsma_driver_hamilton.instruments.pipetting.actions import hsl_string
 
 class HamiltonSimulationClockInteractor:
     def __init__(self, configuration):
+        from .processing_interactor import HamiltonProcessingConfigurationInteractor
         setting = configuration.get('simulation_clock')
         self.maximum = None
         if setting is not None:
             if (configuration.get('mode') not in ('simulation', 'physical')
-                    or (configuration.get('mode') == 'simulation' and configuration.get('execution_strategy') != 'batch')
+                    or (configuration.get('mode') == 'simulation' and not HamiltonProcessingConfigurationInteractor.can_compose_method(configuration))
                     or not isinstance(setting, dict)
                     or set(setting) != {'mode', 'max_wait_seconds'}
                     or setting['mode'] != 'accelerated'

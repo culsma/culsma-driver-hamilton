@@ -46,6 +46,10 @@ class HamiltonProfiledDeviceExecutionInteractor(HamiltonProfileMethodContext, Ha
         super().__init__(*args, **kwargs)
         self.station_configuration = deepcopy(self.configuration)
 
+    def describe_layout(self):
+        from culsma_os.system.layout.catalogue import SystemLayout
+        return tuple(SystemLayout.read_position(row) for row in self.describe_workspace()['locations'])
+
     def configure_simulation_loading(self, request):
         """Optional OS loading port; no preparation data is inferred from actions."""
         configure = getattr(self.backend, 'configure_loading', None)

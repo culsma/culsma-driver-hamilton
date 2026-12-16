@@ -18,7 +18,7 @@ class HamiltonDeviceSetupInteractor:
         """One identity for execution and offline workspace checks; no secret values."""
         from hashlib import sha256
         import json
-        public = {k: v for k, v in configuration.items() if k not in ('agent', 'execution_selection')}
+        public = {k: v for k, v in configuration.items() if k not in ('agent', 'execution_selection', 'execution_strategy', 'bindings')}
         from ..repositories.hardware_profiles import FileHamiltonHardwareProfileRepository
         profiles = FileHamiltonHardwareProfileRepository()
         public['hardware_profile_index_sha256'] = profiles.index_sha256
@@ -32,11 +32,15 @@ class HamiltonDeviceSetupInteractor:
         return self.validate(value)
 
     def validate(self, value):
-        fields = {'schema','device_id','mode','layout','execution','bindings','well_positions'}
-        if (not isinstance(value,dict) or not fields <= set(value) or set(value) - fields - {'processing','motion','execution_strategy','simulation_clock','execution_selection','hardware_profiles','agent','venus','pipetting_backend'} or value['schema'] != 'culsma_hamilton_device_v1'
+        # These historical device keys have no role in a run. Discard them before
+        # validation, resource resolution or versioning, without editing the saved file.
+        if isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k not in ('bindings', 'execution_strategy')}
+        fields = {'schema','device_id','mode','layout','execution','well_positions'}
+        if (not isinstance(value,dict) or not fields <= set(value) or set(value) - fields - {'processing','motion','simulation_clock','execution_selection','hardware_profiles','agent','venus','pipetting_backend'} or value['schema'] != 'culsma_hamilton_device_v1'
                 or value['mode'] not in ('simulation','physical')
                 or not isinstance(value['device_id'],str) or not value['device_id']
-                or any(not isinstance(value[key],dict) for key in ('layout','execution','bindings','well_positions'))
+                or any(not isinstance(value[key],dict) for key in ('layout','execution','well_positions'))
                 or any(not isinstance(value.get(key, {}), dict) for key in ('agent', 'venus'))):
             raise MethodPreparationError('HAM_DEVICE_CONFIGURATION_INVALID','Explicit Hamilton device configuration required')
         if value.get('pipetting_backend', 'venus_sdk') != 'venus_sdk':
@@ -45,10 +49,8 @@ class HamiltonDeviceSetupInteractor:
         if selection is not None and (not isinstance(selection, dict) or set(selection) != {'mode', 'simulator'}
                 or selection['mode'] != value['mode']
                 or (value['mode'] == 'physical' and selection['simulator'] is not None)
-                or (value['mode'] == 'simulation' and selection['simulator'] not in ('venus', 'local_model', 'python_sdk'))):
+                or (value['mode'] == 'simulation' and selection['simulator'] not in ('venus', 'local_model'))):
             raise MethodPreparationError('HAM_EXECUTION_SELECTION_INVALID', 'OS selection and device mode must agree')
-        if value.get('execution_strategy', 'stepwise') not in ('stepwise', 'batch'):
-            raise MethodPreparationError('HAM_EXECUTION_STRATEGY_INVALID', 'Use stepwise or batch')
         from .simulation_clock_interactor import HamiltonSimulationClockInteractor
         HamiltonSimulationClockInteractor(value)
         models = {m.model_id:m for m in HamiltonLayoutCatalogue.models}
@@ -104,15 +106,6 @@ class HamiltonDeviceSetupInteractor:
                 well_positions.setdefault(name, mapping)
         value = {**value, 'execution': {**value['execution'], 'capacities_uL': capacities},
                  'well_positions': well_positions}
-        for allocation, address in value['bindings'].items():
-            if (not isinstance(allocation,str) or not allocation or not isinstance(address,dict)
-                    or set(address) != {'labware','well'}
-                    or any(not isinstance(v,str) or not v for v in address.values())):
-                raise MethodPreparationError('HAM_DEVICE_BINDING_INVALID','Allocation identities and canonical addresses required')
-            labware = placements.get(address['labware'],{})
-            model = models.get(labware.get('model'))
-            if model is None or address['labware'] not in capacities or type(capacities[address['labware']]) not in (int,float):
-                raise MethodPreparationError('HAM_DEVICE_BINDING_INVALID',address['labware'])
         for name, mapping in value['well_positions'].items():
             model = models.get(placements.get(name,{}).get('model'))
             if model is None or model.geometry is None or not isinstance(mapping,dict):
