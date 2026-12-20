@@ -499,3 +499,23 @@ def test_simulation_loading_publishes_all_rack_methods(tmp_path):
     compatibility, state = HamiltonTransferSimulationInteractor().loadout(loaded)
     assert set(compatibility.tip_methods) == {'small_stock','large_stock'}
     assert len(state.available_tips) == 18
+
+
+@pytest.mark.parametrize("requirement, status", [("aseptic", "partial"), ("spread", "unmet")])
+def test_incomplete_methods_are_not_execution_capabilities(tmp_path, requirement, status):
+    pytest.importorskip("culsma_os")
+    from culsma_driver_hamilton.integrations.culsma_os.interactors.configuration_snapshot import HamiltonConfigurationSnapshotInteractor
+    from culsma_driver_hamilton.instruments.pipetting.planning import HamiltonTransferTranslator
+    from culsma_os.device_manager.instruments.pipetting.interactors import PipettingCapabilityInteractor
+
+    device, _, _ = mixed_device(tmp_path)
+    snapshot = HamiltonConfigurationSnapshotInteractor().describe(device.configuration, device.layout_profile)
+    request = replace(transfer_intent('test', 50), requirements=(requirement,))
+    translator = HamiltonTransferTranslator()
+    assert translator.resolve_constraints(request)[0].status == status
+    with pytest.raises(ValueError, match="TRANSFER_CONSTRAINT_UNSUPPORTED"):
+        PipettingCapabilityInteractor().require_supported(request.requirements, snapshot)
+    with pytest.raises(DriverPlanningError) as error:
+        translator.prepare(request, None)
+    assert error.value.code == "DRV_HAM_SEMANTICS_UNSUPPORTED"
+    assert translator.resolve_constraints(replace(request, requirements=())) == ()

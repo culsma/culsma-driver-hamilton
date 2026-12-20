@@ -134,6 +134,10 @@ class HamiltonTransferConstraintResolution:
     method: str
     limitation: str
 
+    @property
+    def fulfilled(self) -> bool:
+        return self.status == 'met'
+
 
 @dataclass(frozen=True)
 class HamiltonTransferPayload:

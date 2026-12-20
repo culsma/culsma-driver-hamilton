@@ -30,20 +30,24 @@ class HamiltonTransferTranslator(
         self.tip_selector = tip_selector if tip_selector is not None else TipSelector()
         self.tip_lifecycle = tip_lifecycle if tip_lifecycle is not None else TipLifecycle()
 
-    accepted_requirements = ('spread', 'aseptic')
+    constraint_methods = {
+        'spread': HamiltonTransferConstraintResolution('spread', 'unmet', 'dispense_at_configured_location',
+            'The requested volume is delivered; no surface spreading or uniform coverage is performed.'),
+        'aseptic': HamiltonTransferConstraintResolution('aseptic', 'partial', 'fresh_tip_per_stroke',
+            'Fresh tips reduce carryover; this does not establish sterile conditions.'),
+    }
+    accepted_requirements = tuple(constraint_methods)
+
+    @classmethod
+    def supported_requirements(cls):
+        return tuple(name for name, result in cls.constraint_methods.items() if result.fulfilled)
 
     def resolve_constraints(self, intent):
         if (intent.constraint_options or intent.environment_requirements
-                or any(value not in self.accepted_requirements for value in intent.requirements)):
+                or any(value not in self.constraint_methods for value in intent.requirements)):
             raise DriverPlanningError('DRV_HAM_SEMANTICS_UNSUPPORTED',
                 'No execution policy is defined for these transfer conditions', intent)
-        choices = {
-            'aseptic': HamiltonTransferConstraintResolution('aseptic', 'partial', 'fresh_tip_per_stroke',
-                'Fresh tips reduce carryover; this does not establish sterile conditions.'),
-            'spread': HamiltonTransferConstraintResolution('spread', 'unmet', 'dispense_at_configured_location',
-                'The requested volume is delivered; no surface spreading or uniform coverage is performed.'),
-        }
-        return tuple(choices[name] for name in dict.fromkeys(intent.requirements))
+        return tuple(self.constraint_methods[name] for name in dict.fromkeys(intent.requirements))
 
     def resolved_volume(self, value, quantum, intent):
         """Recover device-grid values within four binary-float ULPs only.
@@ -109,6 +113,9 @@ class HamiltonTransferTranslator(
         self, intent: TransferIntent, context: HamiltonDeviceContext
     ) -> TransferPlan[HamiltonTransferPayload]:
         resolutions = self.resolve_constraints(intent)
+        for resolution in resolutions:
+            if not resolution.fulfilled:
+                raise DriverPlanningError('DRV_HAM_SEMANTICS_UNSUPPORTED', resolution.limitation, intent)
         bindings = {b.reference: b.position for b in context.bindings}
         for ref in (intent.target, *(a.source for a in intent.aliquots)):
             if ref not in bindings:

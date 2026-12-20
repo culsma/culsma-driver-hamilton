@@ -63,7 +63,7 @@ class HamiltonConfigurationSnapshotInteractor:
             HamiltonDeviceLayoutInteractor(profile).geometries(configuration['layout']), 1,
             capabilities,
             ExecutionFeedbackCapabilities(('operation', 'batch')),
-            transfer_requirements=HamiltonTransferTranslator.accepted_requirements,
+            transfer_requirements=HamiltonTransferTranslator.supported_requirements(),
             supports_transfer=True, setup_required=True, simulation_scope=self.simulation_scope,
             motion_capabilities=HamiltonMotionConfigurationInteractor().capabilities(configuration),
             instrument_drivers=drivers,
