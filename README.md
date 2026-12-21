@@ -14,6 +14,10 @@ See the [instrument boundaries and CLI contract](../culsma-design/architecture/a
 
 ## Installation
 
+The 0.1.4rc2 candidate targets Culsma OS 0.2.4rc8 with Culsma 1.0.13rc1.
+Use the wheel listed in the OS candidate manifest for desktop builds. The
+standalone package keeps its existing language compatibility range.
+
 Build with `python -m build` and install the resulting wheel in the OS Python environment. Install Hamilton VENUS and the libraries for each instrument separately. Commission the deck, labware, loading and hardware profiles in OS before preparing a run. Operator-supplied layouts and methods can contain site-specific data.
 
 | Capability | Station dependency |

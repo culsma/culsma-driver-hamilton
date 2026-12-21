@@ -1,3 +1,4 @@
+include CHANGELOG.md
 include tools/import_sdk_pipetting.py
 include tools/vantage_traverse.hsl.in
 include tools/import_sdk_station.py
