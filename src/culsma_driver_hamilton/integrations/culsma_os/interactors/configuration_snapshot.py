@@ -55,6 +55,12 @@ class HamiltonConfigurationSnapshotInteractor:
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         stock = HamiltonTipInventoryInteractor().initial_stock(configuration)
         resources = {(rack or tip_resource): len(positions) for rack, positions in stock.items()}
+        details = {}
+        if hasattr(DeviceConfigurationSnapshot, 'transfer_limitations'):
+            from culsma_os.device_manager.models import LimitationStatus, TransferLimitation
+            details['transfer_limitations'] = tuple(
+                TransferLimitation(row.requirement, LimitationStatus(row.status), row.limitation)
+                for row in HamiltonTransferTranslator.constraint_methods.values() if not row.fulfilled)
         return DeviceConfigurationSnapshot(
             configuration['device_id'], mode,
             HamiltonDeviceSetupInteractor.configuration_revision(configuration),
@@ -63,7 +69,7 @@ class HamiltonConfigurationSnapshotInteractor:
             HamiltonDeviceLayoutInteractor(profile).geometries(configuration['layout']), 1,
             capabilities,
             ExecutionFeedbackCapabilities(('operation', 'batch')),
-            transfer_requirements=HamiltonTransferTranslator.supported_requirements(),
+            transfer_requirements=HamiltonTransferTranslator.supported_requirements(), **details,
             supports_transfer=True, setup_required=True, simulation_scope=self.simulation_scope,
             motion_capabilities=HamiltonMotionConfigurationInteractor().capabilities(configuration),
             instrument_drivers=drivers,
