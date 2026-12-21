@@ -1,4 +1,5 @@
 """Named device arguments and statement-local Transfer action expansion."""
+from .tips.models import TipDisposal
 
 from decimal import Decimal
 from math import isfinite
@@ -126,6 +127,9 @@ class HamiltonTransferFragmentInteractor:
                 raise MethodPreparationError(
                     "HAM_HSL_VOLUME_INVALID", "Stroke violates device volume resolution"
                 )
+            returning = profile.tip_disposal is TipDisposal.RETURN_TO_ORIGIN
+            destination = profile.tip_positions[stroke.tip_index] if returning else profile.waste_position
+            origin_field = 'profile.tip_positions[stroke.tip_index]' if returning else 'profile.waste_position'
             for label, position, origin in (
                 ("source", stroke.source, "stroke.source"),
                 ("target", stroke.target, "stroke.target"),
@@ -134,7 +138,7 @@ class HamiltonTransferFragmentInteractor:
                     profile.tip_positions[stroke.tip_index],
                     "profile.tip_positions[stroke.tip_index]",
                 ),
-                ("waste", profile.waste_position, "profile.waste_position"),
+                ("waste", destination, origin_field),
             ):
                 sequences.append(
                     HamiltonSequenceBinding(f"{label}{index}", index, position, origin)
@@ -287,12 +291,12 @@ class HamiltonTransferFragmentInteractor:
                         "wasteSequence": (
                             f"waste{index}",
                             "reference",
-                            "profile.waste_position",
+                            origin_field,
                         ),
                         "useDefaultWaste": (
                             0,
                             "number",
-                            "profile:explicit-waste-sequence",
+                            "profile:return-to-origin" if returning else "profile:explicit-waste-sequence",
                         ),
                     },
                 ),

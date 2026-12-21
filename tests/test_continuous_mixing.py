@@ -349,3 +349,95 @@ def test_mixing_simulator_owns_height_verification_and_rejects_tampering(detecte
     ambiguous = SimpleNamespace(aspiration_methods=(rule, rule))
     with pytest.raises(SimulationError, match='ASPIRATION_PROFILE_INVALID'):
         resolver.resolve(action, state, ambiguous)
+
+
+@pytest.mark.parametrize('disposal,expected', [('discard', 1), ('return_to_origin', 0)])
+def test_count_confirmed_waste_for_two_shared_tip_batches(tmp_path, disposal, expected):
+    from culsma_driver_hamilton.instruments.pipetting.tips.models import TipAction
+    device, backend, bindings = mixed_device(tmp_path, disposal=disposal)
+    discarded = 0
+    for batch in range(2):
+        members = tuple(SimpleNamespace(intent=transfer_intent(f'mix{batch}_{i}', 150, mix=True),
+                                        bindings=bindings, description={}) for i in range(5))
+        plan = device.prepare_batch(f'batch{batch}', members)
+        result = device.execute(plan, f'attempt{batch}')
+        assert result['outcome'] == 'completed', result
+        assert result['consumed_resources'] == {'large_stock': 1}
+        events = result['payload']['backend']['action_results']
+        eject, = [e for e in events if e['kind'] == TipAction.EJECT and e['status'] == 'returned']
+        waste = backend.repository.load()['state']['waste_positions']
+        discarded += int(eject['location'] in waste)
+        assert discarded == (batch + 1) * expected
+
+
+def test_return_to_origin_is_not_staging_or_fresh_stock(tmp_path):
+    device, backend, bindings = mixed_device(tmp_path, disposal='return_to_origin')
+    for index in ('1', '2'):
+        plan = device.prepare(transfer_intent('use' + index, 5), bindings)
+        result = device.execute(plan, 'use' + index)
+        assert result['outcome'] == 'completed', result
+        assert result['consumed_resources'] == {'small_stock': 1}
+        payload = result['payload']
+        assert payload['returned_tip_positions'] == payload['consumable_positions'] == {'small_stock': [index]}
+        assert 'small_stock/' + index not in device.remaining_tip_positions()
+        assert 'small_stock/' + index not in backend.repository.load()['state']['available_tips']
+
+
+def test_continuous_mix_returns_only_once_after_final_cycle():
+    result = compile_mix(mutate=lambda p, l, e, b: e['pipetting'].update(tip_disposal='return_to_origin'))
+    profile, decoded, state = model(result)
+    state.waste_positions = ['culsma_waste/1']
+    events = [HamiltonTransferSimulationInteractor().apply(a, state, profile) for a in decoded.actions]
+    assert [a['location'] for a in events if a.get('returned_to_origin')] == state.used_tips
+    assert len(state.used_tips) == 1
+    assert not state.available_tips and not state.tip_attached
+    assert not state.returned_tip_origins
+
+
+def test_batch_returns_only_confirmed_ejections_at_the_original_position(tmp_path):
+    from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+    device, _, bindings = mixed_device(tmp_path, disposal='return_to_origin')
+    operations = tuple(SimpleNamespace(intent=transfer_intent(f'mix{i}', 150, mix=True),
+                                       bindings=bindings, description={}) for i in range(5))
+    plan = device.prepare_batch('batch', operations)
+    selections = plan.report['tip_selections']
+    expected = {'large_stock': ['1']}
+    inventory = HamiltonTipInventoryInteractor()
+    contract = json.loads(next(a.content for a in plan.artifacts if a.name == 'pipetting-monitoring.json'))
+    assert contract['enabled']
+    eject, = [a for a in contract['actions'] if a['action'] == 'tip_eject']
+    def confirmed(**changes):
+        row = {**eject, 'main_error': 0, **changes}
+        return inventory.confirmed_returns(selections, expected, {'physical_receipt': {'pipetting': {'actions': [row]}}})
+    assert confirmed() == expected
+    assert not confirmed(main_error=1)
+    assert not confirmed(main_error=False)
+    assert not inventory.confirmed_returns(selections, expected, {'pipetting': {
+        'status': 'invalid', 'actions': [{**eject, 'main_error': 0}]}})
+    assert not confirmed(position='2')
+    assert not confirmed(step_id='mix0')
+    assert not confirmed(stroke_id=eject['stroke_id'] + ':stage')
+    result = device.execute(plan, 'one')
+    assert result['outcome'] == 'completed', result
+    assert result['payload']['returned_tip_positions'] == expected
+    assert result['consumed_resources'] == {'large_stock': 1}
+
+
+def test_tip_disposal_is_typed_for_configuration_and_direct_profile_updates():
+    from enum import StrEnum
+    from culsma_driver_hamilton.instruments.pipetting.tips.models import TipDisposal
+    from culsma_driver_hamilton.models import MethodPreparationError
+
+    class Other(StrEnum):
+        DISCARD = 'discard'
+
+    default = compile_mix().profile
+    assert default.tip_disposal is TipDisposal.DISCARD
+    changed = replace(default, tip_disposal='return_to_origin')
+    assert changed.tip_disposal is TipDisposal.RETURN_TO_ORIGIN
+    for value in (Other.DISCARD, 'unknown', None, []):
+        with pytest.raises(MethodPreparationError) as error:
+            replace(default, tip_disposal=value)
+        assert error.value.code == 'HAM_TIP_POLICY_UNSUPPORTED'
+    with pytest.raises(MethodPreparationError, match='Unknown tip disposal'):
+        compile_mix(mutate=lambda p, l, e, b: e['pipetting'].update(tip_disposal='unknown'))

@@ -3,6 +3,7 @@
 This component owns no database, device backend or OS scheduling policy.
 """
 from copy import deepcopy
+from .models import TipDisposal
 from hashlib import sha256
 import json
 from culsma_driver_hamilton.models import MethodPreparationError
@@ -21,6 +22,7 @@ class HamiltonTipState:
         self.position_consumption = {}
         self.blocked_positions = set()
         self.last_pickup_positions = {}
+        self.last_returned_positions = {}
         self.tip_load_ids = {}
         self.tip_positions = list(self.configuration['execution']['tips']['available_positions'])
 
@@ -51,12 +53,16 @@ class HamiltonTipState:
 
     def record_tip_consumption(self, prepared, outcome, count, evidence):
         self.last_pickup_positions = {}
+        self.last_returned_positions = {}
         if 'tip_selections' not in prepared.report:
             self.next_tip_index += count
             return {self.tip_resource: count} if count else {}
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         receipts = HamiltonTipInventoryInteractor().confirmed_pickups(prepared.report['tip_selections'], outcome, evidence)
         self.last_pickup_positions = HamiltonTipInventoryInteractor().pickup_positions(receipts)
+        if prepared.report.get('tip_disposal') == TipDisposal.RETURN_TO_ORIGIN:
+            self.last_returned_positions = HamiltonTipInventoryInteractor().confirmed_returns(
+                prepared.report['tip_selections'], self.last_pickup_positions, evidence)
         confirmed = {}
         for row in receipts:
             confirmed[row['rack']] = confirmed.get(row['rack'], 0) + 1
@@ -66,6 +72,12 @@ class HamiltonTipState:
             self.position_consumption[rack] = self.position_consumption.get(rack, 0) + used
         self.next_tip_index += sum(confirmed.values())
         return confirmed
+
+    def receipt_positions(self):
+        fields = {'consumable_positions': deepcopy(self.last_pickup_positions)}
+        if self.last_returned_positions:
+            fields['returned_tip_positions'] = deepcopy(self.last_returned_positions)
+        return fields
 
     def restore_supply_loads(self, loads):
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor

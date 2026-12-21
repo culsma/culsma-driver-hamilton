@@ -1189,7 +1189,11 @@ class HamiltonTransferSimulationInteractor:
             if (not state.tip_attached or held or (not returned and action.location not in state.waste_positions)
                     or (returned and action.location in state.available_tips)):
                 raise SimulationError('HAM_LOCAL_EJECT_INVALID')
-            if returned:
+            if returned and action.location == state.tip_identity:
+                # A spent tip at its own origin is occupied, never a new pickup candidate.
+                evidence['returned_to_origin'] = True
+            elif returned:
+                # A staging move transfers an unused tip to a different support.
                 state.available_tips.append(action.location)
                 state.returned_tip_origins[action.location] = state.tip_identity or action.location
             state.tip_attached = False

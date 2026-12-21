@@ -1,4 +1,5 @@
 """Prepare one complete offline transfer method from OS-issued resolved identities."""
+from .tips.models import TipDisposal, TipSelection
 from culsma_driver_hamilton.diagnostics.definitions import HamiltonDiagnosticCode
 from culsma_driver_hamilton.diagnostics.reporting import HamiltonDiagnostics
 from culsma_driver_hamilton.instruments.pipetting.tips.selection import TipSelector
@@ -96,7 +97,7 @@ class HamiltonProgramBundleInteractor:
         tips = self.fields(execution['tips'], {'labware','available_positions'}, 'HAM_BUNDLE_TIPS_INVALID')
         from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
         tip_addresses = HamiltonTipInventoryInteractor().addresses(tips)
-        pipetting = self.fields(execution['pipetting'], {'aspiration_height_mm','dispense_height_mm','channel_use','dispense_mode'} | ({'monitoring','mix_with_dispense_tip','emptying_methods'} & execution['pipetting'].keys()), 'HAM_BUNDLE_PIPETTING_INVALID')
+        pipetting = self.fields(execution['pipetting'], {'aspiration_height_mm','dispense_height_mm','channel_use','dispense_mode'} | ({'monitoring','mix_with_dispense_tip','emptying_methods','tip_disposal'} & execution['pipetting'].keys()), 'HAM_BUNDLE_PIPETTING_INVALID')
         monitoring = PipettingMonitoring.parse(pipetting.get('monitoring'))
         required_positions = {(b['labware'], b['position']) for b in bindings if 'position' in b}
         required_positions.update(tip_addresses)
@@ -127,7 +128,10 @@ class HamiltonProgramBundleInteractor:
             self.layout.waste_position(candidate, execution['waste']),
             pipetting['aspiration_height_mm'], pipetting['dispense_height_mm'], pipetting['channel_use'],
             pipetting['dispense_mode'], (), contract, monitoring, pipetting.get('mix_with_dispense_tip', False))
-        profile = replace(profile, available_channels=capability['available'])
+        profile = replace(profile, available_channels=capability['available'],
+                          tip_disposal=pipetting.get('tip_disposal', TipDisposal.DISCARD))
+        if profile.tip_disposal is TipDisposal.RETURN_TO_ORIGIN:
+            profile = replace(profile, monitoring=replace(monitoring, native_results=True))
         if program.get('channel_batches'):
             from culsma_driver_hamilton.instruments.pipetting.multichannel import HamiltonMultichannel
             capability = HamiltonMultichannel().channels({'execution': execution})
@@ -199,21 +203,30 @@ class HamiltonProgramBundleInteractor:
                 position = result.profile.tip_positions[stroke.tip_index]
                 if stroke.pickup:
                     owners.setdefault(position.labware_id, []).append(plan.step_id)
+                if not context.tip_capabilities and result.profile.tip_disposal is TipDisposal.DISCARD:
+                    continue
+                selection = TipSelection(plan.step_id, stroke.action_id, position.labware_id,
+                                         position.position, stroke.pickup, stroke.eject)
                 if not context.tip_capabilities:
+                    if selection.rack != result.profile.tip_resource_id:
+                        raise MethodPreparationError('HAM_TIP_POLICY_UNSUPPORTED', 'Multiple racks require rack-specific inventory')
+                    selections.append(asdict(selection))
+                    if selection.pickup:
+                        resources[selection.rack] = resources.get(selection.rack, 0) + 1
                     continue
                 tip = context.tip_capabilities[stroke.tip_index]
-                selections.append(dict(step_id=plan.step_id, action_id=stroke.action_id,
+                selections.append(dict(**asdict(selection),
                     aliquot_index=stroke.aliquot_index, volume_uL=stroke.volume_uL, model=tip.model,
-                    rack=position.labware_id, position=position.position, liquid_class=stroke.liquid_class,
-                    pickup=stroke.pickup, eject=stroke.eject,
+                    liquid_class=stroke.liquid_class,
                     volume_range=dict(minimum_uL=tip.minimum_uL, maximum_uL=tip.maximum_uL,
                                       minimum_policy='warning',
                                       capacity_uL=tip.capacity_uL,
                                       evidence=[asdict(item) for item in tip.range_evidence])))
                 if stroke.pickup:
                     resources[tip.resource_id] = resources.get(tip.resource_id, 0) + 1
-        if not context.tip_capabilities:
-            return {'warnings': warnings, 'resource_step_ids': owners}
+        disposal = result.profile.tip_disposal.value
+        if not context.tip_capabilities and not selections:
+            return {'warnings': warnings, 'resource_step_ids': owners, 'tip_disposal': disposal}
         from .tips.inventory import HamiltonTipInventoryInteractor
-        return {'tip_selections': selections, 'tip_resource_requirements': resources, 'resource_step_ids': owners,
+        return {'tip_disposal': disposal, 'tip_selections': selections, 'tip_resource_requirements': resources, 'resource_step_ids': owners,
                 'resource_positions': HamiltonTipInventoryInteractor().pickup_positions(selections), 'warnings': warnings}

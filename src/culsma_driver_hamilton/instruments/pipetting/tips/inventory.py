@@ -1,5 +1,6 @@
 """Resolve an ordered tip pool to distinct installed native addresses."""
 from culsma_driver_hamilton.models import MethodPreparationError
+from .models import TipAction
 
 
 class HamiltonTipInventoryInteractor:
@@ -110,21 +111,49 @@ class HamiltonTipInventoryInteractor:
                 remaining.append(f'{rack}/{position}')
         return remaining
 
+    @staticmethod
+    def confirmed_actions(evidence, action: TipAction):
+        """Keep native identities and local locations distinct at the receipt boundary."""
+        native = evidence.get('physical_receipt') or evidence.get('simulation_receipt') or evidence
+        monitoring = native.get('pipetting', {})
+        if monitoring.get('status') == 'invalid':
+            return (), set()
+        rows = tuple(row for row in monitoring.get('actions', ())
+                     if row.get('action') == action and type(row.get('main_error')) is int
+                     and row['main_error'] == 0)
+        local = set()
+        if evidence.get('source') == 'local_model':
+            for row in evidence.get('action_results', ()):
+                if row.get('kind') != action or row.get('status') != 'returned':
+                    continue
+                confirmed = (row.get('fresh_tip', True) if action is TipAction.PICKUP
+                             else row.get('returned_to_origin'))
+                if confirmed is True:
+                    local.add(row.get('location'))
+        return rows, local
+
     def confirmed_pickups(self, selections, outcome, evidence):
         """Use identity-bearing receipts; an aggregate count cannot identify racks."""
         planned = [row for row in selections if row['pickup']]
         if outcome == 'completed':
             return planned
-        native = evidence.get('physical_receipt') or evidence.get('simulation_receipt') or evidence
-        returned = {(row.get('step_id'), row.get('stroke_id'))
-                    for row in native.get('pipetting', {}).get('actions', [])
-                    if row.get('action') == 'tip_pickup' and row.get('main_error') == 0}
-        local = {(row.get('location')) for row in evidence.get('action_results', [])
-                 if row.get('kind') == 'tip_pickup' and row.get('status') == 'returned'
-                 and row.get('fresh_tip', True)} if evidence.get('source') == 'local_model' else set()
+        rows, local = self.confirmed_actions(evidence, TipAction.PICKUP)
+        returned = {(row.get('step_id'), row.get('stroke_id')) for row in rows}
         return [row for row in planned if (row['step_id'], row['action_id']) in returned
                 or (row['step_id'], row['action_id'] + ':stage') in returned
                 or f"{row['rack']}/{row['position']}" in local]
+
+    def confirmed_returns(self, selections, pickups, evidence):
+        # The last stroke of a continuous mix owns the eject, the first owns the pickup.
+        rows, local = self.confirmed_actions(evidence, TipAction.EJECT)
+        ejected = {(a.get('step_id'), a.get('stroke_id'), a.get('labware'), a.get('position')) for a in rows}
+        returned = {}
+        for row in selections:
+            rack, position = row['rack'], row['position']
+            if (row['eject'] and position in pickups.get(rack, ())
+                    and ((row['step_id'], row['action_id'], rack, position) in ejected or f'{rack}/{position}' in local)):
+                returned.setdefault(rack, []).append(position)
+        return returned
 
     def validate_planned_pickups(self, planned, prepared_supports):
         """A planned pickup must exist in the support's declared physical load."""

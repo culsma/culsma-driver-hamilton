@@ -272,7 +272,7 @@ class HamiltonExecutionBatchInteractor:
                 'configuration_revision': d.revision,
                 'consumed_resources': consumed_resources,
                 'payload': {'constraint_resolutions':deepcopy(prepared.report.get('constraint_resolutions', [])),
-                            'consumable_positions':deepcopy(d.tip_state.last_pickup_positions),
+                            **d.tip_state.receipt_positions(),
                             'operation_kind': 'execution_batch', 'member_step_ids': list(prepared.intent.member_step_ids),
                             'backend': deepcopy(result.evidence),
                             **({'restart_candidate': {**result.evidence['restart_candidate'], 'attempt_id': attempt_id}}

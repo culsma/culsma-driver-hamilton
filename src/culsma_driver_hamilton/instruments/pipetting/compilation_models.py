@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from culsma_driver_hamilton.action_results import HamiltonModuleReport, ModuleReportCollection
 from typing import TYPE_CHECKING, Literal
+from .tips.models import TipDisposal
 from culsma.common.source import Span
 from culsma_driver_hamilton.operations import TransferIntent, TransferPlan
 from culsma_driver_hamilton.models import MethodArtifact
@@ -45,6 +46,10 @@ class HamiltonHslProfile:
     position_coordinates: tuple = ()
     channel_pitch_mm: float = 9.0
     shared_liquid_labwares: tuple[str, ...] = ()
+    tip_disposal: TipDisposal = TipDisposal.DISCARD
+
+    def __post_init__(self):
+        object.__setattr__(self, 'tip_disposal', TipDisposal.parse(self.tip_disposal))
 
 
 @dataclass(frozen=True)

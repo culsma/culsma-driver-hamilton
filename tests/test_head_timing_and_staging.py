@@ -77,6 +77,10 @@ def test_tip_staging_is_generated_before_head_pickup_and_moves_liquid_once(count
         assert float(state.vessels[f'target/{i}']['volume_uL']) == 50
     returned = [a for a in method.actions if dict(a.parameters).get('return_to_support')]
     assert len(returned) == count
+    # Staging and disposal both eject tips. Only the waste destination counts.
+    ejections = [a for a in method.actions if a.kind == 'tip_eject']
+    assert len(ejections) == 2 * count
+    assert sum(a.location in state.waste_positions for a in ejections) == count
     report = json.loads(next(a.content for a in result.artifacts if a.name=='head-selection.json'))
     assert report['choices'][0]['estimated_seconds'] is not None
     assert report['choices'][0]['basis'] == 'configured_full_call_estimates'

@@ -4,6 +4,39 @@ from enum import StrEnum
 from culsma_driver_hamilton.hardware_profile_models import HamiltonHardwareProfileRef
 
 
+class TipAction(StrEnum):
+    PICKUP = 'tip_pickup'
+    EJECT = 'tip_eject'
+
+
+class TipDisposal(StrEnum):
+    DISCARD = 'discard'
+    RETURN_TO_ORIGIN = 'return_to_origin'
+
+    @classmethod
+    def parse(cls, value):
+        from culsma_driver_hamilton.models import MethodPreparationError
+        if isinstance(value, cls):
+            return value
+        if type(value) is str:
+            try:
+                return cls(value)
+            except ValueError:
+                pass
+        raise MethodPreparationError('HAM_TIP_POLICY_UNSUPPORTED', 'Unknown tip disposal')
+
+
+@dataclass(frozen=True)
+class TipSelection:
+    """The common identity fields in both legacy and model-specific reports."""
+    step_id: str
+    action_id: str
+    rack: str
+    position: str
+    pickup: bool
+    eject: bool
+
+
 class VolumeRangeOrigin(StrEnum):
     MANUFACTURER_CHANNEL = 'manufacturer_channel'
     MANUFACTURER_TIP = 'manufacturer_tip'

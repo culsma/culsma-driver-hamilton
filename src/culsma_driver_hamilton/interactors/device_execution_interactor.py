@@ -1,5 +1,6 @@
 """Implement the existing operation-level device port; no OS runtime or scheduler."""
 from copy import copy, deepcopy
+from ..instruments.pipetting.tips.models import TipDisposal
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
@@ -293,6 +294,7 @@ class HamiltonDeviceExecutionInteractor:
                 'warnings':deepcopy(prepared.report.get('warnings', [])),
                 'resource_requirements':self.tip_requirements(prepared),
                 'resource_positions':deepcopy(prepared.report.get('resource_positions', {})),
+                'tip_disposal': prepared.report.get('tip_disposal', TipDisposal.DISCARD.value),
                 'artifact_hashes':{a.name:a.sha256 for a in prepared.artifacts},
                 'entrypoint':prepared.report['entrypoint'],'execution_status':'prepared'}
 
@@ -420,7 +422,7 @@ class HamiltonDeviceExecutionInteractor:
             outcome = 'unknown'
         consumed_resources = self.record_tip_consumption(prepared, outcome, count, result.evidence)
         payload = {'attempt_id':attempt_id,'backend':deepcopy(result.evidence),
-                   'consumable_positions':deepcopy(self.tip_state.last_pickup_positions),
+                   **self.tip_state.receipt_positions(),
                    'operation_kind': prepared.report.get('operation_kind', 'transfer')}
         if prepared.report.get('constraint_resolutions'):
             payload['constraint_resolutions'] = deepcopy(prepared.report['constraint_resolutions'])

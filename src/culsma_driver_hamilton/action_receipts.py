@@ -12,7 +12,7 @@ class ActionReceiptSource(Protocol):
 class ActionReceiptModules:
     # These fields belong to execution, never to an instrument's interpretation.
     reserved_fields = frozenset({'backend', 'preparation_report', 'reporting_errors',
-        'attempt_id', 'operation_kind', 'consumable_positions', 'constraint_resolutions',
+        'attempt_id', 'operation_kind', 'consumable_positions', 'returned_tip_positions', 'constraint_resolutions',
         'member_step_ids', 'feedback_scope', 'requests', 'mounted_placement'})
 
     def __init__(self, modules):

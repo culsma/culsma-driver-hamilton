@@ -175,7 +175,7 @@ def test_mix_cannot_be_split_to_fit_smaller_tip():
         build_program_bundle_preparer().compile(program, layout, execution, bindings)
 
 
-def mixed_device(tmp_path, *, sourced_ranges=False, only_large=False):
+def mixed_device(tmp_path, *, sourced_ranges=False, only_large=False, disposal=None):
     import json
     from types import SimpleNamespace
     from culsma_driver_hamilton.interactors.device_execution_interactor import HamiltonDeviceExecutionInteractor
@@ -183,6 +183,8 @@ def mixed_device(tmp_path, *, sourced_ranges=False, only_large=False):
     from culsma_driver_hamilton.simulation.repository import FileHamiltonSimulationRepository
     from culsma_driver_hamilton.operations import ResolvedContainerRef
     program, layout, execution, _ = mixed_inputs()
+    if disposal:
+        execution['pipetting']['tip_disposal'] = disposal
     if sourced_ranges:
         use_volume_profiles(execution)
     if only_large:
@@ -519,3 +521,16 @@ def test_incomplete_methods_are_not_execution_capabilities(tmp_path, requirement
         translator.prepare(request, None)
     assert error.value.code == "DRV_HAM_SEMANTICS_UNSUPPORTED"
     assert translator.resolve_constraints(replace(request, requirements=())) == ()
+
+
+def test_pickup_receipt_distinguishes_numeric_success_from_boolean_and_invalid_reports():
+    from culsma_driver_hamilton.instruments.pipetting.tips.inventory import HamiltonTipInventoryInteractor
+    inventory = HamiltonTipInventoryInteractor()
+    selections = [dict(step_id='s', action_id='a', rack='rack', position='1', pickup=True)]
+    row = dict(step_id='s', stroke_id='a', action='tip_pickup', main_error=0)
+    for code in (False, 0.0, '0', None):
+        report = {'pipetting': {'actions': [{**row, 'main_error': code}]}}
+        assert inventory.confirmed_pickups(selections, 'unknown', report) == []
+    invalid = {'pipetting': {'status': 'invalid', 'actions': [row]}}
+    assert inventory.confirmed_pickups(selections, 'unknown', invalid) == []
+    assert inventory.confirmed_pickups(selections, 'unknown', {'pipetting': {'actions': [row]}}) == selections

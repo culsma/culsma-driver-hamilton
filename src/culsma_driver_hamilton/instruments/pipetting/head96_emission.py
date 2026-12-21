@@ -1,4 +1,5 @@
 """Emit a single SDK stroke for the physical positions selected by the planner."""
+from .tips.models import TipDisposal
 from culsma_driver_hamilton.instruments.pipetting.actions import hsl_number, hsl_string
 
 FUNCTIONS = {'tip_pickup':'Head96PickUp', 'aspirate':'Head96Aspirate',
@@ -7,6 +8,9 @@ FUNCTIONS = {'tip_pickup':'Head96PickUp', 'aspirate':'Head96Aspirate',
 
 def head96_call(phase, profile, index):
     from culsma_driver_hamilton.instruments.pipetting.head_selection import HamiltonHeadSelection
+    if profile.tip_disposal is TipDisposal.RETURN_TO_ORIGIN:
+        from culsma_driver_hamilton.models import MethodPreparationError
+        raise MethodPreparationError('HAM_TIP_POLICY_UNSUPPORTED', 'Head96Eject has no origin sequence')
     selected = HamiltonHeadSelection().profile_for_tips(tuple(f for f, _ in phase.members), profile)
     action = phase.members[0][1]
     kind = action.native_action

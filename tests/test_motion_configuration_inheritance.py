@@ -31,6 +31,19 @@ class MotionConfigurationFixture:
                                                backend, layout, repository, emitter)
 
 
+def test_tip_waste_is_not_a_plate_destination(tmp_path):
+    fixture = MotionConfigurationFixture()
+    config = fixture.configuration()
+    motion = fixture.motion(config, FileHamiltonMotionStateRepository(tmp_path / 'motion.json'))
+    intent = HamiltonLabwareMoveIntent('move', HamiltonCarrierRef('plate', 'p'), 'plate',
+                                      'deck:plate', config['execution']['waste'], motion.state['revision'])
+    assert motion.state['location'] == intent.source
+    with pytest.raises(MethodPreparationError) as error:
+        motion.prepare(intent)
+    assert error.value.code == 'HAM_MOTION_STALE_OR_UNSUPPORTED'
+    assert motion.state['location'] == intent.source
+
+
 def test_tip_candidate_change_preserves_position_and_allows_next_move(tmp_path):
     fixture = MotionConfigurationFixture()
     old = fixture.configuration()
